@@ -92,7 +92,7 @@ project gate has seen, and `--json` gives the same data to other tools. Example:
 ```
 bookings  ~/code/bookings
   work: open t4; next t5 (Refunds); functions specced 3, built 2, proven 6, shipped 14
-  tokens: t4 182000/300000, 410000 this week; excuses this week 1
+  tokens: t4 182000/300000, 410000 this week; excuses this week 1 (review 1)
   release: audit current; deploy 2026-12-10T16:02; production ok 2026-12-10T16:05; handoff 0d old
   needs action:
   - 2 commit(s) not reviewed
@@ -120,7 +120,9 @@ Sometimes a gate is wrong for the moment. You can skip it once, with a reason, a
 A skip covers that one command only; the next command meets the gate again.
 Each logged skip names an owner: `GATE_OWNER="<name>"` in the command, otherwise your git `user.name`.
 
-`gate hub` counts excuses. If the same gate keeps getting skipped, that gate or its test needs fixing.
+Each `GATE_OK` line also records which checks it overrode (`refused=review,proof`; `none` if the skip was not needed).
+
+`gate hub` counts excuses per check, not across the repo. A check skipped 3 or more times in a week is flagged by name: that check or its test needs fixing.
 
 ## Settings
 

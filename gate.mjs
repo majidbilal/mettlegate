@@ -42,7 +42,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.7.2';
+export const VERSION = '0.7.3';
 export const STATUSES = ['mapped', 'specced', 'designed', 'built', 'proven', 'shipped'];
 const KINDS = ['happy', 'deny', 'scope', 'audit', 'validation', 'state'];
 const DATA = ['none', 'money', 'personal', 'secret'];
@@ -638,9 +638,9 @@ function excuseOwner(ctx, cmd = '') {
   const m = /\bGATE_OWNER=("[^"]+"|'[^']+'|\S+)/.exec(cmd);
   return (m ? m[1].replace(/^["']|["']$/g, '') : gitOut(ctx.R, 'config', 'user.name') || 'unknown').replace(/\s+/g, ' ').slice(0, 60);
 }
-function excuse(ctx, kind, text, cmd = '') {
+function excuse(ctx, kind, text, cmd = '', refused = null) {
   const p = join(ctx.R, ctx.adapter.excuses || `${LO(ctx).docs}/excuses.log`); mkdirSync(dirname(p), { recursive: true });
-  appendFileSync(p, `${new Date().toISOString().slice(0, 16)} ${kind} ${text.replace(/\s+/g, ' ').slice(0, 200)} owner=${excuseOwner(ctx, cmd)}\n`);
+  appendFileSync(p, `${new Date().toISOString().slice(0, 16)} ${kind} ${text.replace(/\s+/g, ' ').slice(0, 200)}${refused ? ` refused=${refused.join(',')}` : ''} owner=${excuseOwner(ctx, cmd)}\n`);
 }
 const INIT = 'node "' + norm(join(HOME_GATE, 'gate.mjs')) + '" init';
 // a project with a stack this framework knows but no adapter is refused until it runs gate init
@@ -691,6 +691,28 @@ export function preflight(ctx) {
 export const traps = (ctx) => Object.entries(ctx.packs).flatMap(([n, p]) => (p.traps || []).map((t) => `${n}: ${t}`)).concat((ctx.adapter.traps || []).map((t) => 'project: ' + t));
 // the verb must be git's subcommand (options like -C dir may sit between): "git stash push" or grep "git.*push" is no push (v0.4.2)
 export const GIT = (verb) => new RegExp(`(?:^|[|;&(\\s])git(?:\\s+-[cC]\\s+\\S+|\\s+--?[\\w-]+(?:=\\S+)?)*\\s+${verb}\\b`);
+// which checks a GATE_OK overrode, so overrides are counted per check (v0.7.3). Same order as the normal path;
+// the deploy preflight is not run (it can spend a build). "none": the override was not needed.
+function overridden(ctx, cmd, commit, push, deploy) {
+  try {
+    const c = []; if (deploy && uncommittedCode(ctx).length) c.push('uncommitted');
+    const p = check(ctx, push ? '--push' : deploy ? '--ship' : '');
+    if (p.some((x) => /not proven/.test(x))) c.push('proof');
+    if (p.some((x) => !/not proven/.test(x))) c.push('registry');
+    if (commit && handoffProblem(ctx, /\bcommit\b[^|;&\n]*\s-(a\w*|-all)\b/.test(cmd))) c.push('handoff');
+    if (push && reviewProblem(ctx)) c.push('review');
+    if (!c.length && (push || deploy) && standardsProblems(ctx, true).length) c.push('standards');
+    if (!c.length && (deploy || (commit && ctx.adapter.scanOnCommit !== false)) && scan(ctx, deploy ? 'ship' : 'commit').length) c.push('scan');
+    return c.length ? c : ['none'];
+  } catch { return ['unknown']; }
+}
+// per-check override counts from excuses.log lines: gate lines by refused=, others by kind; old lines without refused= are "unknown"
+export function excuseCounts(lines) {
+  const n = {};
+  for (const l of lines) { const kind = l.slice(17).split(' ')[0]; const m = / refused=(\S+)/.exec(l);
+    for (const k of kind === 'gate' ? (m ? m[1].split(',') : ['unknown']) : [kind]) n[k] = (n[k] || 0) + 1; }
+  return n;
+}
 export function preBash(ctx, input) {
   const cmd = String(input.tool_input?.command || '');
   const commit = GIT('commit').test(cmd), push = GIT('push').test(cmd);
@@ -707,7 +729,7 @@ export function preBash(ctx, input) {
   }
   const audit = () => { if (!deploy || secOk) return null; const a = auditProblem(ctx); return a ? `Security gate (deploy) refused: ${a}.\n${AUDIT_HELP(auditCfg(ctx).doc)}` : null; };
   const shipped = (r) => { if (!r && deploy) { ctx.state.deploy = { at: new Date().toISOString(), cmd: cmd.slice(0, 120) }; writeJson(ctx.statePath, ctx.state); } return r; };
-  if (ok) { excuse(ctx, 'gate', ok[1], cmd); return shipped(audit()); }
+  if (ok) { excuse(ctx, 'gate', ok[1], cmd, overridden(ctx, cmd, commit, push, deploy)); return shipped(audit()); }
   if (deploy) { const dirty = uncommittedCode(ctx); if (dirty.length) return `Build framework gate (deploy) refused: commit the app code first (a deploy ships commits): ${dirty.slice(0, 8).join(', ')}`;
     const pf = preflight(ctx); if (pf.length) return `Build framework gate (deploy) refused before spending a deploy:\n  ${pf.join('\n  ')}`;
     const a = audit(); if (a) return a; }
@@ -852,7 +874,7 @@ export function projectStatus(ctx, now = Date.now()) {
   const s = {
     name: basename(ctx.R), path: norm(ctx.R), open: a ? a.id : null, next: n ? `${n.t.id} (${n.t.title})` : null, functions: counts,
     budget: b?.budget ? { task: b.id, spent, budget: b.budget } : null, spendWeek: L.filter((r) => r.at >= week).reduce((x, r) => x + (r.cost || 0), 0),
-    audit: auditProblem(ctx, now) || 'current', excusesWeek: excuses.length, lastExcuse: excuses.at(-1) || null,
+    audit: auditProblem(ctx, now) || 'current', excusesWeek: excuses.length, excusesByCheck: excuseCounts(excuses), lastExcuse: excuses.at(-1) || null,
     unreviewed, handoffDays: hp && existsSync(hp) ? Math.floor((now - statSync(hp).mtimeMs) / 86400000) : null,
     deploy: ctx.state.deploy || null, watch: ctx.state.watch || null,
   };
@@ -863,7 +885,8 @@ export function projectStatus(ctx, now = Date.now()) {
   if (s.audit !== 'current' && (s.deploy || ctx.adapter.deployMatch)) act.push({ severity: 'normal', title: `security audit: ${s.audit}` });
   if (unreviewed) act.push({ severity: 'normal', title: unreviewed < 0 ? 'no review recorded yet' : `${unreviewed} commit(s) not reviewed` });
   if (s.handoffDays === null && ctx.adapter.handoff) act.push({ severity: 'normal', title: `${ctx.adapter.handoff} is missing` });
-  if (excuses.length >= 3) act.push({ severity: 'normal', title: `${excuses.length} excuses this week; last: ${excuses.at(-1).slice(17, 120)}` });
+  // flagged per check, not repo-wide, so the check that keeps getting overridden names itself (v0.7.3)
+  for (const [k, c] of Object.entries(s.excusesByCheck)) if (c >= 3 && k !== 'none') act.push({ severity: 'normal', title: `${k} overridden ${c} times this week; fix the check or its test` });
   s.action = act.concat(connectorItems(ctx.adapter.hub?.connectors, ctx.R));
   return s;
 }
@@ -882,7 +905,7 @@ export function hubText(h) {
     L.push('', `${p.name}  ${p.path}`);
     if (p.error) { L.push(...p.action.map(mark)); continue; }
     L.push(`  work: ${p.open ? 'open ' + p.open : 'nothing open'}${p.next ? '; next ' + p.next : ''}; functions ${STATUSES.map((s) => `${s} ${p.functions[s]}`).filter((x) => !x.endsWith(' 0')).join(', ') || 'none'}`);
-    L.push(`  tokens: ${p.budget ? `${p.budget.task} ${p.budget.spent}/${p.budget.budget}, ` : ''}${p.spendWeek} this week; excuses this week ${p.excusesWeek}`);
+    L.push(`  tokens: ${p.budget ? `${p.budget.task} ${p.budget.spent}/${p.budget.budget}, ` : ''}${p.spendWeek} this week; excuses this week ${p.excusesWeek}${p.excusesWeek ? ` (${Object.entries(p.excusesByCheck || {}).map(([k, c]) => `${k} ${c}`).join(', ')})` : ''}`);
     L.push(`  release: audit ${p.audit === 'current' ? 'current' : 'not current'}; deploy ${p.deploy ? p.deploy.at.slice(0, 16) : 'none'}; production ${p.watch ? (p.watch.ok ? 'ok ' : 'FAILING ') + p.watch.at.slice(0, 16) : 'not checked'}; handoff ${p.handoffDays === null ? 'none' : p.handoffDays + 'd old'}`);
     L.push(p.action.length ? '  needs action:' : '  needs action: nothing', ...p.action.map(mark));
   }

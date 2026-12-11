@@ -103,9 +103,28 @@ test('every excuse names an owner: GATE_OWNER in the command, else git user.name
   assert.equal(fw.preBash(ctx, { tool_input: { command: 'GATE_OWNER="release lead" GATE_OK="pilot registry fix" git commit -m x' } }), null);
   assert.equal(fw.preBash(ctx, { tool_input: { command: 'GATE_OK="second fix here" git commit -m x' } }), null);
   const lines = readFileSync(join(R, 'docs/gate/excuses.log'), 'utf8').trim().split('\n');
-  assert.match(lines[0], /gate "pilot registry fix" owner=release lead$/);
-  assert.match(lines[1], /gate "second fix here" owner=\S/);
+  assert.match(lines[0], /gate "pilot registry fix" refused=registry owner=release lead$/);
+  assert.match(lines[1], /gate "second fix here" refused=\S+ owner=\S/);
   assert.match(fw.preBash(ctx, { tool_input: { command: 'git commit -m x' } }), /refused/, 'the override does not carry to the next command');
+});
+
+test('an override logs which checks it overrode, and the hub flags overrides per check, not repo-wide', () => {
+  const R = project(); const ctx = setup(R, fn({ criteria: [] }));
+  ctx.adapter.scanOnCommit = false;
+  assert.equal(fw.preBash(ctx, { tool_input: { command: 'GATE_OK="pilot registry fix" git commit -m x' } }), null);
+  const line = readFileSync(join(R, 'docs/gate/excuses.log'), 'utf8').trim();
+  assert.match(line, / refused=registry owner=/);
+  const now = new Date().toISOString().slice(0, 16);
+  assert.deepEqual(fw.excuseCounts([`${now} gate "a reason here" refused=review owner=x`, `${now} gate "b reason here" refused=review,proof owner=x`,
+    `${now} security "c reason here" owner=x`, `${now} gate "old line without refused"`]), { review: 2, proof: 1, security: 1, unknown: 1 });
+  const p = join(R, 'docs/gate/excuses.log');
+  writeFileSync(p, ['review', 'review', 'proof', 'handoff'].map((k, i) => `${now} gate "reason number ${i}" refused=${k} owner=x`).join('\n') + '\n');
+  let titles = fw.projectStatus(fw.load(R)).action.map((i) => i.title).join('\n');
+  assert.doesNotMatch(titles, /overridden/, 'four overrides spread over three checks raise no flag');
+  writeFileSync(p, ['review', 'review', 'review', 'proof'].map((k, i) => `${now} gate "reason number ${i}" refused=${k} owner=x`).join('\n') + '\n');
+  titles = fw.projectStatus(fw.load(R)).action.map((i) => i.title).join('\n');
+  assert.match(titles, /review overridden 3 times this week/);
+  assert.doesNotMatch(titles, /proof overridden/);
 });
 
 test('rules scan finds risky code and skips fw-ok lines', () => {
