@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 314" width="960" height="314" role="img" aria-labelledby="t d">
+<title id="t">gate refusing a git push</title>
+<desc id="d">An AI agent runs git push. gate refuses it: the function cart.total is built but not proven by test output, and the commit has no recorded review.</desc>
+<style>text{font-family:ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;font-size:17px}</style>
+<rect width="960" height="314" rx="14" fill="#12161b"/>
+<line x1="0" y1="46" x2="960" y2="46" stroke="#2c343e"/>
+<text x="26" y="30" fill="#a3adb8" style="font-family:-apple-system, 'Segoe UI', system-ui, Helvetica, Arial, sans-serif;font-size:15px">Claude Code, terminal: the agent tries to push</text>
+<text x="26" y="84" xml:space="preserve"><tspan fill="#a3adb8">$ </tspan><tspan fill="#e7ebee">git push</tspan></text>
+<text x="26" y="114" xml:space="preserve"><tspan fill="#e8837a">Build framework gate (push) refused:</tspan></text>
+<text x="26" y="144" xml:space="preserve"><tspan fill="#e7ebee">  cart.total: built but not proven; push needs proof</tspan></text>
+<text x="26" y="174" xml:space="preserve"><tspan fill="#e7ebee">  review: HEAD 3f9c2a1 has no recorded review. Review the commits being</tspan></text>
+<text x="26" y="204" xml:space="preserve"><tspan fill="#e7ebee">  pushed (e.g. /code-review), fix what it finds, then:</tspan></text>
+<text x="26" y="234" xml:space="preserve"><tspan fill="#f0c45a">  gate review tool=&lt;what reviewed it&gt; findings=&lt;n&gt; fixed=&lt;n&gt;</tspan></text>
+<text x="26" y="264" xml:space="preserve"><tspan fill="#a3adb8">Fix these, or excuse once with GATE_OK="&lt;reason&gt;" in the command (logged).</tspan></text>
+</svg>

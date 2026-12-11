@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" role="img" aria-labelledby="t d">
+<title id="t">mettlegate: seven gates between an AI agent's change and production</title>
+<desc id="d">A change moves through seven gates: plan, study, build, prove, review, ship and watch. It is refused at prove until real test output exists, then passes every gate and ships.</desc>
+<style>
+text{font-family:-apple-system, 'Segoe UI', system-ui, Helvetica, Arial, sans-serif}
+.mono{font-family:ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace}
+.anim{animation-duration:16s;animation-iteration-count:infinite;animation-timing-function:linear}
+@keyframes move{0%{transform:translateX(0px)}3%{transform:translateX(0px)}6%{transform:translateX(0px)}9%{transform:translateX(0px)}15%{transform:translateX(130px)}18%{transform:translateX(130px)}24%{transform:translateX(260px)}27%{transform:translateX(260px)}33%{transform:translateX(390px)}48%{transform:translateX(390px)}55%{transform:translateX(520px)}58%{transform:translateX(520px)}64%{transform:translateX(650px)}67%{transform:translateX(650px)}73%{transform:translateX(780px)}76%{transform:translateX(780px)}94%{transform:translateX(780px)}97%{transform:translateX(780px)}100%{transform:translateX(0px)}}
+@keyframes runner{0%{opacity:0}3%{opacity:1}94%{opacity:1}97%{opacity:0}100%{opacity:0}}
+@keyframes progress{0%{stroke-dashoffset:780}3%{stroke-dashoffset:780}6%{stroke-dashoffset:780}9%{stroke-dashoffset:780}15%{stroke-dashoffset:650}18%{stroke-dashoffset:650}24%{stroke-dashoffset:520}27%{stroke-dashoffset:520}33%{stroke-dashoffset:390}48%{stroke-dashoffset:390}55%{stroke-dashoffset:260}58%{stroke-dashoffset:260}64%{stroke-dashoffset:130}67%{stroke-dashoffset:130}73%{stroke-dashoffset:0}76%{stroke-dashoffset:0}94%{stroke-dashoffset:0}97%{stroke-dashoffset:0}97.5%{stroke-dashoffset:780}100%{stroke-dashoffset:780}}
+@keyframes shake{0%{transform:translateX(0)}35%{transform:translateX(0)}36%{transform:translateX(-7px)}37%{transform:translateX(7px)}38%{transform:translateX(-5px)}39%{transform:translateX(5px)}40%{transform:translateX(0)}100%{transform:translateX(0)}}
+@keyframes refused{0%{opacity:0}34%{opacity:0}35%{opacity:1}44%{opacity:1}45.5%{opacity:0}100%{opacity:0}}
+.runner{animation-name:runner}
+.move{animation-name:move}
+.progress{animation-name:progress}
+.shake{animation-name:shake}
+.refused{animation-name:refused;opacity:0}
+@keyframes pass0{0%{opacity:0}7%{opacity:0}8%{opacity:1}94%{opacity:1}97%{opacity:0}100%{opacity:0}}.pass0{animation-name:pass0}@keyframes pass1{0%{opacity:0}16%{opacity:0}17%{opacity:1}94%{opacity:1}97%{opacity:0}100%{opacity:0}}.pass1{animation-name:pass1}@keyframes pass2{0%{opacity:0}25%{opacity:0}26%{opacity:1}94%{opacity:1}97%{opacity:0}100%{opacity:0}}.pass2{animation-name:pass2}@keyframes pass3{0%{opacity:0}45.5%{opacity:0}46.5%{opacity:1}94%{opacity:1}97%{opacity:0}100%{opacity:0}}.pass3{animation-name:pass3}@keyframes pass4{0%{opacity:0}56%{opacity:0}57%{opacity:1}94%{opacity:1}97%{opacity:0}100%{opacity:0}}.pass4{animation-name:pass4}@keyframes pass5{0%{opacity:0}65%{opacity:0}66%{opacity:1}94%{opacity:1}97%{opacity:0}100%{opacity:0}}.pass5{animation-name:pass5}@keyframes pass6{0%{opacity:0}74%{opacity:0}75%{opacity:1}94%{opacity:1}97%{opacity:0}100%{opacity:0}}.pass6{animation-name:pass6}@keyframes cap0{0%{opacity:0}0.01%{opacity:0}0.01%{opacity:1}14.4%{opacity:1}15%{opacity:0}100%{opacity:0}}.cap0{animation-name:cap0;opacity:0}@keyframes cap1{0%{opacity:0}14.5%{opacity:0}15%{opacity:1}23.4%{opacity:1}24%{opacity:0}100%{opacity:0}}.cap1{animation-name:cap1;opacity:0}@keyframes cap2{0%{opacity:0}23.5%{opacity:0}24%{opacity:1}32.4%{opacity:1}33%{opacity:0}100%{opacity:0}}.cap2{animation-name:cap2;opacity:0}@keyframes cap3a{0%{opacity:0}32.5%{opacity:0}33%{opacity:1}45.4%{opacity:1}46%{opacity:0}100%{opacity:0}}.cap3a{animation-name:cap3a;opacity:0}@keyframes cap3b{0%{opacity:0}45.5%{opacity:0}46%{opacity:1}54.4%{opacity:1}55%{opacity:0}100%{opacity:0}}.cap3b{animation-name:cap3b;opacity:0}@keyframes cap4{0%{opacity:0}54.5%{opacity:0}55%{opacity:1}63.4%{opacity:1}64%{opacity:0}100%{opacity:0}}.cap4{animation-name:cap4;opacity:0}@keyframes cap5{0%{opacity:0}63.5%{opacity:0}64%{opacity:1}72.4%{opacity:1}73%{opacity:0}100%{opacity:0}}.cap5{animation-name:cap5;opacity:0}@keyframes cap6{0%{opacity:0}72.5%{opacity:0}73%{opacity:1}79.4%{opacity:1}80%{opacity:0}100%{opacity:0}}.cap6{animation-name:cap6;opacity:0}@keyframes cap7{0%{opacity:0}79.5%{opacity:0}80%{opacity:1}96.4%{opacity:1}97%{opacity:0}100%{opacity:0}}.cap7{animation-name:cap7;opacity:0}.cap7{opacity:1}
+@media (prefers-reduced-motion: reduce){.anim{animation:none !important}.cap7{opacity:1}}</style>
+<rect width="960" height="400" rx="16" fill="#12161b"/>
+<text x="68" y="62" font-size="30" font-weight="700" fill="#e7ebee">mettlegate</text>
+<text x="68" y="94" font-size="18" fill="#a3adb8">Your AI agent says it is done. mettlegate makes it prove it, at every step.</text>
+<line x1="90" y1="196" x2="870" y2="196" stroke="#2c343e" stroke-width="4" stroke-linecap="round"/>
+<line class="anim progress" x1="90" y1="196" x2="870" y2="196" stroke="#52c48f" stroke-width="4" stroke-linecap="round" stroke-dasharray="780" stroke-dashoffset="0"/>
+<g>
+  <circle cx="90" cy="196" r="21" fill="#12161b" stroke="#4a5562" stroke-width="2"/>
+  <g class="anim pass0"><circle cx="90" cy="196" r="21" fill="#52c48f"/><path d="M83 196 l5 5 l10 -11" fill="none" stroke="#12161b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <text x="90" y="248" text-anchor="middle" font-size="17" font-weight="600" fill="#e7ebee">1. Plan</text>
+  <text x="90" y="270" text-anchor="middle" font-size="14" fill="#a3adb8">task written first</text>
+</g>
+<g>
+  <circle cx="220" cy="196" r="21" fill="#12161b" stroke="#4a5562" stroke-width="2"/>
+  <g class="anim pass1"><circle cx="220" cy="196" r="21" fill="#52c48f"/><path d="M213 196 l5 5 l10 -11" fill="none" stroke="#12161b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <text x="220" y="248" text-anchor="middle" font-size="17" font-weight="600" fill="#e7ebee">2. Study</text>
+  <text x="220" y="270" text-anchor="middle" font-size="14" fill="#a3adb8">knows what breaks</text>
+</g>
+<g>
+  <circle cx="350" cy="196" r="21" fill="#12161b" stroke="#4a5562" stroke-width="2"/>
+  <g class="anim pass2"><circle cx="350" cy="196" r="21" fill="#52c48f"/><path d="M343 196 l5 5 l10 -11" fill="none" stroke="#12161b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <text x="350" y="248" text-anchor="middle" font-size="17" font-weight="600" fill="#e7ebee">3. Build</text>
+  <text x="350" y="270" text-anchor="middle" font-size="14" fill="#a3adb8">edits stay in task</text>
+</g>
+<g>
+  <circle cx="480" cy="196" r="21" fill="#12161b" stroke="#4a5562" stroke-width="2"/>
+  <g class="anim pass3"><circle cx="480" cy="196" r="21" fill="#52c48f"/><path d="M473 196 l5 5 l10 -11" fill="none" stroke="#12161b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <text x="480" y="248" text-anchor="middle" font-size="17" font-weight="600" fill="#e7ebee">4. Prove</text>
+  <text x="480" y="270" text-anchor="middle" font-size="14" fill="#a3adb8">real test output</text>
+</g>
+<g>
+  <circle cx="610" cy="196" r="21" fill="#12161b" stroke="#4a5562" stroke-width="2"/>
+  <g class="anim pass4"><circle cx="610" cy="196" r="21" fill="#52c48f"/><path d="M603 196 l5 5 l10 -11" fill="none" stroke="#12161b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <text x="610" y="248" text-anchor="middle" font-size="17" font-weight="600" fill="#e7ebee">5. Review</text>
+  <text x="610" y="270" text-anchor="middle" font-size="14" fill="#a3adb8">commit reviewed</text>
+</g>
+<g>
+  <circle cx="740" cy="196" r="21" fill="#12161b" stroke="#4a5562" stroke-width="2"/>
+  <g class="anim pass5"><circle cx="740" cy="196" r="21" fill="#52c48f"/><path d="M733 196 l5 5 l10 -11" fill="none" stroke="#12161b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <text x="740" y="248" text-anchor="middle" font-size="17" font-weight="600" fill="#e7ebee">6. Ship</text>
+  <text x="740" y="270" text-anchor="middle" font-size="14" fill="#a3adb8">audit, no secrets</text>
+</g>
+<g>
+  <circle cx="870" cy="196" r="21" fill="#12161b" stroke="#4a5562" stroke-width="2"/>
+  <g class="anim pass6"><circle cx="870" cy="196" r="21" fill="#52c48f"/><path d="M863 196 l5 5 l10 -11" fill="none" stroke="#12161b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <text x="870" y="248" text-anchor="middle" font-size="17" font-weight="600" fill="#e7ebee">7. Watch</text>
+  <text x="870" y="270" text-anchor="middle" font-size="14" fill="#a3adb8">production checked</text>
+</g>
+<g class="anim refused"><circle cx="480" cy="196" r="29" fill="none" stroke="#e8837a" stroke-width="3"/>
+  <text x="480" y="138" text-anchor="middle" font-size="15" font-weight="600" fill="#e8837a">refused</text></g>
+<g class="anim move"><g class="anim shake"><g class="anim runner">
+  <circle cx="90" cy="196" r="10" fill="#f0c45a"/>
+  <text x="90" y="164" text-anchor="middle" font-size="14" font-weight="600" fill="#f0c45a">change</text>
+</g></g></g>
+<line x1="68" y1="322" x2="892" y2="322" stroke="#2c343e" stroke-width="1"/>
+<text class="anim cap0" x="480" y="362" text-anchor="middle" font-size="18" fill="#e7ebee">Plan: the task and its functions are written down before any code.</text>
+<text class="anim cap1" x="480" y="362" text-anchor="middle" font-size="18" fill="#e7ebee">Study: the agent records what the change touches and what depends on it.</text>
+<text class="anim cap2" x="480" y="362" text-anchor="middle" font-size="18" fill="#e7ebee">Build: code edits are allowed only inside the open task.</text>
+<text class="anim cap3a" x="480" y="362" text-anchor="middle" font-size="18" fill="#e8837a">Prove: refused. "All tests pass" is not proof without real test output.</text>
+<text class="anim cap3b" x="480" y="362" text-anchor="middle" font-size="18" fill="#e7ebee">Prove: the tests ran and passed. The function is proven.</text>
+<text class="anim cap4" x="480" y="362" text-anchor="middle" font-size="18" fill="#e7ebee">Review: the exact commit being pushed has a recorded review.</text>
+<text class="anim cap5" x="480" y="362" text-anchor="middle" font-size="18" fill="#e7ebee">Ship: the security audit is current and no secrets are staged.</text>
+<text class="anim cap6" x="480" y="362" text-anchor="middle" font-size="18" fill="#e7ebee">Watch: production is checked right after the deploy.</text>
+<text class="anim cap7" x="480" y="362" text-anchor="middle" font-size="18" fill="#52c48f">Shipped, with proof behind every step.</text>
+</svg>
