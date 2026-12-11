@@ -1,0 +1,36 @@
+{
+  "name": "mettlegate",
+  "version": "0.0.1",
+  "description": "Build gates for AI coding agents: every function is specified, tested and proven on real test output before it can be committed, pushed or deployed. Zero dependencies.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Majid Bilal <majidbilaly@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/majidbilal/mettlegate.git"
+  },
+  "homepage": "https://github.com/majidbilal/mettlegate#readme",
+  "bugs": {
+    "url": "https://github.com/majidbilal/mettlegate/issues"
+  },
+  "files": [
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.15.0"
+  },
+  "keywords": [
+    "ai-agents",
+    "claude-code",
+    "quality-gate",
+    "testing",
+    "proof",
+    "hooks",
+    "cli",
+    "zero-dependencies"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

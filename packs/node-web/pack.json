@@ -1,0 +1,25 @@
+{
+  "name": "node-web",
+  "about": "Web front ends on Node (Vue, React, Svelte, Next, Nuxt, Angular). Unit tests with Vitest, browser checks with Playwright. Rule patterns use [x] classes so this file does not trip the machine-wide security guard.",
+  "detect": [{ "glob": "**/package.json", "match": "\"(vue|react|svelte|next|nuxt|@angular/core)\"\\s*:" }],
+  "code": ["src/**/*.{js,ts,jsx,tsx,vue,svelte}"],
+  "tests": ["tests/**/*.{test,spec}.{js,ts,mjs}", "src/**/*.{test,spec}.{js,ts}"],
+  "ignore": ["**/node_modules/**", "dist/**"],
+  "results": [
+    { "parser": "vitest-json", "file": ".ci/vitest.json", "cmd": "npx vitest run --reporter=json --outputFile={root}/.ci/vitest.json" },
+    { "parser": "playwright-json", "file": ".ci/playwright.json", "cmd": "npx playwright test --reporter=json", "stdout": true }
+  ],
+  "security": {
+    "secrets": [{ "cmd": "gitleaks git --staged --redact --no-banner", "stage": "commit" }],
+    "deps": [{ "cmd": "cd {base} && npm audit --omit=dev --audit-level=high", "stage": "ship" }],
+    "static": [{ "cmd": "fw:rules", "stage": "commit" }]
+  },
+  "rules": [
+    { "re": "v-h[t]ml\\s*=", "msg": "raw HTML binding (XSS)" },
+    { "re": "dangerouslySet[I]nnerHTML", "msg": "raw HTML (XSS)" },
+    { "re": "\\.inner[H]TML\\s*=", "msg": "raw HTML assignment (XSS)" },
+    { "re": "\\bev[a]l\\(|new Func[t]ion\\(", "msg": "code built from strings" },
+    { "re": "localStorage\\.setItem\\([^)]*(token|secret|password)", "msg": "secret in browser storage" }
+  ],
+  "templates": { "file": "test.spec.tmpl", "case": "case.spec.tmpl", "path": "{base}/tests/unit/{file}" }
+}

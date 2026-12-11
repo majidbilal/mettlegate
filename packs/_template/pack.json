@@ -1,0 +1,16 @@
+{
+  "name": "<stack>",
+  "about": "One line: the stack, and what reuse-first means on it.",
+  "detect": [{ "glob": "**/<manifest file>", "match": "<regex that proves it is this stack; omit to match any>" }],
+  "code": ["<globs, relative to each detected base>"],
+  "tests": ["<test file globs>"],
+  "ignore": ["<generated or vendored paths>"],
+  "results": [{ "parser": "fw-line | vitest-json | playwright-json (add a parser to fw.mjs for others)", "file": ".ci/<output>", "cmd": "<command that writes it>", "stdout": false }],
+  "security": {
+    "secrets": [{ "cmd": "gitleaks git --staged --redact --no-banner", "stage": "commit" }],
+    "deps": [{ "cmd": "<dependency audit: osv-scanner, pip-audit, npm audit, flutter pub outdated + osv, gradle dependency-check>", "stage": "ship" }],
+    "static": [{ "cmd": "fw:rules", "stage": "commit" }]
+  },
+  "rules": [{ "re": "<risky pattern>", "msg": "<why it is refused>" }],
+  "templates": { "file": "<test file template; {fn}>", "case": "<one test case; {name} {kind} {text}>", "path": "{base}/<tests dir>/{file}" }
+}

@@ -1,0 +1,74 @@
+{
+  "name": "frappe",
+  "about": "Frappe / ERPNext / HRMS apps. Reuse first: a DocType, report or workflow that Frappe, ERPNext or HRMS ship is used, never rebuilt.",
+  "detect": [
+    {
+      "glob": "**/hooks.py",
+      "match": "^app_name\\s*="
+    }
+  ],
+  "code": [
+    "**/*.py",
+    "**/*.js",
+    "**/doctype/*/*.json"
+  ],
+  "tests": [
+    "**/tests/test_*.py"
+  ],
+  "ignore": [
+    "public/**",
+    "**/node_modules/**"
+  ],
+  "results": [
+    {
+      "parser": "fw-line",
+      "file": ".ci/server-tests.log"
+    }
+  ],
+  "security": {
+    "secrets": [
+      {
+        "cmd": "gitleaks git --staged --redact --no-banner",
+        "stage": "commit"
+      }
+    ],
+    "deps": [
+      {
+        "cmd": "pip-audit",
+        "stage": "ship"
+      }
+    ],
+    "static": [
+      {
+        "cmd": "fw:rules",
+        "stage": "commit"
+      }
+    ]
+  },
+  "rules": [
+    {
+      "re": "frappe\\.db\\.sql\\(\\s*f[\"']",
+      "msg": "SQL built with an f-string; pass values as parameters"
+    },
+    {
+      "re": "allow_guest\\s*=\\s*True",
+      "msg": "guest endpoint; needs an owner decision and a rate limit (add fw-ok: <reason>)"
+    },
+    {
+      "re": "get_(all|list)\\([^)]*fields\\s*=\\s*\\[[^\\]]*[\"'](count|max|min|sum|avg)\\(",
+      "msg": "SQL function as a string field in get_all; Frappe refuses it (ValidationError). Use frappe.db.sql with parameters or dict syntax {'COUNT': '*'}"
+    }
+  ],
+  "templates": {
+    "file": "test.py.tmpl",
+    "case": "case.py.tmpl",
+    "path": "{base}/tests/{file}"
+  },
+  "traps": [
+    "get_all/get_list refuse SQL functions as string fields (\"max(x) as y\"); use frappe.db.sql with %(name)s parameters (pack rule checks it at commit)",
+    "a deploy ships commits: commit the app code first (the deploy gate refuses uncommitted code)",
+    "run the changed server tests first (deploy --quick) and read the first error; never re-run a full deploy to find the next one",
+    "a generated contract or fixture file must change only for what you touched; diff it before commit",
+    "a test that allow-lists response keys must learn a new key in the same change that adds it"
+  ]
+}
