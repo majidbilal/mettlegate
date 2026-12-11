@@ -1,0 +1,27 @@
+{
+  "name": "python",
+  "about": "Python projects tested with pytest. Results come from its JUnit XML report; the class name stands in for the test file.",
+  "detect": [
+    { "glob": "**/pyproject.toml", "match": "pytest" },
+    { "glob": "**/requirements*.txt", "match": "^pytest" },
+    { "glob": "**/setup.cfg", "match": "\\[tool:pytest\\]" },
+    { "glob": "**/pytest.ini" }
+  ],
+  "code": ["**/*.py"],
+  "tests": ["**/test_*.py", "**/*_test.py"],
+  "ignore": ["**/.venv/**", "**/venv/**", "**/site-packages/**", "**/node_modules/**"],
+  "results": [
+    { "parser": "junit-xml", "file": ".ci/pytest.xml", "cmd": "python -m pytest --junitxml={root}/.ci/pytest.xml" }
+  ],
+  "security": {
+    "secrets": [{ "cmd": "gitleaks git --staged --redact --no-banner", "stage": "commit" }],
+    "deps": [{ "cmd": "cd {base} && pip-audit", "stage": "ship" }],
+    "static": [{ "cmd": "gate:rules", "stage": "commit" }]
+  },
+  "rules": [
+    { "re": "\\bev[a]l\\(|\\bex[e]c\\(", "msg": "code built from strings" },
+    { "re": "subprocess\\.[a-z]+\\([^)]*shell\\s*=\\s*True", "msg": "shell command with shell=True" },
+    { "re": "pickle\\.loa[d]s?\\(", "msg": "unpickling untrusted data" }
+  ],
+  "templates": { "file": "test.py.tmpl", "case": "case.py.tmpl", "path": "{base}/tests/{file}" }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "node-test",
+  "about": "Node libraries and CLIs tested with the built-in node:test runner. Results come from its JUnit reporter.",
+  "detect": [{ "glob": "**/package.json", "match": "node --test" }],
+  "code": ["*.{js,mjs,cjs,ts}", "src/**/*.{js,mjs,cjs,ts}", "lib/**/*.{js,mjs,cjs,ts}", "bin/**/*.{js,mjs,cjs}"],
+  "tests": ["test/**/*.test.{js,mjs,cjs,ts}", "tests/**/*.test.{js,mjs,cjs,ts}"],
+  "ignore": ["**/node_modules/**", "dist/**", "coverage/**"],
+  "results": [
+    { "parser": "junit-xml", "file": ".ci/node-test.xml", "cmd": "node --test --test-reporter=junit --test-reporter-destination={root}/.ci/node-test.xml" }
+  ],
+  "security": {
+    "secrets": [{ "cmd": "gitleaks git --staged --redact --no-banner", "stage": "commit" }],
+    "deps": [{ "cmd": "cd {base} && npm audit --omit=dev --audit-level=high", "stage": "ship" }],
+    "static": [{ "cmd": "gate:rules", "stage": "commit" }]
+  },
+  "rules": [
+    { "re": "\\bev[a]l\\(|new Func[t]ion\\(", "msg": "code built from strings" },
+    { "re": "child_process.*\\bexec\\([^)]*\\$\\{", "msg": "shell command built from a template string" }
+  ],
+  "templates": { "file": "test.test.tmpl", "case": "case.test.tmpl", "path": "{base}/test/{file}" }
+}

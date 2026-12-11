@@ -1,0 +1,1 @@
+1. What: shell writes are checked in the repo that owns each written file. Why: sed -i on an absolute path from another folder skipped every gate. Where: gate.mjs main() pre-bash. How: resolve each shellWrites target, find its gated root, run preEdit there.

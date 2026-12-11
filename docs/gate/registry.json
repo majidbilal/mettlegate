@@ -1,0 +1,1241 @@
+{
+  "version": 1,
+  "features": [
+    {
+      "id": "setup",
+      "title": "Set up",
+      "value": "high",
+      "groups": [
+        {
+          "id": "setup-1",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "setup-base",
+              "title": "Set up: what ships today",
+              "status": "done",
+              "functions": [
+                "setup.init",
+                "setup.install",
+                "setup.legacy"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "setup-onboard",
+          "order": 2,
+          "tasks": [
+            {
+              "id": "onboard",
+              "title": "Onboard a new agent",
+              "functions": [
+                "setup.onboard"
+              ],
+              "budget": 200000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/gate.test.mjs",
+                  "README.md"
+                ],
+                "notes": "hook entry (unadopted branch, ~line 1111) gains session banners; preEdit's no-task refusal text gains the guide pointer; init prints the guide; new commands guide and task in main's switch. Nothing else reads these strings except tests that match /refused/ or /not set up/, which must still pass.",
+                "at": "2026-12-11T15:40"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 250000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "gistline"
+            ]
+          }
+        },
+        {
+          "id": "companions",
+          "order": 3,
+          "tasks": [
+            {
+              "id": "companions",
+              "title": "Optional gistline and graphify at install",
+              "functions": [
+                "setup.offertools",
+                "setup.toolhooks",
+                "check.tools"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "plan",
+      "title": "Plan",
+      "value": "high",
+      "groups": [
+        {
+          "id": "plan-1",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "plan-base",
+              "title": "Plan: what ships today",
+              "status": "done",
+              "functions": [
+                "plan.registry",
+                "plan.budget",
+                "plan.tasks"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "title": "Build",
+      "value": "high",
+      "groups": [
+        {
+          "id": "build-1",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "build-base",
+              "title": "Build: what ships today",
+              "status": "done",
+              "functions": [
+                "build.edit",
+                "build.prove",
+                "build.qa"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "build-junit",
+          "order": 2,
+          "tasks": [
+            {
+              "id": "junit",
+              "title": "Prove node:test projects",
+              "functions": [
+                "build.junit"
+              ],
+              "budget": 150000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/gate.test.mjs"
+                ],
+                "notes": "PARSERS gains junit-xml, used only by packs that name it (node-test). testExists is called by check() and next(); loosening its trailing boundary lets names ending in punctuation match and must not let one name match a longer one. prove() reads parser output as stem::name, so the parser must decode XML entities, which node writes double-escaped.",
+                "at": "2026-12-11T15:32"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 200000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "gistline"
+            ]
+          }
+        },
+        {
+          "id": "flaws2",
+          "order": 3,
+          "tasks": [
+            {
+              "id": "flaws2",
+              "title": "Fix the four open flaws",
+              "functions": [
+                "build.shellgate",
+                "plan.fields",
+                "setup.packs",
+                "setup.autoinit"
+              ],
+              "budget": 1100000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/gate.test.mjs",
+                  "README.md",
+                  "packs/python/pack.json",
+                  "packs/android/pack.json",
+                  "packs/go/pack.json"
+                ],
+                "notes": "preBash gains a shell-write check reusing preEdit per file; prove gains glob result files and star-file matching; PARSERS gain go-json and a classname fallback in junit-xml; hook entry auto-inits detected repos instead of refusing, which changes the old hook-entry test; init writes an ACTORS.md starter and gitignore lines; main gains spec and criterion.",
+                "at": "2026-12-11T15:49"
+              },
+              "raises": 3,
+              "budget0": 350000,
+              "budgetWhy": "the ledger counts cached context at full price, so each call at 150k context charges about 70k; fix planned with cached-context weighting"
+            }
+          ],
+          "plan": {
+            "budget": 400000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "gistline"
+            ]
+          }
+        },
+        {
+          "id": "gaps",
+          "order": 4,
+          "tasks": [
+            {
+              "id": "abswrite",
+              "title": "Absolute-path shell writes",
+              "functions": [
+                "build.abswrite"
+              ],
+              "budget": 120000,
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/gate.test.mjs"
+                ],
+                "notes": "main() picks the root from cwd; preBash checks shellWrites against that root only. Add a pass that resolves each written file, finds its own gated root, and runs preEdit there when it differs.",
+                "at": "2026-12-11T16:25"
+              },
+              "status": "done"
+            }
+          ],
+          "plan": {
+            "budget": 250000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "gistline"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "title": "Review",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "review-1",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "review-base",
+              "title": "Review: what ships today",
+              "status": "done",
+              "functions": [
+                "review.push"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ship",
+      "title": "Ship",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "ship-1",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "ship-base",
+              "title": "Ship: what ships today",
+              "status": "done",
+              "functions": [
+                "ship.security",
+                "ship.deploy"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "overrides",
+      "title": "Overrides",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "overrides-1",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "overrides-base",
+              "title": "Overrides: what ships today",
+              "status": "done",
+              "functions": [
+                "overrides.log"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hub",
+      "title": "Hub",
+      "value": "low",
+      "groups": [
+        {
+          "id": "hub-1",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "hub-base",
+              "title": "Hub: what ships today",
+              "status": "done",
+              "functions": [
+                "hub.board"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "functions": {
+    "setup.init": {
+      "feature": "setup",
+      "title": "Set a project up",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "Detect the stack, write .claude/gate.json, an empty registry and the gitignore line",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a repo with a known stack When gate init runs Then the adapter, registry and gitignore line are written",
+          "test": "node-test:test/gate.test.mjs::init writes the adapter, registry and gitignore line"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given several manifests When stacks are detected Then each stack gets its own bases",
+          "test": "node-test:test/gate.test.mjs::detects stacks and their bases"
+        }
+      ]
+    },
+    "setup.install": {
+      "feature": "setup",
+      "title": "Install globally",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "Copy gate to ~/.claude/gate and register its four hooks once, replacing older fw or gate hooks",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a settings file When gate install runs twice Then the hooks are registered once",
+          "test": "node-test:test/gate.test.mjs::install registers global hooks once, replacing older ones"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given hooks left by the old fw.mjs When gate install runs Then they are replaced",
+          "test": "node-test:test/gate.test.mjs::install replaces hooks left by the old fw.mjs"
+        }
+      ]
+    },
+    "setup.legacy": {
+      "feature": "setup",
+      "title": "Keep pre-rename projects working",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "A project with .claude/fw.json keeps its fw paths and FW_OK",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a project set up before the rename When gate loads it Then fw.json, docs/fw and FW_OK still work",
+          "test": "node-test:test/gate.test.mjs::a project set up before the rename keeps .claude/fw.json, docs/fw, .claude/fw and FW_OK"
+        }
+      ]
+    },
+    "plan.registry": {
+      "feature": "plan",
+      "title": "Check the registry",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "Every status is backed by what it needs; the security baseline and actors are enforced",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given a non-public function with no deny criterion When gate check runs Then it is refused",
+          "test": "node-test:test/gate.test.mjs::security baseline: a non-public function needs a deny criterion; money needs audit"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a function naming an unknown actor When a task starts Then it is refused",
+          "test": "node-test:test/gate.test.mjs::actors gate: every function names an actor from ACTORS.md and a workspace; fw start refuses otherwise"
+        },
+        {
+          "id": "c3",
+          "kind": "deny",
+          "text": "Given an invalid registry When a commit runs Then it is refused",
+          "test": "node-test:test/gate.test.mjs::commit gate refuses an invalid registry; FW_OK excuses once and logs"
+        },
+        {
+          "id": "c4",
+          "kind": "happy",
+          "text": "Given functions on one path When globs are matched Then only matching files count",
+          "test": "node-test:test/gate.test.mjs::globs"
+        }
+      ]
+    },
+    "plan.budget": {
+      "feature": "plan",
+      "title": "Token budgets",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "Each group and task has a token budget; live spend is checked and raises need a cause",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a group over budget When the stop hook runs Then it asks once",
+          "test": "node-test:test/gate.test.mjs::stop hook logs tokens and asks once when a group runs over budget"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given a task over its own budget When the stop hook runs Then it flags it once",
+          "test": "node-test:test/gate.test.mjs::stop hook flags a task over its own budget, once"
+        },
+        {
+          "id": "c3",
+          "kind": "deny",
+          "text": "Given live spend over budget When an edit runs Then it is refused, and past 1.5x it hard-stops",
+          "test": "node-test:test/gate.test.mjs::budget: live spend refuses once over budget, hard-stops past 1.5x, reads stay allowed"
+        },
+        {
+          "id": "c4",
+          "kind": "validation",
+          "text": "Given a raise with no cause When it is asked for Then it is refused",
+          "test": "node-test:test/gate.test.mjs::budget: a raise needs a cause and reason, a flaw needs its fix, steps at most double; start needs a budget sized to the median"
+        },
+        {
+          "id": "c5",
+          "kind": "validation",
+          "text": "Given a flaw fix When a raise names it Then a changed file must be named",
+          "test": "node-test:test/gate.test.mjs::raiseCheck: flaw fix must name a changed file; a fourth raise needs the owner"
+        },
+        {
+          "id": "c6",
+          "kind": "validation",
+          "text": "Given past tasks When a task starts Then its budget must be sized to the median",
+          "test": "node-test:test/gate.test.mjs::budget: start needs a budget sized to the median"
+        },
+        {
+          "id": "c7",
+          "kind": "state",
+          "text": "Given a task opened mid-turn When tokens are charged Then only the part after its start counts",
+          "test": "node-test:test/gate.test.mjs::a task opened mid-turn is charged only from its start line"
+        },
+        {
+          "id": "c8",
+          "kind": "validation",
+          "text": "Given quoted separators When a command is classed read-only Then they are ignored",
+          "test": "node-test:test/gate.test.mjs::readOnly ignores separators inside quotes (fw budget why=\"a; b\" must stay allowed past the hard stop)"
+        }
+      ]
+    },
+    "plan.tasks": {
+      "feature": "plan",
+      "title": "Open, merge and close tasks",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "gate next, start, merge, renew and done keep work inside one task with a summary",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given two open tasks sharing a test file When gate merge runs Then they are joined",
+          "test": "node-test:test/gate.test.mjs::batch hints name open tasks that share a test file; merge joins them and fixes after"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given a task whose functions all shipped When next runs Then it counts as done",
+          "test": "node-test:test/gate.test.mjs::a task whose functions all shipped counts as done for next and after"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given no numbered summary When gate done runs Then it is refused",
+          "test": "node-test:test/gate.test.mjs::summary: done needs a numbered what/why/where/how summary, no repeats"
+        },
+        {
+          "id": "c4",
+          "kind": "state",
+          "text": "Given a task open for days When an edit runs Then it must be renewed or closed",
+          "test": "node-test:test/gate.test.mjs::v0.8.0: a task open for days asks to be renewed or closed; gate renew restarts its clock"
+        }
+      ]
+    },
+    "build.edit": {
+      "feature": "build",
+      "title": "Gate code edits",
+      "status": "proven",
+      "actor": "Coding agent",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "App-code edits need an open task, specced functions, and a study of what they touch",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given no open task When the agent edits app code Then the edit is refused",
+          "test": "node-test:test/gate.test.mjs::edits to app code need an open task, and specced functions"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given a project without init When code is edited Then the hook refuses",
+          "test": "node-test:test/gate.test.mjs::hook entry sets up an unadopted project on a code edit, then refuses it with no task open"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given a studied task When an edit lands outside its files Then it is refused",
+          "test": "node-test:test/gate.test.mjs::step 3: a task records what it studied before its first code edit, and edits stay inside it"
+        },
+        {
+          "id": "c4",
+          "kind": "validation",
+          "text": "Given git stash push When commands are classed Then only git push is a push",
+          "test": "node-test:test/gate.test.mjs::only git push itself is a push (git stash push and grep \"git.*push\" are not)"
+        }
+      ]
+    },
+    "build.prove": {
+      "feature": "build",
+      "title": "Prove on real output",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "Statuses move only on real test output; a change demotes them",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given passing test output When gate prove runs Then the function is promoted",
+          "test": "node-test:test/gate.test.mjs::built needs code and written tests; prove promotes on real output and demotes on change"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given changed test files When gate tests runs Then only those and the open task are listed",
+          "test": "node-test:test/gate.test.mjs::changed tests: the open task and test files changed since the last ship, nothing else"
+        },
+        {
+          "id": "c3",
+          "kind": "happy",
+          "text": "Given gate set with code= When it runs Then the code paths are recorded",
+          "test": "node-test:test/gate.test.mjs::set records code paths without a second tool"
+        }
+      ]
+    },
+    "build.qa": {
+      "feature": "build",
+      "title": "Gate test-tool runs",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "A full run of a test tool needs a budget and a passing pilot first",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given no passing pilot When a full run is asked for Then it is refused",
+          "test": "node-test:test/gate.test.mjs::qa gate: budget first, pilot before full, a failed pilot or changed tool blocks full, spent budget stops"
+        }
+      ]
+    },
+    "review.push": {
+      "feature": "review",
+      "title": "Review before push",
+      "status": "proven",
+      "actor": "Coding agent",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "A push needs a recorded review of HEAD with a decay answer",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given HEAD has no review When the agent pushes Then the push is refused",
+          "test": "node-test:test/gate.test.mjs::step 6: a push needs a recorded review of HEAD"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a change that adds files When the decay answer says nothing Then it must name a file it checked",
+          "test": "node-test:test/gate.test.mjs::v0.8.0: a \"nothing\" decay answer to a change that adds files must name what it checked"
+        }
+      ]
+    },
+    "ship.security": {
+      "feature": "ship",
+      "title": "Security gate",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "Commits and deploys need a current audit and no staged secrets",
+      "data": [
+        "secret"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given no current audit When a deploy runs Then it is refused",
+          "test": "node-test:test/gate.test.mjs::security gate: a deploy or publish needs a current audit naming all five checks"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given a staged .env When a commit runs Then it is refused",
+          "test": "node-test:test/gate.test.mjs::security gate: a commit with a staged secret or .env is refused"
+        },
+        {
+          "id": "c3",
+          "kind": "happy",
+          "text": "Given risky code When the rules scan runs Then it is found",
+          "test": "node-test:test/gate.test.mjs::rules scan finds risky code and skips fw-ok lines"
+        },
+        {
+          "id": "c4",
+          "kind": "state",
+          "text": "Given security files changed after the audit When the hub runs Then the audit is stale",
+          "test": "node-test:test/gate.test.mjs::v0.8.0: an audit goes stale when security-relevant files change after it, not when it is merely saved"
+        },
+        {
+          "id": "c5",
+          "kind": "audit",
+          "text": "Given a SECURITY_OK skip When it is used Then it is written to the excuses log",
+          "test": "node-test:test/gate.test.mjs::commit gate refuses an invalid registry; FW_OK excuses once and logs"
+        }
+      ]
+    },
+    "ship.deploy": {
+      "feature": "ship",
+      "title": "Deploy gate",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "A deploy needs committed code, preflight, standards and a production check",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given uncommitted app code When a deploy runs Then it is refused",
+          "test": "node-test:test/gate.test.mjs::deploy gate refuses uncommitted app code"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given preflight checks When a deploy runs Then they run first",
+          "test": "node-test:test/gate.test.mjs::preflight runs before a deploy and traps print at start"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given a standards doc When a push runs Then its sweep runs",
+          "test": "node-test:test/gate.test.mjs::step 2: standards docs and a design system are checked; their sweeps run at push and ship"
+        },
+        {
+          "id": "c4",
+          "kind": "validation",
+          "text": "Given app code in a commit When it is committed Then the handoff must be updated",
+          "test": "node-test:test/gate.test.mjs::step 7: a commit with app code updates the handoff; a deploy asks for a production check"
+        }
+      ]
+    },
+    "overrides.log": {
+      "feature": "overrides",
+      "title": "Log every skip",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "Each skip is logged with an owner, the checks it overrode and its task, and counted",
+      "data": [
+        "personal"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given GATE_OWNER When a skip is logged Then it names that owner",
+          "test": "node-test:test/gate.test.mjs::every excuse names an owner: GATE_OWNER in the command, else git user.name, else unknown"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given a skip When it is logged Then it names the checks it overrode",
+          "test": "node-test:test/gate.test.mjs::an override logs which checks it overrode, and the hub flags overrides per check, not repo-wide"
+        },
+        {
+          "id": "c3",
+          "kind": "happy",
+          "text": "Given many skips When the hub runs Then they are counted over 30 days and per task",
+          "test": "node-test:test/gate.test.mjs::v0.8.0: overrides are also counted over 30 days and per task"
+        },
+        {
+          "id": "c4",
+          "kind": "validation",
+          "text": "Given old log lines When the hub runs Then they raise no unknown flag",
+          "test": "node-test:test/gate.test.mjs::v0.8.0 on a real project: pre-0.7.3 lines raise no \"unknown\" flag, ad hoc tasks are named as such, stylesheets are not security changes"
+        },
+        {
+          "id": "c5",
+          "kind": "audit",
+          "text": "Given a GATE_OK skip When it is used Then the excuses log records it",
+          "test": "node-test:test/gate.test.mjs::commit gate refuses an invalid registry; FW_OK excuses once and logs"
+        }
+      ]
+    },
+    "hub.board": {
+      "feature": "hub",
+      "title": "One board: gate hub",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "What needs action, from gate records plus connectors",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given gate records and a connector When gate hub runs Then both appear",
+          "test": "node-test:test/gate.test.mjs::gate hub: what needs action from gate records, plus connectors"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given a stale handoff When the hub runs Then it is flagged",
+          "test": "node-test:test/gate.test.mjs::v0.8.0: the hub flags a stale handoff and review findings left over 30 days ago"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given a torn ledger line When the ledger is read Then it is skipped",
+          "test": "node-test:test/gate.test.mjs::v0.8.0: a bad ledger line is skipped, and an over-long ledger folds old rows into totals that still add up"
+        }
+      ]
+    },
+    "build.junit": {
+      "feature": "build",
+      "title": "Read node --test results",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "A junit-xml parser so node:test projects (mettlegate itself) can be proven, and test names ending in punctuation count as written",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given JUnit XML from node --test When gate prove reads it Then passing cases count as passed",
+          "test": "node-test:test/gate.test.mjs::junit-xml: passing node:test cases prove, failing and skipped ones do not"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a test name with escaped quotes When it is parsed Then it matches the name in the source",
+          "test": "node-test:test/gate.test.mjs::junit-xml: escaped names match the source"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given a test name ending in a closing bracket When gate check looks for it Then it counts as written",
+          "test": "node-test:test/gate.test.mjs::a test name ending in punctuation counts as written"
+        },
+        {
+          "id": "c4",
+          "kind": "validation",
+          "text": "Given a test command that fails before writing output When gate prove --run runs Then its error is shown and the folder exists",
+          "test": "node-test:test/gate.test.mjs::prove --run makes the output folder and shows why a failing test command wrote nothing"
+        }
+      ],
+      "code": [
+        "gate.mjs"
+      ]
+    },
+    "setup.onboard": {
+      "feature": "setup",
+      "title": "Tell a new agent how to work here",
+      "status": "proven",
+      "actor": "Coding agent",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "gate guide prints the steps from nothing to a shipped task; the session hook, init and the no-task refusal point to it; repos gate cannot read get a visible notice; gate task adds a task without editing JSON",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given any project When gate guide runs Then it lists init, actors, map, task, plan, start, study, prove and done in order",
+          "test": "node-test:test/gate.test.mjs::onboard: gate guide lists every step in order"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given a set-up project with no open task When the agent edits app code Then the refusal names gate guide",
+          "test": "node-test:test/gate.test.mjs::onboard: the no-task refusal points to gate guide"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given a git repo with code that no pack detects When a session starts Then gate says it is not gating it and how to add a pack",
+          "test": "node-test:test/gate.test.mjs::onboard: a repo no pack detects gets a visible notice"
+        },
+        {
+          "id": "c4",
+          "kind": "validation",
+          "text": "Given a group and functions When gate task runs Then the task is added, and an unknown function is refused",
+          "test": "node-test:test/gate.test.mjs::onboard: gate task adds a task without editing JSON"
+        }
+      ],
+      "code": [
+        "gate.mjs"
+      ]
+    },
+    "build.shellgate": {
+      "feature": "build",
+      "title": "Gate code written through the shell",
+      "status": "proven",
+      "actor": "Coding agent",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "A shell command that writes an app-code file gets the same edit gate as the Edit tool",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given no open task When a shell command rewrites an app-code file with sed -i, a redirect or a node script Then it is refused",
+          "test": "node-test:test/gate.test.mjs::shell writes: a write to app code through the shell meets the edit gate"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given no open task When a shell command only reads app code or writes a non-code file Then it is allowed",
+          "test": "node-test:test/gate.test.mjs::shell writes: reads and non-code writes pass"
+        }
+      ],
+      "code": [
+        "gate.mjs"
+      ]
+    },
+    "plan.fields": {
+      "feature": "plan",
+      "title": "Describe a function from the CLI",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "gate spec sets a function fields and gate criterion adds criteria, so nobody edits registry JSON by hand",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a mapped function When gate spec and gate criterion run Then the fields and a numbered criterion are saved",
+          "test": "node-test:test/gate.test.mjs::fields: gate spec and gate criterion fill a function"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given an unknown field or a criterion without given/when/then When they run Then they are refused",
+          "test": "node-test:test/gate.test.mjs::fields: bad fields and criteria are refused"
+        }
+      ],
+      "code": [
+        "gate.mjs"
+      ]
+    },
+    "setup.packs": {
+      "feature": "setup",
+      "title": "Packs for more stacks",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "Packs for Python, Android/Kotlin (Gradle) and Go, read through junit-xml and go-json",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a Python, Gradle or Go repo When gate detects stacks Then the matching pack is found",
+          "test": "node-test:test/gate.test.mjs::packs: python, android and go repos are detected"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given JUnit XML with no file attribute When it is parsed Then the class name gives the test file",
+          "test": "node-test:test/gate.test.mjs::packs: junit classname stands in for a missing file"
+        },
+        {
+          "id": "c3",
+          "kind": "happy",
+          "text": "Given go test -json output When it is parsed Then passing tests prove by name",
+          "test": "node-test:test/gate.test.mjs::packs: go test json proves by name"
+        },
+        {
+          "id": "c4",
+          "kind": "happy",
+          "text": "Given results spread over many XML files When gate prove reads a glob Then all are read",
+          "test": "node-test:test/gate.test.mjs::packs: a results glob reads every file"
+        }
+      ],
+      "code": [
+        "gate.mjs"
+      ]
+    },
+    "setup.autoinit": {
+      "feature": "setup",
+      "title": "Set up a detected project on its own",
+      "status": "proven",
+      "actor": "Coding agent",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "A repo with a known stack is set up at session start or first edit, with a starter actors file and the right gitignore lines, so no one has to remember gate init",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a detected repo that was never set up When a session starts Then gate init runs and the guide is shown",
+          "test": "node-test:test/gate.test.mjs::autoinit: a detected repo is set up at session start"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given a gitignore that drops *.log When init runs Then gate logs stay tracked and test output is ignored",
+          "test": "node-test:test/gate.test.mjs::autoinit: init keeps gate logs and ignores test output"
+        }
+      ],
+      "code": [
+        "gate.mjs"
+      ]
+    },
+    "setup.detectcache": {
+      "feature": "setup",
+      "title": "New packs are seen without waiting a day",
+      "status": "proven",
+      "actor": "Coding agent",
+      "workspace": "cli",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "the detect cache is dropped when the installed pack set changes",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a repo cached as having no pack When a pack that matches it is installed Then the next session sets the repo up",
+          "test": "node-test:test/gate.test.mjs::detectcache: a new pack is seen at once"
+        }
+      ],
+      "code": [
+        "gate.mjs"
+      ]
+    },
+    "build.cdscope": {
+      "feature": "build",
+      "title": "Shell commands that cd into a repo meet its gates",
+      "status": "proven",
+      "actor": "Coding agent",
+      "workspace": "cli",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "a leading cd or git -C moves the hook into that repo before any gate runs",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a session whose cwd is another folder When it runs cd into a gated repo and commits or writes app code Then that repo's gates refuse it",
+          "test": "node-test:test/gate.test.mjs::cdscope: cd into a repo meets its gates"
+        },
+        {
+          "id": "c2",
+          "kind": "scope",
+          "text": "Given a cd into a folder that is not a repo When it writes a file Then nothing is refused",
+          "test": "node-test:test/gate.test.mjs::cdscope: cd outside any repo passes"
+        }
+      ],
+      "code": [
+        "gate.mjs"
+      ]
+    },
+    "build.abswrite": {
+      "feature": "build",
+      "title": "Shell writes meet the gates of the repo that owns the file",
+      "status": "proven",
+      "actor": "Coding agent",
+      "workspace": "cli",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "each file a shell command writes is checked against the gated repo it lives in, wherever the command runs",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a session in another folder When it writes app code of a gated repo by absolute path through the shell Then that repo refuses it with no task open",
+          "test": "node-test:test/gate.test.mjs::abswrite: absolute shell write meets the owning repo"
+        },
+        {
+          "id": "c2",
+          "kind": "scope",
+          "text": "Given a session in another folder When it writes a file under no gated repo Then nothing is refused",
+          "test": "node-test:test/gate.test.mjs::abswrite: write outside any gated repo passes"
+        }
+      ],
+      "code": [
+        "gate.mjs"
+      ]
+    },
+    "setup.offertools": {
+      "feature": "setup",
+      "title": "Install offers gistline and graphify, says what each saves, and can be skipped",
+      "status": "mapped",
+      "actor": "Developer",
+      "workspace": "cli"
+    },
+    "setup.toolhooks": {
+      "feature": "setup",
+      "title": "A tool the owner accepts is installed and hooked; one skipped is left alone",
+      "status": "mapped",
+      "actor": "Developer",
+      "workspace": "cli"
+    },
+    "check.tools": {
+      "feature": "setup",
+      "title": "gate check says when an accepted tool is missing or unhooked",
+      "status": "mapped",
+      "actor": "Developer",
+      "workspace": "cli"
+    }
+  }
+}

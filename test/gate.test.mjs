@@ -212,14 +212,14 @@ test('install registers global hooks once, replacing older ones', () => {
   assert.ok(!existsSync(join(HOME, 'gate/test')));
 });
 
-test('hook entry refuses code edits in a project that has not run init', () => {
+test('hook entry sets up an unadopted project on a code edit, then refuses it with no task open', () => {
   const R = project();
   const run = (which, ti) => spawnSync(process.execPath, [new URL('../gate.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), 'hook', which],
     { input: JSON.stringify({ cwd: R, tool_input: ti }), env: { ...process.env, GATE_HOME: HOME }, encoding: 'utf8' });
   const edit = run('pre-edit', { file_path: join(R, 'app/app/api.py') });
-  assert.equal(edit.status, 2); assert.match(edit.stderr, /not set up/);
+  assert.equal(edit.status, 2); assert.match(edit.stderr, /no task is open/); assert.ok(existsSync(join(R, '.claude/gate.json')));
   assert.equal(run('pre-edit', { file_path: join(R, 'notes.md') }).status, 0);
-  assert.equal(run('pre-bash', { command: 'git commit -m x' }).status, 2);
+  assert.equal(run('pre-bash', { command: 'git commit -m x' }).status, 0); // set up now, and nothing staged to refuse
   assert.equal(run('pre-bash', { command: 'ls' }).status, 0);
 });
 
@@ -602,4 +602,206 @@ test('v0.8.0 on a real project: pre-0.7.3 lines raise no "unknown" flag, ad hoc 
   assert.doesNotMatch(titles, /unknown overridden/);
   assert.match(titles, /3 ad hoc tasks this week; plan recurring work/);
   assert.ok(fw.SEC_FILE.test('www/login.html') && fw.STYLE_FILE.test('src/styles/login.css') && !fw.STYLE_FILE.test('auth_pages.py'));
+});
+
+test('junit-xml: passing node:test cases prove, failing and skipped ones do not', () => {
+  const xml = ['<testsuites>',
+    '<testcase name="adds up" time="0.1" classname="test" file="C:\\repo\\test\\cart.test.mjs"/>',
+    '<testcase name="refuses" time="0.1" classname="test" file="C:\\repo\\test\\cart.test.mjs"><failure message="x" type="testCodeFailure">boom</failure></testcase>',
+    '<testcase name="later" time="0" classname="test" file="/repo/test/cart.test.mjs"><skipped type="skipped" message="todo"/></testcase>',
+    '</testsuites>'].join('\n');
+  const r = fw.PARSERS['junit-xml'](xml);
+  assert.deepEqual(r.passed, ['cart::adds up']);
+  assert.deepEqual(r.failed.sort(), ['cart::later', 'cart::refuses']);
+  assert.throws(() => fw.PARSERS['junit-xml']('no xml here'), /no <testcase>/);
+});
+
+test('junit-xml: escaped names match the source', () => {
+  const xml = '<testcase name="grep &amp;quot;git.*push&amp;quot; is not a push &amp;amp; a &lt;b&gt;" classname="test" file="/r/test/gate.test.mjs"/>';
+  assert.deepEqual(fw.PARSERS['junit-xml'](xml).passed, ['gate::grep "git.*push" is not a push & a <b>']);
+});
+
+test('a test name ending in punctuation counts as written', () => {
+  const R = project();
+  const ctx = setup(R, fn({ status: 'built', code: ['web/src/roles.ts'], packs: ['node-web'], criteria: [
+    { id: 'c1', kind: 'happy', text: 'Given an admin When they open roles Then all list', test: 'node-web:tests/roles.spec.ts::lists every role (all of them)' },
+    { id: 'c2', kind: 'deny', text: 'Given a clerk When they open roles Then refused', test: 'node-web:tests/roles.spec.ts::refuses a clerk!' },
+  ] }));
+  writeFileSync(join(R, 'web/src/roles.ts'), 'export const roles = () => [];\n');
+  mkdirSync(join(R, 'web/tests'), { recursive: true });
+  writeFileSync(join(R, 'web/tests/roles.spec.ts'), "it('lists every role (all of them)', () => {});\nit('refuses a clerk!', () => {});\n");
+  const ctx2 = fw.load(R);
+  assert.deepEqual(fw.checkFn(ctx2, 'admin.roles', ctx2.reg.functions['admin.roles']).filter((x) => x.includes('not written yet')), []);
+  writeFileSync(join(R, 'web/tests/roles.spec.ts'), "it('lists every role (all of them) twice', () => {});\n");
+  const ctx3 = fw.load(R);
+  assert.equal(fw.checkFn(ctx3, 'admin.roles', ctx3.reg.functions['admin.roles']).filter((x) => x.includes('not written yet')).length, 2);
+});
+
+test('prove --run makes the output folder and shows why a failing test command wrote nothing', () => {
+  const R = project(); const ctx = setup(R, fn({ status: 'built', code: ['app/app/api.py'] }));
+  ctx.packs.frappe.results = [{ parser: 'gate-line', file: '.ci/deep/out.log', cmd: 'node -e "process.stderr.write(\'boom here\'); process.exit(3)"' }];
+  assert.throws(() => fw.prove(ctx, 'frappe', null, true), /test command failed: .*boom here/);
+  assert.ok(existsSync(join(R, '.ci/deep')));
+});
+
+const hookRun = (R, which, ti = {}) => spawnSync(process.execPath, [new URL('../gate.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), 'hook', which],
+  { input: JSON.stringify({ cwd: R, tool_input: ti }), env: { ...process.env, GATE_HOME: HOME }, encoding: 'utf8' });
+
+test('onboard: gate guide lists every step in order', () => {
+  const g = fw.guide();
+  const steps = ['gate init', 'docs/ACTORS.md', 'gate map', 'gate spec', 'gate criterion', 'gate task', 'gate plan', 'gate start', 'gate study', 'gate scaffold', 'gate prove', 'gate done'];
+  let at = -1; for (const s of steps) { const i = g.indexOf(s, at + 1); assert.ok(i > at, `${s} missing or out of order`); at = i; }
+  const R = project(); const out = hookRun(R, 'session').stdout;
+  assert.match(out, /set this project up/); assert.match(out, /gate guide/);
+});
+
+test('onboard: the no-task refusal points to gate guide', () => {
+  const R = project(); const ctx = setup(R, fn({ status: 'specced' }));
+  assert.match(fw.preEdit(ctx, { tool_input: { file_path: join(R, 'app/app/api.py') } }), /no task is open[\s\S]*gate guide/);
+});
+
+test('onboard: a repo no pack detects gets a visible notice', () => {
+  const R = mkdtempSync(join(tmpdir(), 'fwbare-')); mkdirSync(join(R, '.git')); writeFileSync(join(R, 'main.go'), 'package main\n');
+  const out = hookRun(R, 'session');
+  assert.equal(out.status, 0); assert.match(out.stdout, /not gating this project/); assert.match(out.stdout, /packs\/_template/);
+  assert.equal(hookRun(R, 'pre-edit', { file_path: join(R, 'main.go') }).status, 0);
+});
+
+test('onboard: gate task adds a task without editing JSON', () => {
+  const R = project(); setup(R, fn());
+  const cli = (...a) => spawnSync(process.execPath, [new URL('../gate.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), ...a], { cwd: R, env: { ...process.env, GATE_HOME: HOME }, encoding: 'utf8' });
+  const ok = cli('task', 't9', 'group=g9', 'fn=admin.roles', 'title=Roles again');
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  const reg = JSON.parse(readFileSync(join(R, 'docs/gate/registry.json'), 'utf8'));
+  const g = reg.features[0].groups.find((x) => x.id === 'g9'); assert.deepEqual(g.tasks[0], { id: 't9', title: 'Roles again', functions: ['admin.roles'] });
+  assert.equal(cli('task', 't10', 'group=g9', 'fn=admin.nope', 'title=x').status, 1);
+  assert.equal(cli('task', 't9', 'group=g9', 'fn=admin.roles', 'title=dup').status, 1);
+});
+
+test('shell writes: a write to app code through the shell meets the edit gate', () => {
+  const R = project(); const ctx = setup(R, fn({ status: 'specced' }));
+  for (const c of ['sed -i "s/a/b/" app/app/api.py', 'echo x > app/app/api.py', 'printf x >> ./app/app/api.py', 'cat notes | tee app/app/api.py',
+    'cp /tmp/x.py app/app/api.py', `node -e "require('fs').writeFileSync('app/app/api.py','x')"`, `python -c "open('app/app/api.py','w').write('x')"`, 'perl -pi -e "s/a/b/" app/app/api.py'])
+    assert.match(fw.preBash(ctx, { cwd: R, tool_input: { command: c } }) || '', /app\/app\/api\.py is app code and no task is open/, c);
+});
+
+test('shell writes: reads and non-code writes pass', () => {
+  const R = project(); const ctx = setup(R, fn({ status: 'specced' }));
+  for (const c of ['cat app/app/api.py', 'grep -n roles app/app/api.py > notes.txt', 'echo hi > README.md', 'node gate.mjs status 2>&1', 'sed -n 1,5p app/app/api.py', 'cp app/app/api.py /tmp/copy.py', 'ls > /dev/null'])
+    assert.equal(fw.preBash(ctx, { cwd: R, tool_input: { command: c } }), null, c);
+});
+
+const cliIn = (R, ...a) => spawnSync(process.execPath, [new URL('../gate.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), ...a], { cwd: R, env: { ...process.env, GATE_HOME: HOME }, encoding: 'utf8' });
+
+test('fields: gate spec and gate criterion fill a function', () => {
+  const R = project(); setup(R, fn());
+  const s = cliIn(R, 'spec', 'admin.bundles', 'feature=admin', 'title=Bundles', 'actor=Company Admin', 'workspace=admin', 'perm=public', 'scope=none', 'data=none', 'spec=Group roles into bundles', 'packs=frappe');
+  assert.equal(s.status, 0, s.stdout + s.stderr);
+  const c = cliIn(R, 'criterion', 'admin.bundles', 'kind=happy', 'text=Given an admin When they open bundles Then they list', 'test=frappe:test_roles.py::test_bundles');
+  assert.equal(c.status, 0, c.stdout + c.stderr);
+  const f = JSON.parse(readFileSync(join(R, 'docs/gate/registry.json'), 'utf8')).functions['admin.bundles'];
+  assert.equal(f.actor, 'Company Admin'); assert.deepEqual(f.data, ['none']); assert.deepEqual(f.packs, ['frappe']); assert.equal(f.status, 'mapped');
+  assert.deepEqual(f.criteria, [{ id: 'c1', kind: 'happy', text: 'Given an admin When they open bundles Then they list', test: 'frappe:test_roles.py::test_bundles' }]);
+});
+
+test('fields: bad fields and criteria are refused', () => {
+  const R = project(); setup(R, fn());
+  assert.equal(cliIn(R, 'spec', 'admin.roles', 'colour=red').status, 1);
+  assert.equal(cliIn(R, 'spec', 'admin.nope', 'actor=Tenant').status, 1);
+  assert.equal(cliIn(R, 'criterion', 'admin.roles', 'kind=happy', 'text=it works', 'test=frappe:x.py::y').status, 1);
+  assert.equal(cliIn(R, 'criterion', 'admin.roles', 'kind=odd', 'text=Given a When b Then c', 'test=frappe:x.py::y').status, 1);
+  assert.equal(cliIn(R, 'criterion', 'admin.roles', 'kind=happy', 'text=Given a When b Then c', 'test=no-pack-here').status, 1);
+});
+
+test('packs: python, android and go repos are detected', () => {
+  const mk = (files) => { const R = mkdtempSync(join(tmpdir(), 'fwstack-')); for (const [p, s] of Object.entries(files)) { mkdirSync(join(R, p, '..'), { recursive: true }); writeFileSync(join(R, p), s); } return fw.detect(R); };
+  assert.deepEqual(mk({ 'pyproject.toml': '[tool.pytest.ini_options]\n' }).python, ['.']);
+  assert.deepEqual(mk({ 'requirements-dev.txt': 'pytest==8\n' }).python, ['.']);
+  assert.deepEqual(mk({ 'gradlew': '#!/bin/sh\n', 'app/build.gradle.kts': 'plugins { id("com.android.application") }\n' }).gradle, ['.']);
+  assert.deepEqual(mk({ 'go.mod': 'module example.com/shop\n\ngo 1.22\n' }).go, ['.']);
+});
+
+test('packs: junit classname stands in for a missing file', () => {
+  const xml = ['<testcase name="test_adds" classname="tests.test_cart"/>', '<testcase name="test_x" classname="tests.test_cart.TestCart"/>',
+    '<testcase name="addsUp" classname="com.shop.CartTest"/>'].join('\n');
+  assert.deepEqual(fw.PARSERS['junit-xml'](xml).passed, ['test_cart::test_adds', 'test_cart::test_x', 'CartTest::addsUp']);
+});
+
+test('packs: go test json proves by name', () => {
+  const out = ['{"Action":"run","Package":"shop","Test":"TestAdds"}', '{"Action":"output","Package":"shop","Test":"TestAdds","Output":"ok"}',
+    '{"Action":"pass","Package":"shop","Test":"TestAdds"}', '{"Action":"fail","Package":"shop","Test":"TestRefuses"}', '{"Action":"pass","Package":"shop"}', 'not json'].join('\n');
+  const r = fw.PARSERS['go-json'](out);
+  assert.deepEqual(r.passed, ['*::TestAdds']); assert.deepEqual(r.failed, ['*::TestRefuses']);
+  const R = mkdtempSync(join(tmpdir(), 'fwgo-')); mkdirSync(join(R, '.git'));
+  writeFileSync(join(R, 'go.mod'), 'module shop\n'); writeFileSync(join(R, 'cart.go'), 'package shop\n'); writeFileSync(join(R, 'cart_test.go'), 'package shop\nfunc TestAdds(t *testing.T) {}\nfunc TestRefuses(t *testing.T) {}\n');
+  const ctx = setup(R, fn({ status: 'built', code: ['cart.go'], packs: ['go'], perm: 'public', criteria: [
+    { id: 'c1', kind: 'happy', text: 'Given a cart When it adds Then sums', test: 'go:cart_test.go::TestAdds' },
+    { id: 'c2', kind: 'validation', text: 'Given a cart When bad Then refused', test: 'go:cart_test.go::TestRefuses' }] }));
+  mkdirSync(join(R, '.ci')); writeFileSync(join(R, '.ci/go-test.json'), out);
+  fw.prove(ctx, 'go');
+  assert.equal(ctx.ev['admin.roles'].c1.ok, true); assert.equal(ctx.ev['admin.roles'].c2.ok, false);
+});
+
+test('packs: a results glob reads every file', () => {
+  const R = project(); const ctx = setup(R, fn({ status: 'built', code: ['app/app/api.py'] }));
+  ctx.packs.frappe.results = [{ parser: 'junit-xml', file: 'app/build/test-results/**/*.xml' }];
+  mkdirSync(join(R, 'app/build/test-results/unit'), { recursive: true });
+  writeFileSync(join(R, 'app/build/test-results/unit/a.xml'), '<testcase name="test_lists" classname="app.tests.test_roles"/>');
+  writeFileSync(join(R, 'app/build/test-results/b.xml'), '<testcase name="test_denied" classname="app.tests.test_roles"/>');
+  fw.prove(ctx, 'frappe');
+  assert.equal(ctx.ev['admin.roles'].c1.ok, true); assert.equal(ctx.ev['admin.roles'].c2.ok, true);
+});
+
+test('autoinit: a detected repo is set up at session start', () => {
+  const R = project(); const out = hookRun(R, 'session');
+  assert.equal(out.status, 0); assert.match(out.stdout, /set this project up/); assert.match(out.stdout, /gate guide/);
+  assert.ok(existsSync(join(R, '.claude/gate.json'))); assert.ok(existsSync(join(R, 'docs/ACTORS.md')));
+  const e = hookRun(R, 'pre-edit', { file_path: join(R, 'app/app/api.py') });
+  assert.equal(e.status, 2); assert.match(e.stderr, /no task is open[\s\S]*gate start adhoc/);
+});
+
+test('autoinit: init keeps gate logs and ignores test output', () => {
+  const R = project(); writeFileSync(join(R, '.gitignore'), '*.log\n'); fw.init(R);
+  const gi = readFileSync(join(R, '.gitignore'), 'utf8');
+  assert.match(gi, /^\.claude\/gate\/$/m); assert.match(gi, /^!docs\/gate\/\*\.log$/m); assert.match(gi, /^\.ci\/$/m);
+  assert.match(readFileSync(join(R, 'docs/ACTORS.md'), 'utf8'), /\| Actor \|/);
+  fw.init(R); assert.equal(readFileSync(join(R, '.gitignore'), 'utf8'), gi);
+});
+
+const hook = (which, cwd, ti) => spawnSync(process.execPath, [new URL('../gate.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), 'hook', which],
+  { input: JSON.stringify({ cwd, tool_input: ti }), env: { ...process.env, GATE_HOME: HOME }, encoding: 'utf8' });
+
+test('detectcache: a new pack is seen at once', () => {
+  const R = project(); mkdirSync(join(HOME, 'gate'), { recursive: true });
+  // cached a minute ago as having no pack, under an older pack set
+  writeFileSync(join(HOME, 'gate', '.detect-cache.json'), JSON.stringify({ [R]: { at: Date.now() - 60000, sig: 'frappe', packs: {} } }));
+  const s = hook('session', R, {});
+  assert.match(s.stdout + s.stderr, /set this project up/); assert.ok(existsSync(join(R, '.claude/gate.json')));
+});
+
+test('cdscope: cd into a repo meets its gates', () => {
+  const R = project(), away = mkdtempSync(join(tmpdir(), 'fwaway-'));
+  assert.equal(fw.cmdCwd(away, `cd "${R}" && git commit -m x`), R);
+  assert.equal(fw.cmdCwd(away, `git -C ${R} commit -m x`), R);
+  assert.equal(fw.cmdCwd(away, 'git commit -m x'), null);
+  const r = hook('pre-bash', away, { command: `cd "${R}" && echo x > app/app/api.py` });
+  assert.equal(r.status, 2); assert.match(r.stderr, /no task is open/);
+});
+
+test('cdscope: cd outside any repo passes', () => {
+  const away = mkdtempSync(join(tmpdir(), 'fwaway-')), other = mkdtempSync(join(tmpdir(), 'fwplain-'));
+  assert.equal(hook('pre-bash', away, { command: `cd "${other}" && echo x > a.py` }).status, 0);
+  assert.equal(fw.cmdCwd(away, 'cd /no/such/dir && ls'), null);
+});
+
+test('abswrite: absolute shell write meets the owning repo', () => {
+  const R = project(), away = mkdtempSync(join(tmpdir(), 'fwaway-'));
+  fw.init(R); const f = join(R, 'app/app/api.py').replace(/\\/g, '/');
+  const r = hook('pre-bash', away, { command: `sed -i s/a/b/ ${f}` });
+  assert.equal(r.status, 2); assert.match(r.stderr, /no task is open.*written through the shell/s);
+});
+
+test('abswrite: write outside any gated repo passes', () => {
+  const away = mkdtempSync(join(tmpdir(), 'fwaway-')), other = mkdtempSync(join(tmpdir(), 'fwplain-'));
+  assert.equal(hook('pre-bash', away, { command: `sed -i s/a/b/ ${join(other, 'a.py').replace(/\\/g, '/')}` }).status, 0);
 });

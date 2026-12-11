@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "packs": [
+    "node-test"
+  ],
+  "bases": {
+    "node-test": [
+      "."
+    ]
+  },
+  "registry": "docs/gate/registry.json",
+  "evidence": "docs/gate/evidence.json",
+  "excuses": "docs/gate/excuses.log",
+  "deployMatch": null,
+  "scanOnCommit": true,
+  "screenCode": [],
+  "study": true,
+  "review": true,
+  "handoff": "docs/HANDOFF.md",
+  "standards": [],
+  "watch": [],
+  "audit": {},
+  "hub": {
+    "connectors": []
+  },
+  "actors": {
+    "file": "docs/ACTORS.md",
+    "extra": []
+  },
+  "override": {}
+}

@@ -1,0 +1,4 @@
+1. What: gate guide prints the eleven steps from an empty repo to a finished task. Why: a new agent hit plan, budget, start, study and summary refusals one at a time with no map. Where: gate.mjs guide(). How: one text, shown by gate guide, after init, and in the session banner of a repo not set up yet.
+2. What: the no-task refusal ends with "New here: gate guide". Why: it was the first wall a new agent meets. Where: gate.mjs preEdit. How: one pointer added to the message.
+3. What: a git repo no pack detects gets a session notice. Why: gate skipped about 18 of the owner's repos in silence. Where: gate.mjs hook entry. How: the session hook says gate is not gating it and names packs/_template; edits stay allowed.
+4. What: gate task adds a task to a group. Why: tasks could only be made by editing registry JSON by hand. Where: gate.mjs main, README command table. How: refuses unknown functions and duplicate ids, makes the group if missing.

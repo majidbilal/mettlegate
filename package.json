@@ -1,6 +1,6 @@
 {
   "name": "mettlegate",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "Build gates for AI coding agents: every function is specified, tested and proven on real test output before it can be committed, pushed or deployed. Zero dependencies.",
   "type": "module",
   "license": "MIT",

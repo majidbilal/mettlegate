@@ -1,6 +1,7 @@
 node_modules/
 .DS_Store
 *.log
+!docs/gate/*.log
 .gistline-store/
 .tightdiff-baseline.json
 
@@ -23,3 +24,6 @@ dist/
 docs/*.private.md
 node_modules/
 *.tgz
+# mettlegate local state and token ledger
+.claude/gate/
+.ci/

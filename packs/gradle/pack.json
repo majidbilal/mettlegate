@@ -1,0 +1,20 @@
+{
+  "name": "gradle",
+  "about": "Android, Kotlin and Java projects built with Gradle. Results come from the JUnit XML files Gradle writes per test class; the class name stands in for the test file. No templates: write tests by hand.",
+  "detect": [{ "glob": "**/gradlew" }],
+  "code": ["**/src/main/**/*.{kt,java}"],
+  "tests": ["**/src/test/**/*.{kt,java}", "**/src/androidTest/**/*.{kt,java}"],
+  "ignore": ["**/build/**", "**/.gradle/**"],
+  "results": [
+    { "parser": "junit-xml", "file": "**/build/test-results/**/*.xml", "cmd": "./gradlew test --continue" }
+  ],
+  "security": {
+    "secrets": [{ "cmd": "gitleaks git --staged --redact --no-banner", "stage": "commit" }],
+    "static": [{ "cmd": "gate:rules", "stage": "commit" }]
+  },
+  "rules": [
+    { "re": "Runtime\\.getRuntime\\(\\)\\.ex[e]c\\(", "msg": "shell command from app code" },
+    { "re": "MODE_WORLD_(READ|WRIT)ABLE", "msg": "world-readable file" },
+    { "re": "setJavaScriptEnabled\\(true\\)", "msg": "JavaScript in a WebView" }
+  ]
+}

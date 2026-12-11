@@ -1,0 +1,2 @@
+1. What: the detect cache keys on the installed pack names. Why: a repo cached as packless stayed ungated for a day after its pack shipped. Where: gate.mjs unadopted(). How: store sig with each entry and re-detect when it differs.
+2. What: pre-bash follows a leading cd or git -C into that repo. Why: an agent in another folder could commit or write app code past every gate. Where: gate.mjs cmdCwd(), main(). How: move input.cwd before root lookup.

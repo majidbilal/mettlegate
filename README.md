@@ -231,18 +231,28 @@ in 30 days, is flagged by name: that check or its test needs fixing. A task that
 
 All knowledge about a stack lives in a small **pack**: where its code and tests are, how to run them, how to read
 their results, and which security scanners to run. Packs ship for **Node web apps** (Vue, React, Svelte, Next, Nuxt,
-Angular) and **Frappe**. To add yours, copy `packs/_template/pack.json`.
+Angular), **Node libraries** (`node --test`), **Python** (pytest), **Gradle** (Android, Kotlin, Java), **Go** and
+**Frappe**. To add yours, copy `packs/_template/pack.json`.
+
+On a detected stack you don't run `gate init` yourself: the first session, code edit or commit in that repo sets it up
+(`.claude/gate.json`, the registry and a starter `docs/ACTORS.md`) and prints the steps. Writes to app code through the
+shell (`sed -i`, `>`, `tee`, `cp`, one-line `node -e`/`python -c` scripts) meet the same gate as the Edit tool; a script
+file that writes code is not seen.
 
 ## All commands
 
 | Command | What it does |
 |---------|--------------|
 | `gate init` | Detect the stack, write `.claude/gate.json` and an empty registry |
+| `gate guide` | Print every step from an empty repo to a finished task; shown after init and at session start in a repo not set up yet |
 | `gate install` | Copy gate to `~/.claude/gate` and register its hooks |
 | `gate next` | The most valuable open task, and what each of its functions still needs |
 | `gate check [--ship\|--push]` | Registry is valid and every status is backed by what it needs |
 | `gate trace [fn]` | One function from criteria to tests, code and proof |
 | `gate map <fn> feature=<f> title="..."` | Add a function at `mapped` |
+| `gate spec <fn> actor=.. workspace=.. perm=.. scope=.. data=a,b packs=p spec="..."` | Fill a function's fields; unknown fields are refused, and it lists what is still missing |
+| `gate criterion <fn> kind=<k> text="Given .. When .. Then .." test=<pack>:<file>::<name>` | Add an acceptance criterion with the test that proves it |
+| `gate task <task> group=<g> fn=<fn,fn> title="..."` | Add a task to a group (made if missing) without editing the registry by hand |
 | `gate set <fn> <status> [code=a,b]` | Move a function, and record the files that implement it; refused without the evidence |
 | `gate plan <group> budget=... model=... effort=... tools=...` | The token plan a group needs before its first task opens |
 | `gate budget <task> <tokens>` | A budget for one task; the stop hook flags overruns |

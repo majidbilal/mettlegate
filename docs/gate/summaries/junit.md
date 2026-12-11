@@ -1,0 +1,3 @@
+1. What: added a junit-xml results parser. Why: node:test projects, mettlegate included, could not be proven. Where: gate.mjs PARSERS. How: reads each testcase's name and file, decodes node's double-escaped entities, and counts failure, error or skipped as not passed.
+2. What: test names ending in punctuation now count as written. Why: gate check called two real mettlegate tests "not written yet". Where: gate.mjs testExists. How: a non-identifier name must sit between matching quotes instead of word edges.
+3. What: prove --run makes the output folder and shows the test command's error. Why: node --test would not create .ci/, and prove only said "no test output". Where: gate.mjs prove. How: mkdir before the run; the last stderr lines go into the error.

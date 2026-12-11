@@ -9,6 +9,8 @@
 //   gate next                                   the most valuable open task and what each function still needs
 //   gate trace [fn]                             function -> criteria -> tests -> code -> proof
 //   gate map <fn> feature=<f> title="..."       add a function at "mapped"
+//   gate spec <fn> actor=.. perm=.. data=a,b ..  fill a function's fields (unknown fields refused)
+//   gate criterion <fn> kind=.. text=".." test=..  add a Given/When/Then criterion with its test
 //   gate plan <group> budget=300000 model=opus effort=medium tools=graphify,gistline skip="..."
 //   gate start <task> | start adhoc "<reason>"  open a task (refused without a token plan); adhoc is logged
 //   gate set <fn> <status> [code=a,b]           move a function (and record the files that implement it); refused unless it checks out
@@ -44,7 +46,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.8.1';
+export const VERSION = '0.8.2';
 export const STATUSES = ['mapped', 'specced', 'designed', 'built', 'proven', 'shipped'];
 const KINDS = ['happy', 'deny', 'scope', 'audit', 'validation', 'state'];
 const DATA = ['none', 'money', 'personal', 'secret'];
@@ -156,7 +158,15 @@ function testFile(ctx, t) {
   const files = (ctx._tests[t.pack] = ctx._tests[t.pack] || listFiles(ctx.R, pack.testGlobs, pack.ignoreGlobs));
   return files.find((f) => f === t.file || stem(f) === stem(t.file)) || null;
 }
-function testExists(ctx, t) { const f = testFile(ctx, t); return !!f && new RegExp(`\\b${t.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(readFileSync(join(ctx.R, f), 'utf8')); }
+// A bare identifier (def test_x) matches on word edges; any other name must sit between matching quotes, so a name ending
+// in punctuation is found and a name is not "written" just because a longer one starts with it.
+function testExists(ctx, t) {
+  const f = testFile(ctx, t); if (!f) return false;
+  const src = readFileSync(join(ctx.R, f), 'utf8'); const e = t.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (/^\w+$/.test(t.name)) return new RegExp(`\\b${e}\\b`).test(src);
+  const q = t.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/(['"`])/g, '\\\\?$1');
+  return new RegExp(`(['"\`])${q}\\1`).test(src);
+}
 
 export function fnHash(ctx, fn) {
   const h = createHash('sha1');
@@ -503,25 +513,61 @@ export const PARSERS = {
     for (const s of j.suites || []) visit(s, s.file);
     return { passed, failed };
   },
+  // node --test --test-reporter=junit: one <testcase name file> per test; node double-escapes entities, so decode until stable.
+  'junit-xml': (text) => {
+    const ent = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' };
+    const dec = (s) => { let p; do { p = s; s = s.replace(/&(amp|quot|apos|lt|gt|#\d+);/g, (_, n) => ent[n] ?? String.fromCharCode(+n.slice(1))); } while (s !== p); return s; };
+    const attr = (tag, a) => { const m = tag.match(new RegExp(`\\s${a}="([^"]*)"`)); return m ? dec(m[1]) : ''; };
+    const passed = [], failed = []; let seen = 0;
+    for (const m of text.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
+      seen++; let file = attr(m[1], 'file');
+      // pytest and Gradle write no file: the class name stands in (tests.test_cart.TestCart -> test_cart, com.shop.CartTest -> CartTest)
+      if (!file) { const seg = attr(m[1], 'classname').split('.'); file = [...seg].reverse().find((s) => /^test_|_test$/.test(s)) || seg.pop(); }
+      const id = `${stem(file.split(/[\\/]/).pop())}::${attr(m[1], 'name')}`;
+      (/<(failure|error|skipped)\b/.test(m[3] || '') ? failed : passed).push(id);
+    }
+    if (!seen) throw new Error('junit-xml: no <testcase> found');
+    return { passed, failed };
+  },
+  // go test -json: one event per line; Go names no test file, so results match by test name alone (file "*")
+  'go-json': (text) => {
+    const end = new Map();
+    for (const l of text.split(/\r?\n/)) { let e; try { e = JSON.parse(l); } catch { continue; } if (e && e.Test && /^(pass|fail|skip)$/.test(e.Action)) end.set(e.Test, e.Action); }
+    if (!end.size) throw new Error('go-json: no test results found');
+    const passed = [], failed = []; for (const [t, a] of end) (a === 'pass' ? passed : failed).push('*::' + t);
+    return { passed, failed };
+  },
 };
+// a results file may be a glob (Gradle writes one XML per class); build dirs are searched here, unlike code
+function resultFiles(R, pattern) {
+  if (!/[*?{]/.test(pattern)) return existsSync(join(R, pattern)) ? [pattern] : [];
+  const pre = pattern.split(/[*?{]/)[0]; const base = pre.includes('/') ? pre.replace(/\/[^/]*$/, '') : ''; const out = [];
+  const walk = (d, n) => { if (!existsSync(d)) return; for (const name of readdirSync(d)) { if (name === 'node_modules' || name === '.git') continue;
+    const p = join(d, name); let st; try { st = statSync(p); } catch { continue; }
+    if (st.isDirectory()) { if (n < 12) walk(p, n + 1); } else { const rel = norm(relative(R, p)); if (matches(rel, [pattern])) out.push(rel); } } };
+  walk(join(R, base), 0); return out.sort();
+}
 const fill = (s, ctx, base = '.') => s.replace(/\{root\}/g, norm(ctx.R)).replace(/\{base\}/g, base);
 
 export function prove(ctx, packName, from, run = false) {
   const pack = ctx.packs[packName]; if (!pack) throw new Error('unknown pack ' + packName);
-  const passed = new Set(); let read = 0;
+  const passed = new Set(); let read = 0; const runErr = [];
   for (const r of pack.results || []) {
     if (run && r.cmd) for (const b of pack.bases) {
-      try { const out = execSync(fill(r.cmd, ctx, b), { cwd: join(ctx.R, b), stdio: 'pipe', shell: true, timeout: 1800000 }); if (r.stdout) writeFileSync(join(ctx.R, fill(r.file, ctx, b)), out); }
-      catch (e) { if (r.stdout && e.stdout) writeFileSync(join(ctx.R, fill(r.file, ctx, b)), e.stdout); }
+      if (!/[*?{]/.test(r.file)) mkdirSync(dirname(join(ctx.R, fill(r.file, ctx, b))), { recursive: true });
+      const cmd = fill(r.cmd, ctx, b).replace(/^\.\//, process.platform === 'win32' ? '.\\' : './');
+      try { const out = execSync(cmd, { cwd: join(ctx.R, b), stdio: 'pipe', shell: true, timeout: 1800000 }); if (r.stdout) writeFileSync(join(ctx.R, fill(r.file, ctx, b)), out); }
+      catch (e) { if (r.stdout && e.stdout) writeFileSync(join(ctx.R, fill(r.file, ctx, b)), e.stdout); runErr.push(`${b}: ${String(e.stderr || e.message).trim().split('\n').slice(-3).join(' | ')}`); }
     }
-    const file = from || fill(r.file, ctx);
-    if (!existsSync(join(ctx.R, file))) continue;
-    read++;
-    const res = PARSERS[r.parser](readFileSync(join(ctx.R, file), 'utf8'));
-    for (const x of res.passed) { const [f, n] = x.split('::'); passed.add(stem(f) + '::' + n); }
-    if (from) break;
+    const files = from ? (existsSync(join(ctx.R, from)) ? [from] : []) : resultFiles(ctx.R, fill(r.file, ctx));
+    for (const file of files) {
+      read++;
+      const res = PARSERS[r.parser](readFileSync(join(ctx.R, file), 'utf8'));
+      for (const x of res.passed) { const [f, n] = x.split('::'); passed.add((f === '*' ? '*' : stem(f)) + '::' + n); }
+    }
+    if (from && files.length) break;
   }
-  if (!read) throw new Error(`no test output for ${packName}; run its tests first (or gate prove --pack ${packName} --run)`);
+  if (!read) throw new Error(`no test output for ${packName}; run its tests first (or gate prove --pack ${packName} --run)${runErr.length ? '\n  the test command failed: ' + runErr.join('\n  ') : ''}`);
   const at = new Date().toISOString(); const out = { proven: [], short: [] };
   for (const [id, fn] of Object.entries(ctx.reg.functions)) {
     if (rank(fn.status) < rank('built')) continue;
@@ -529,7 +575,7 @@ export function prove(ctx, packName, from, run = false) {
     for (const c of fn.criteria || []) {
       const t = parseTest(c.test); if (!t || t.pack !== packName) continue;
       touched = true;
-      const ok = passed.has(stem(t.file) + '::' + t.name);
+      const ok = passed.has(stem(t.file) + '::' + t.name) || passed.has('*::' + t.name);
       (ctx.ev[id] = ctx.ev[id] || {})[c.id] = { ok, hash, at, pack: packName };
       if (!ok) out.short.push(`${id}.${c.id} (${c.test})`);
     }
@@ -684,11 +730,35 @@ function excuse(ctx, kind, text, cmd = '', refused = null) {
   appendFileSync(p, `${new Date().toISOString().slice(0, 16)} ${kind} ${text.replace(/\s+/g, ' ').slice(0, 200)} task=${ctx.state.active?.id || 'none'}${refused ? ` refused=${refused.join(',')}` : ''} owner=${excuseOwner(ctx, cmd)}\n`);
 }
 const INIT = 'node "' + norm(join(HOME_GATE, 'gate.mjs')) + '" init';
+const GATE = 'node "' + norm(join(HOME_GATE, 'gate.mjs')) + '"';
+// The whole road from an empty repo to a finished task, for an agent that has never seen gate. Shown by gate guide,
+// after init, and pointed to by the session banner and the no-task refusal.
+export function guide() {
+  return [
+    'How to work under gate (run each command from the project root; "gate" means ' + GATE + '):',
+    ' 1. gate init                         done for you on a known stack; writes .claude/gate.json, docs/gate/registry.json, docs/ACTORS.md',
+    ' 2. docs/ACTORS.md                    fill the table: who uses the product (one row each)',
+    ' 3. gate map <fn> feature=<f> title="..."   one entry per function you will build or change',
+    ' 4. gate spec <fn> actor=<a> workspace=<w> perm=<p> scope=<s> data=<d,d> packs=<p> spec="what it does"',
+    '    gate criterion <fn> kind=happy text="Given .. When .. Then .." test=<pack>:<file>::<test name>   (one per behaviour)',
+    '      non-public perm needs a deny criterion; personal, money or secret data needs an audit one (README: "Describe the work")',
+    ' 5. gate task <task> group=<group> fn=<fn,fn> title="..."   groups the functions into a task',
+    ' 6. gate plan <group> budget=<tokens> model=<m> effort=<e> tools=<t,t>   then gate budget <task> <tokens>',
+    ' 7. gate start <task>                 opens it; gate start adhoc "<reason>" for small work outside the registry (logged)',
+    ' 8. gate study <task> files="a,b" notes="what calls them and what could break"   before the first edit',
+    ' 9. gate scaffold <fn>                writes failing test stubs; make them pass, then gate set <fn> built code=<files>',
+    '10. gate prove --pack <pack> --run    runs the tests; statuses move only on real output',
+    '11. docs/gate/summaries/<task>.md     "1. What: .. Why: .. Where: .. How: .."  then gate done <task>',
+    'Stuck: gate check lists what is missing; gate next names the next task; GATE_OK="<reason>" skips one gate once (logged).',
+  ].join('\n');
+}
 // a project with a stack this framework knows but no adapter is refused until it runs gate init
 function unadopted(dir) {
   const g = gitRoot(dir); if (!g) return null;
   const cache = join(HOME_GATE, '.detect-cache.json'); const c = readJson(cache, {});
-  let d = c[g]; if (!d || Date.now() - d.at > 86400000) { try { d = { at: Date.now(), packs: detect(g) }; c[g] = d; writeJson(cache, c); } catch { return null; } }
+  // v0.8.2: the cache also keys on the installed pack names, so a new pack is seen at once rather than a day later
+  const sig = Object.keys(allPacks()).sort().join(',');
+  let d = c[g]; if (!d || d.sig !== sig || Date.now() - d.at > 86400000) { try { d = { at: Date.now(), sig, packs: detect(g) }; c[g] = d; writeJson(cache, c); } catch { return null; } }
   return Object.keys(d.packs).length ? { root: g, packs: d.packs } : null;
 }
 
@@ -710,7 +780,7 @@ export function preEdit(ctx, input) {
   const over = budgetGate(ctx, input, rel); if (over) return over;
   if (!Object.values(ctx.packs).some((p) => matches(rel, p.codeGlobs) && !matches(rel, p.ignoreGlobs))) return null;
   const a = ctx.state.active;
-  if (!a) return `Build framework: ${rel} is app code and no task is open. Run "gate next", then "gate start <task>" (or gate start adhoc "<reason>" for work outside the registry; it is logged).`;
+  if (!a) return `Build framework: ${rel} is app code and no task is open. Run "gate next", then "gate start <task>" (or gate start adhoc "<reason>" for work outside the registry; it is logged). New here: gate guide.`;
   const stale = staleTask(ctx); if (stale) return stale;
   if (a.id === 'adhoc') return null;
   const x = groupOf(ctx.reg, a.id); if (!x) return `Build framework: the open task ${a.id} is gone from the registry; start another.`;
@@ -767,6 +837,23 @@ export function excuseCounts(lines) {
     for (const k of kind === 'gate' ? (m ? m[1].split(',') : ['unknown']) : [kind]) n[k] = (n[k] || 0) + 1; }
   return n;
 }
+// v0.8.2: the shell writes app code too (sed -i, a redirect, tee, cp/mv, a one-line script); each file it names meets the edit gate.
+// A script file that writes (node fix.mjs) is not seen; that stays a known limit.
+export function shellWrites(cmd) {
+  const out = new Set(); const unq = (s) => s.replace(/^(['"])(.*)\1$/, '$2');
+  const bare = cmd.replace(/(>>?\s*)?("[^"]*"|'[^']*')/g, (m, r) => (r ? m : '""'));
+  for (const m of bare.matchAll(/(?:^|[^0-9&>])>>?\s*("[^"]+"|'[^']+'|[^\s;&|)<>]+)/g)) out.add(unq(m[1]));
+  for (const seg of cmd.split(/&&|\|\||;|\||\n/)) {
+    const w = (seg.trim().match(/"[^"]*"|'[^']*'|\S+/g) || []).map(unq); const [v, ...rest] = w; const files = rest.filter((x) => !x.startsWith('-'));
+    if ((v === 'sed' || v === 'perl') && rest.some((x) => /^-\w*i|^--in-place/.test(x))) files.forEach((x) => out.add(x));
+    else if (v === 'tee') files.forEach((x) => out.add(x));
+    else if (/^(cp|mv|install|Copy-Item|Move-Item)$/.test(v || '') && files.length > 1) out.add(files[files.length - 1]);
+    else if (/^(Set-Content|Add-Content|Out-File)$/.test(v || '') && files.length) out.add(files[0]);
+  }
+  for (const m of cmd.matchAll(/\b(?:writeFileSync|appendFileSync|writeFile|appendFile|createWriteStream)\(\s*(['"`])([^'"`]+)\1/g)) out.add(m[2]);
+  for (const m of cmd.matchAll(/\bopen\(\s*(['"])([^'"]+)\1\s*,\s*(['"])[wax]/g)) out.add(m[2]);
+  return [...out].filter((f) => f && f !== '/dev/null' && !/^\$|^&/.test(f));
+}
 export function preBash(ctx, input) {
   const cmd = String(input.tool_input?.command || '');
   const commit = GIT('commit').test(cmd), push = GIT('push').test(cmd);
@@ -774,6 +861,7 @@ export function preBash(ctx, input) {
   const deploy = ((!!ctx.adapter.deployMatch && new RegExp(ctx.adapter.deployMatch).test(cmd)) || isDeploy(ctx, cmd)) && !readOnly(cmd);
   const ok = /\b(?:GATE|FW)_OK=("[^"]{8,}"|'[^']{8,}')/.exec(cmd);
   const over = budgetGate(ctx, input, null); if (over) return over; // GATE_OK does not lift the budget; only gate budget why= does
+  for (const f of shellWrites(cmd)) { const why = preEdit(ctx, { ...input, tool_input: { file_path: f } }); if (why) return why + ' (written through the shell)'; }
   if (!commit && !push && !deploy) return null;
   // security is excused only by SECURITY_OK, never by GATE_OK
   const secOk = /\bSECURITY_OK=("[^"]{8,}"|'[^']{8,}')/.exec(cmd); if (secOk) excuse(ctx, 'security', secOk[1], cmd);
@@ -1019,8 +1107,12 @@ export function init(R) {
   if (existsSync(p)) return { exists: true, packs };
   writeJson(p, { version: 1, packs: Object.keys(packs), bases: packs, registry: 'docs/gate/registry.json', evidence: 'docs/gate/evidence.json', excuses: 'docs/gate/excuses.log', deployMatch: null, scanOnCommit: true, screenCode: [], study: true, review: true, handoff: 'docs/HANDOFF.md', standards: [], watch: [], audit: {}, hub: { connectors: [] }, actors: { file: 'docs/ACTORS.md', extra: [] }, override: {} });
   if (!existsSync(join(R, 'docs/gate/registry.json'))) writeJson(join(R, 'docs/gate/registry.json'), { version: 1, features: [], functions: {} });
-  const gi = join(R, '.gitignore'); const cur = existsSync(gi) ? readFileSync(gi, 'utf8') : '';
-  if (!cur.includes('.claude/gate/')) appendFileSync(gi, (cur.endsWith('\n') || !cur ? '' : '\n') + '# mettlegate local state and token ledger\n.claude/gate/\n');
+  // v0.8.2: local state and test output stay out of git; gate's own logs stay in even where *.log is ignored
+  const gi = join(R, '.gitignore'); let cur = existsSync(gi) ? readFileSync(gi, 'utf8') : ''; const has = (l) => cur.split(/\r?\n/).includes(l);
+  const add = ['.claude/gate/', '.ci/', ...(/^\*\.log$/m.test(cur) ? ['!docs/gate/*.log'] : [])].filter((l) => !has(l));
+  if (add.length) appendFileSync(gi, (cur.endsWith('\n') || !cur ? '' : '\n') + '# mettlegate: local state, test output, own logs\n' + add.join('\n') + '\n');
+  const af = join(R, 'docs/ACTORS.md');
+  if (!existsSync(af)) { mkdirSync(dirname(af), { recursive: true }); writeFileSync(af, '# Who uses this project\n\nWritten by gate init. One row per kind of user (people, agents or other systems). A task whose functions name an actor not listed here is refused.\n\n| Actor | What they do |\n|-------|--------------|\n'); }
   return { exists: false, packs };
 }
 
@@ -1078,22 +1170,40 @@ function qa(ctx, args) {
   return ok ? 0 : 3;
 }
 
+// v0.8.2: agents run "cd <repo> && ..." or "git -C <repo> ..." from another folder; the gates follow them into that repo
+export function cmdCwd(cwd, cmd) {
+  const m = cmd.match(/^\s*(?:cd|pushd|Set-Location)\s+(?:\/d\s+)?("[^"]+"|'[^']+'|[^\s;&|]+)\s*(?:&&|;|\n)/) || cmd.match(/\bgit\s+-C\s+("[^"]+"|'[^']+'|\S+)/);
+  if (!m) return null; const d = resolve(cwd, m[1].replace(/^(['"])(.*)\1$/, '$2'));
+  try { return statSync(d).isDirectory() ? d : null; } catch { return null; }
+}
 export function main(argv) {
   const [cmd, ...args] = argv;
   if (cmd === 'hook') {
     const input = readStdin(); const which = args[0];
+    if (which === 'pre-bash') { const moved = cmdCwd(input.cwd || process.cwd(), String(input.tool_input?.command || '')); if (moved) input.cwd = moved;
+      // v0.8.2: a shell write by absolute path lands in the repo that owns the file, not the one the command runs from
+      const base = input.cwd || process.cwd(), here = findRoot(base);
+      for (const f of shellWrites(String(input.tool_input?.command || ''))) {
+        const abs = resolve(base, f), r = findRoot(dirname(abs)); if (!r || r === here) continue;
+        let c; try { c = load(r); } catch { continue; }
+        const why = preEdit(c, { ...input, cwd: r, tool_input: { file_path: abs } });
+        if (why) { process.stderr.write(why + ' (written through the shell)\n'); return 2; } } }
     const fp = input.tool_input?.file_path || input.tool_input?.notebook_path;
     const dir = fp ? dirname(resolve(input.cwd || '.', fp)) : input.cwd || process.cwd();
-    const R = findRoot(dir);
+    let R = findRoot(dir), setUp = '';
     if (!R) {
       if (which === 'stop') return 0;
-      const u = unadopted(dir); if (!u) return 0;
-      if (which === 'session') { process.stdout.write(`=== BUILD FRAMEWORK: this project (${Object.keys(u.packs).join(' + ')}) is not set up yet. Code edits and commits are refused until you run: ${INIT} (from ${norm(u.root)}) ===\n`); return 0; }
-      if (which === 'pre-bash' && !GIT('commit|push').test(String(input.tool_input?.command || ''))) return 0;
+      const u = unadopted(dir);
+      if (!u) { const g = which === 'session' && gitRoot(dir); if (g) process.stdout.write(`=== BUILD FRAMEWORK: gate has no pack for this stack, so it is not gating this project (${norm(g)}). To gate it, copy ${norm(join(HOME_GATE, 'packs/_template'))} to a new pack, then run ${INIT}. ===\n`); return 0; }
+      // v0.8.2: a known stack is set up on the spot (session start, a code edit, a shell write to code, a commit or push), so nobody has to know gate init
+      const cmd0 = String(input.tool_input?.command || '');
+      if (which === 'pre-bash' && !GIT('commit|push').test(cmd0) && !shellWrites(cmd0).length) return 0;
       if (which === 'pre-edit') { const rel = norm(relative(u.root, resolve(input.cwd || '.', fp || '')));
         const pk = allPacks(); const code = Object.entries(u.packs).flatMap(([n, bs]) => bs.flatMap((b) => under(b, pk[n].code || [])));
         if (!matches(rel, code)) return 0; }
-      process.stderr.write(`Build framework: this project is not set up for the framework yet. Run ${INIT} in ${norm(u.root)} first (it detects ${Object.keys(u.packs).join(' + ')}).\n`); return 2;
+      try { init(u.root); } catch (e) { process.stderr.write(`Build framework: could not set up ${norm(u.root)}: ${e.message}\n`); return which === 'session' ? 0 : 2; }
+      R = u.root; setUp = `=== BUILD FRAMEWORK: gate set this project up (${Object.keys(u.packs).join(' + ')}): wrote .claude/gate.json, docs/gate/registry.json and a starter docs/ACTORS.md. Commit them with the code. Steps: ===\n${guide()}\nFull steps any time: gate guide (${GATE} guide). A small fix outside the plan: gate start adhoc "<reason>".\n`;
+      if (which === 'session') process.stdout.write(setUp);
     }
     remember(R);
     let ctx; try { ctx = load(R); } catch (e) { process.stderr.write('Build framework: ' + e.message + '\n'); return which === 'pre-edit' || which === 'pre-bash' ? 2 : 0; }
@@ -1108,8 +1218,10 @@ export function main(argv) {
     const R = gitRoot(process.cwd()) || process.cwd(); const r = init(R);
     console.log(r.exists ? '.claude/gate.json already exists' : `wrote .claude/gate.json: packs ${JSON.stringify(r.packs)}`);
     if (!Object.keys(r.packs).length) console.log('no known stack found; write a pack from packs/_template, then list it in .claude/gate.json');
+    else console.log('\n' + guide());
     return 0;
   }
+  if (cmd === 'guide') { console.log(guide()); return 0; }
   if (cmd === 'hub') { const h = hub({ all: args.includes('--all') }); console.log(args.includes('--json') ? JSON.stringify(h, null, 2) : hubText(h)); return 0; }
   const R = findRoot(); if (!R) { console.log('no .claude/gate.json here; run gate init'); return 1; }
   const ctx = load(R); const save = () => writeJson(ctx.regPath, ctx.reg);
@@ -1169,6 +1281,39 @@ export function main(argv) {
       if (ctx.reg.functions[id]) { console.log(id + ' exists'); return 1; }
       if (!ctx.reg.features.some((f) => f.id === o.feature)) ctx.reg.features.push({ id: o.feature, title: o.feature, value: 'medium', groups: [] });
       ctx.reg.functions[id] = { feature: o.feature, title: o.title, status: 'mapped' }; save(); console.log('mapped ' + id); return 0;
+    }
+    // v0.8.2: describe a function from the CLI, so nobody hand-edits registry JSON (a new function needs feature=)
+    case 'spec': {
+      const [id, ...rest] = args; const o = kv(rest); const LIST = ['data', 'packs', 'code'];
+      const FIELDS = ['feature', 'title', 'actor', 'workspace', 'perm', 'scope', 'spec', 'route', ...LIST];
+      const bad = Object.keys(o).filter((k) => !FIELDS.includes(k));
+      if (!id || !Object.keys(o).length || bad.length) { console.log(`${bad.length ? 'unknown field(s): ' + bad.join(', ') + '\n' : ''}gate spec <fn> ${FIELDS.map((k) => k + '=').join(' ')} (lists comma-separated)`); return 1; }
+      let f = ctx.reg.functions[id];
+      if (!f) { if (!o.feature || !o.title) { console.log(`unknown function ${id}; give feature= and title= to add it`); return 1; } f = ctx.reg.functions[id] = { feature: o.feature, title: o.title, status: 'mapped' }; }
+      for (const [k, v] of Object.entries(o)) f[k] = LIST.includes(k) ? v.split(',').map((x) => x.trim()).filter(Boolean) : v;
+      save(); const left = checkFn(ctx, id, f, 'specced').filter((x) => !/no acceptance criteria/.test(x));
+      console.log(`saved ${id}.${left.length ? ' Still needed before specced:\n  ' + left.join('\n  ') : ' Add criteria (gate criterion), then gate set ' + id + ' specced.'}`); return 0;
+    }
+    case 'criterion': {
+      const [id, ...rest] = args; const o = kv(rest); const f = ctx.reg.functions[id];
+      const use = `gate criterion <fn> kind=<${KINDS.join('|')}> text="Given ... When ... Then ..." test=<pack>:<file>::<test name>`;
+      if (!f) { console.log(`unknown function ${id}\n${use}`); return 1; }
+      const why = !KINDS.includes(o.kind) ? 'kind must be one of ' + KINDS.join(', ') : !/given .+ when .+ then /i.test(o.text || '') ? 'text must read "Given ... When ... Then ..."'
+        : !parseTest(o.test) ? 'test must read <pack>:<file>::<test name>' : null;
+      if (why) { console.log(`${why}\n${use}`); return 1; }
+      f.criteria = f.criteria || []; let n = f.criteria.length + 1; while (f.criteria.some((c) => c.id === 'c' + n)) n++;
+      f.criteria.push({ id: 'c' + n, kind: o.kind, text: o.text, test: o.test }); save(); console.log(`added ${id}.c${n}`); return 0;
+    }
+    case 'task': {
+      const [id, ...rest] = args; const o = kv(rest); const fns = String(o.fn || '').split(',').map((x) => x.trim()).filter(Boolean);
+      if (!id || !o.group || !fns.length || !o.title) { console.log('gate task <task> group=<group> fn=<fn,fn> title="..."'); return 1; }
+      if (tasks(ctx.reg).some((x) => x.t.id === id)) { console.log('task ' + id + ' exists'); return 1; }
+      const bad = fns.filter((n) => !ctx.reg.functions[n]); if (bad.length) { console.log('unknown function(s): ' + bad.join(', ') + ' (gate map them first)'); return 1; }
+      const feat = ctx.reg.features.find((f) => (f.groups || []).some((g) => g.id === o.group)) || ctx.reg.features.find((f) => f.id === ctx.reg.functions[fns[0]].feature);
+      if (!feat) { console.log('feature ' + ctx.reg.functions[fns[0]].feature + ' is not in the registry'); return 1; }
+      feat.groups = feat.groups || []; let g = feat.groups.find((x) => x.id === o.group);
+      if (!g) { g = { id: o.group, order: feat.groups.length + 1, tasks: [] }; feat.groups.push(g); }
+      g.tasks.push({ id, title: o.title, functions: fns }); save(); console.log(`task ${id} added to group ${o.group}`); return 0;
     }
     case 'plan': {
       const x = tasks(ctx.reg).find((y) => y.g.id === args[0]); if (!x) { console.log('unknown group ' + args[0]); return 1; }
@@ -1231,6 +1376,7 @@ export function main(argv) {
       for (const c of fn.criteria || []) { const t = parseTest(c.test); if (t && ctx.packs[t.pack] && !testExists(ctx, t)) (byFile[t.pack + ':' + t.file] = byFile[t.pack + ':' + t.file] || []).push({ c, t }); }
       for (const [k, list] of Object.entries(byFile)) {
         const pack = ctx.packs[list[0].t.pack]; const tp = pack.templates || {}; const dir = join(FW, 'packs', list[0].t.pack);
+        if (!tp.file || !tp.case) { console.log(`pack ${list[0].t.pack} has no test templates; write these by hand in ${list[0].t.file}: ${list.map((x) => x.t.name).join(', ')}`); continue; }
         const found = testFile(ctx, list[0].t);
         const target = found || (list[0].t.file.includes('/') ? list[0].t.file : fill(tp.path || '{base}/tests/{file}', ctx, pack.bases[0]).replace('{file}', list[0].t.file));
         const abs = join(ctx.R, target);

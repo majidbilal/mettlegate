@@ -1,0 +1,3 @@
+- 2026-12-11 budget flaws2: 350000 -> 420000 (raise 1, cause estimate). context ran past 150k so each call cost ~15k; the 350k estimate assumed a fresh context Approved by gate rule.
+- 2026-12-11 budget flaws2: 420000 -> 760000 (raise 2, cause scope). the owner's auto-compact investigation ran while flaws2 was open, so its binary searches were charged here Approved by gate rule.
+- 2026-12-11 budget flaws2: 760000 -> 1100000 (raise 3, cause estimate). the ledger counts cached context at full price, so each call at 150k context charges about 70k; fix planned with cached-context weighting Approved by gate rule.

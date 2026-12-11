@@ -1,0 +1,19 @@
+{
+  "name": "go",
+  "about": "Go modules tested with go test. Results come from go test -json, which names no test file, so criteria match by test name. No templates: write tests by hand.",
+  "detect": [{ "glob": "**/go.mod", "match": "^module\\s" }],
+  "code": ["**/*.go"],
+  "tests": ["**/*_test.go"],
+  "ignore": ["**/vendor/**"],
+  "results": [
+    { "parser": "go-json", "file": ".ci/go-test.json", "cmd": "go test -json ./...", "stdout": true }
+  ],
+  "security": {
+    "secrets": [{ "cmd": "gitleaks git --staged --redact --no-banner", "stage": "commit" }],
+    "deps": [{ "cmd": "cd {base} && govulncheck ./...", "stage": "ship" }],
+    "static": [{ "cmd": "gate:rules", "stage": "commit" }]
+  },
+  "rules": [
+    { "re": "exec\\.Comman[d]\\(\"(sh|bash)\"", "msg": "shell command from app code" }
+  ]
+}
