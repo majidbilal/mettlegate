@@ -1,0 +1,2 @@
+1. What: A session started outside a gated repo now has its tokens charged to the repo it works in. Why: the ledger stayed at 0 because the stop hook only looked at the starting folder. Where: gate.mjs main hook and sessionRepo. How: each hook that finds a repo records it per session; the stop hook falls back to it.
+2. What: Tasks must be closed. Why: an open task keeps charging unrelated work to its budget. Where: gate.mjs preBash and stopHook. How: a push is refused while any task is open, and the stop hook asks once to close a task whose functions are all proven.

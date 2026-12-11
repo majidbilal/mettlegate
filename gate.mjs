@@ -46,7 +46,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.8.2';
+export const VERSION = '0.8.3';
 export const STATUSES = ['mapped', 'specced', 'designed', 'built', 'proven', 'shipped'];
 const KINDS = ['happy', 'deny', 'scope', 'audit', 'validation', 'state'];
 const DATA = ['none', 'money', 'personal', 'secret'];
@@ -878,7 +878,9 @@ export function preBash(ctx, input) {
   const mode = push ? '--push' : deploy ? '--ship' : '';
   const p = check(ctx, mode);
   if (commit) { const h = handoffProblem(ctx, /\bcommit\b[^|;&\n]*\s-(a\w*|-all)\b/.test(cmd)); if (h) p.push(h); }
-  if (push) { const r = reviewProblem(ctx); if (r) p.push(r); }
+  if (push) { const r = reviewProblem(ctx); if (r) p.push(r);
+    // v0.8.3: a push ships closed work; an open task would keep charging its budget after the work is out
+    const o = ctx.state.active; if (o) p.push(`task ${o.id} is still open: close it first (summary in ${LO(ctx).docs}/gate/summaries/, then gate done)`); }
   if (!p.length && (push || deploy)) p.push(...standardsProblems(ctx, true));
   if (!p.length && (deploy || (commit && ctx.adapter.scanOnCommit !== false))) p.push(...scan(ctx, deploy ? 'ship' : 'commit'));
   if (!p.length) return shipped(null);
@@ -918,6 +920,10 @@ export function stopHook(ctx, input) {
       if (fns.length && fns.every((v) => v.status === 'shipped') && !f.retro && !s.asked['retro:' + f.id]) { s.asked['retro:' + f.id] = true;
         msgs.push(`Retro due: feature ${f.id} shipped. Add what escaped, tokens against budget and hook misfires to ${LO(ctx).docs}/IMPROVEMENTS.md, then set "retro" on the feature.`); }
     }
+    // v0.8.3: a finished task left open keeps charging its budget with unrelated work; ask once to close it
+    const fin = a && a.id !== 'adhoc' && tasks(ctx.reg).find((x) => x.t.id === a.id)?.t.functions;
+    if (fin?.length && fin.every((n) => /^(proven|shipped)$/.test(ctx.reg.functions[n]?.status || '')) && !s.asked['close:' + a.id]) { s.asked['close:' + a.id] = true;
+      msgs.push(`Task ${a.id}: all its functions are proven. Close it now: write ${LO(ctx).docs}/gate/summaries/${a.id}.md, then gate done (a push is refused while a task is open).`); }
   }
   writeJson(ctx.statePath, s);
   return msgs.length ? msgs.join('\n') : null;
@@ -994,6 +1000,17 @@ const PROJECTS = () => join(HOME_GATE, 'projects.json');
 export function remember(R) {
   const all = readJson(PROJECTS(), {}); const k = norm(resolve(R)); const day = new Date().toISOString().slice(0, 10);
   if (all[k]?.seen === day) return; all[k] = { name: basename(k), seen: day }; try { writeJson(PROJECTS(), all); } catch { /* read-only home */ }
+}
+// v0.8.3: a session started outside any gated repo (it cd's or git -C's into one) still has its turns charged to the repo it
+// worked in: each hook that resolves a repo records it per session, and the stop hook falls back to it. Kept to the newest 200.
+const SESSIONS = () => join(HOME_GATE, 'sessions.json');
+export function sessionRepo(key, R) {
+  const all = readJson(SESSIONS(), {});
+  if (R === undefined) return all[key]?.R || null;
+  const k = norm(resolve(R)); if (all[key]?.R === k) return k;
+  all[key] = { R: k, at: new Date().toISOString().slice(0, 16) };
+  const ks = Object.keys(all).sort((x, y) => (all[x].at < all[y].at ? 1 : -1)); for (const old of ks.slice(200)) delete all[old];
+  try { writeJson(SESSIONS(), all); } catch { /* read-only home */ } return k;
 }
 // a connector is a command that prints JSON: [{title, project?, severity?: "high"|"normal", url?}]
 function connectorItems(list, R) {
@@ -1191,6 +1208,7 @@ export function main(argv) {
     const fp = input.tool_input?.file_path || input.tool_input?.notebook_path;
     const dir = fp ? dirname(resolve(input.cwd || '.', fp)) : input.cwd || process.cwd();
     let R = findRoot(dir), setUp = '';
+    if (!R && which === 'stop' && input.session_id) { const m = sessionRepo(String(input.session_id)); if (m && existsSync(join(m, '.claude'))) R = findRoot(m); }
     if (!R) {
       if (which === 'stop') return 0;
       const u = unadopted(dir);
@@ -1205,7 +1223,7 @@ export function main(argv) {
       R = u.root; setUp = `=== BUILD FRAMEWORK: gate set this project up (${Object.keys(u.packs).join(' + ')}): wrote .claude/gate.json, docs/gate/registry.json and a starter docs/ACTORS.md. Commit them with the code. Steps: ===\n${guide()}\nFull steps any time: gate guide (${GATE} guide). A small fix outside the plan: gate start adhoc "<reason>".\n`;
       if (which === 'session') process.stdout.write(setUp);
     }
-    remember(R);
+    remember(R); if (input.session_id && which !== 'stop') sessionRepo(String(input.session_id), R);
     let ctx; try { ctx = load(R); } catch (e) { process.stderr.write('Build framework: ' + e.message + '\n'); return which === 'pre-edit' || which === 'pre-bash' ? 2 : 0; }
     if (which === 'pre-edit') { const why = preEdit(ctx, input); if (why) { process.stderr.write(why + '\n'); return 2; } return 0; }
     if (which === 'pre-bash') { const why = preBash(ctx, input); if (why) { process.stderr.write(why + '\n'); return 2; } return 0; }

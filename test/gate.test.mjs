@@ -805,3 +805,33 @@ test('abswrite: write outside any gated repo passes', () => {
   const away = mkdtempSync(join(tmpdir(), 'fwaway-')), other = mkdtempSync(join(tmpdir(), 'fwplain-'));
   assert.equal(hook('pre-bash', away, { command: `sed -i s/a/b/ ${join(other, 'a.py').replace(/\\/g, '/')}` }).status, 0);
 });
+
+const hookS = (which, cwd, extra) => spawnSync(process.execPath, [new URL('../gate.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), 'hook', which],
+  { input: JSON.stringify({ cwd, ...extra }), env: { ...process.env, GATE_HOME: HOME }, encoding: 'utf8' });
+
+test('sessionledger: a turn from another folder is charged to the repo it worked in', () => {
+  const R = project(); const ctx = setup(R); ctx.state.active = { id: 't1', group: 'g1' }; mkdirSync(join(ctx.statePath, '..'), { recursive: true }); writeFileSync(ctx.statePath, JSON.stringify(ctx.state));
+  const away = mkdtempSync(join(tmpdir(), 'fwaway-')); const tr = join(away, 't.jsonl');
+  writeFileSync(tr, JSON.stringify({ type: 'assistant', message: { id: 'm1', usage: { input_tokens: 700, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } }) + '\n');
+  assert.equal(hookS('pre-bash', away, { session_id: 'sl-1', tool_input: { command: `cd "${R.replace(/\\/g, '/')}" && ls` } }).status, 0);
+  assert.equal(hookS('stop', away, { session_id: 'sl-1', transcript_path: tr }).status, 0);
+  const rows = fw.ledger(fw.load(R)); assert.equal(rows.length, 1); assert.equal(rows[0].task, 't1'); assert.ok(rows[0].cost > 0);
+});
+
+test('sessionledger: a session that touched no repo writes no ledger', () => {
+  const R = project(); setup(R); const away = mkdtempSync(join(tmpdir(), 'fwaway-')); const tr = join(away, 't.jsonl');
+  writeFileSync(tr, JSON.stringify({ type: 'assistant', message: { id: 'm1', usage: { input_tokens: 700, output_tokens: 100 } } }) + '\n');
+  const r = hookS('stop', away, { session_id: 'sl-none', transcript_path: tr });
+  assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.equal(fw.ledger(fw.load(R)).length, 0);
+});
+
+test('closetask: a push with a task open is refused', () => {
+  const { R, ctx } = gitProject(); ctx.state.active = { id: 't1', group: 'g1' }; mkdirSync(join(ctx.statePath, '..'), { recursive: true }); writeFileSync(ctx.statePath, JSON.stringify(ctx.state));
+  assert.match(fw.preBash(fw.load(R), { tool_input: { command: 'git push' }, cwd: R }) || '', /task t1 is still open/);
+});
+
+test('closetask: a finished task open at stop is flagged once', () => {
+  const R = project(); const ctx = setup(R, fn({ status: 'proven' })); ctx.state.active = { id: 't1', group: 'g1' };
+  const stop = () => fw.stopHook(ctx, { session_id: 'c1', transcript_path: join(R, 'none.jsonl') });
+  assert.match(stop() || '', /Task t1: all its functions are proven/); assert.doesNotMatch(stop() || '', /Task t1/);
+});

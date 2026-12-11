@@ -207,6 +207,24 @@
                 "at": "2026-12-11T16:25"
               },
               "status": "done"
+            },
+            {
+              "id": "ledgerfix",
+              "title": "Charge tokens to the repo worked in; enforce closing tasks",
+              "functions": [
+                "plan.sessionledger",
+                "ship.closetask"
+              ],
+              "budget": 250000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/gate.test.mjs"
+                ],
+                "notes": "main() hook dispatch returns early for stop outside a repo; stopHook writes ledger; preBash push check; remember() writes projects.json; tests drive hook via spawnSync with GATE_HOME",
+                "at": "2026-12-11T16:41"
+              }
             }
           ],
           "plan": {
@@ -1236,6 +1254,72 @@
       "status": "mapped",
       "actor": "Developer",
       "workspace": "cli"
+    },
+    "plan.sessionledger": {
+      "feature": "plan",
+      "title": "A session's tokens are charged to the repo it works in",
+      "status": "proven",
+      "actor": "Coding agent",
+      "workspace": "cli",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "spec": "the stop hook charges the gated repo this session last touched when the session started in a folder outside any gated repo",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a session started outside any repo When it works in a gated repo and the turn stops Then that repo's ledger gets the turn's tokens",
+          "test": "node-test:test/gate.test.mjs::sessionledger: a turn from another folder is charged to the repo it worked in"
+        },
+        {
+          "id": "c2",
+          "kind": "scope",
+          "text": "Given a session that never touched a gated repo When the turn stops Then no ledger is written",
+          "test": "node-test:test/gate.test.mjs::sessionledger: a session that touched no repo writes no ledger"
+        }
+      ]
+    },
+    "ship.closetask": {
+      "feature": "ship",
+      "title": "Finished tasks are closed before they ship",
+      "status": "proven",
+      "actor": "Coding agent",
+      "workspace": "cli",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "spec": "a push is refused while a task is open, and the stop hook asks once to close a task whose functions are all proven",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a task left open When the agent pushes Then the push is refused until gate done",
+          "test": "node-test:test/gate.test.mjs::closetask: a push with a task open is refused"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given an open task whose functions are all proven When the turn stops Then the agent is told once to close it",
+          "test": "node-test:test/gate.test.mjs::closetask: a finished task open at stop is flagged once"
+        }
+      ]
     }
   }
 }

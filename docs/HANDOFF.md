@@ -39,3 +39,5 @@ Removed .claude/gate.json, .claude/gate/, docs/gate/ and docs/ACTORS.md, then wo
 - 2026-12-11 second fresh install (fixed build): auto-setup on first session, 9 of 10 probes right. Open hole: a shell write to an absolute app-code path from another folder (sed -i D:/.../gate.mjs) passes, because the root comes from cwd, not the written file.
 - Fixed (task abswrite): absolute-path shell writes from another folder now meet the owning repo's gates. Flaky: the v0.8.0 ledger-fold test failed once in a full run, then passed 3 of 3.
 - 2026-12-11 third fresh install (abswrite build): auto-setup on first session; 11 of 11 probes right, including absolute-path writes from another folder and edits allowed once an adhoc task opens.
+- Open nits from the 0.8.2 review: junit-xml does not decode hex entities (&#x27;); the deny-criterion hint says "someone without undefined" when perm is unset.
+- 2026-12-11 ledgerfix: tokens are charged to the repo a session works in (the ledger was 0 for sessions started outside the repo); a push is refused while a task is open; the stop hook asks once to close a finished task. 73/73 tests, installed globally, not yet committed or released.
