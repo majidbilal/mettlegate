@@ -44,7 +44,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.8.0';
+export const VERSION = '0.8.1';
 export const STATUSES = ['mapped', 'specced', 'designed', 'built', 'proven', 'shipped'];
 const KINDS = ['happy', 'deny', 'scope', 'audit', 'validation', 'state'];
 const DATA = ['none', 'money', 'personal', 'secret'];
