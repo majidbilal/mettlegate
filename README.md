@@ -89,6 +89,69 @@ log also records the diff size.
 
 You mostly do not type these yourself. The agent sees each refusal, and the refusal says which command comes next.
 
+## Describe the work: actors and the registry
+
+Two files tell gate what the app is. Both are plain files in your repository, so the agent can write them and you can
+review them like code.
+
+**`docs/ACTORS.md`** lists who uses the app, as a table whose first column is `Actor`. Every function must name one of
+these rows, so nothing gets built for a user nobody defined:
+
+```markdown
+| Actor | What they do |
+|-------|--------------|
+| Shopper | Buys from the store |
+| Store admin | Runs the store |
+```
+
+**`docs/gate/registry.json`** holds the features, the tasks that build them, and every function with its acceptance
+criteria. `gate init` writes it empty; `gate map` adds a function. A function ready to build looks like this:
+
+```json
+{
+  "version": 1,
+  "features": [
+    { "id": "cart", "title": "Cart", "value": "high",
+      "groups": [ { "id": "cart-1", "order": 1,
+        "tasks": [ { "id": "t1", "title": "Cart total", "functions": ["cart.total"] } ] } ] }
+  ],
+  "functions": {
+    "cart.total": {
+      "feature": "cart", "title": "Show the cart total", "status": "specced",
+      "actor": "Shopper", "workspace": "store",
+      "perm": "signed-in shopper", "scope": "own cart",
+      "spec": "Total = sum of line prices x quantity, less discounts",
+      "data": ["money"], "packs": ["node-web"],
+      "criteria": [
+        { "id": "c1", "kind": "happy", "text": "Given a cart with 2 items When the shopper opens it Then the total is their sum",
+          "test": "node-web:tests/cart.spec.ts::total sums lines" },
+        { "id": "c2", "kind": "deny", "text": "Given a signed-out visitor When they ask for a cart total Then they are refused",
+          "test": "node-web:tests/cart.spec.ts::signed out is refused" },
+        { "id": "c3", "kind": "scope", "text": "Given two shoppers When one asks for the other's cart Then it is refused",
+          "test": "node-web:tests/cart.spec.ts::other cart refused" },
+        { "id": "c4", "kind": "audit", "text": "Given a discount is applied When the total changes Then the change is logged",
+          "test": "node-web:tests/cart.spec.ts::discount logged" }
+      ]
+    }
+  }
+}
+```
+
+`gate check` enforces the security baseline before a function counts as `specced`:
+
+- Every criterion is written as *Given ... When ... Then ...* and reserves a test as `<pack>:<test file>::<test name>`.
+- Criterion kinds are `happy`, `deny`, `scope`, `audit`, `validation` and `state`.
+- A function that is not `"perm": "public"` needs a `deny` criterion: someone without the permission is refused.
+- A `scope` other than `none` needs a `scope` criterion.
+- `data` lists what it touches (`none`, `money`, `personal`, `secret`); money, personal or secret data needs an `audit`
+  criterion.
+- A screen (a function with a `route`) lists its `states` and needs a `state` criterion, and a `design` file before
+  it counts as `designed`.
+- `built` needs `code`: the files that implement it.
+
+`gate next` picks the next task by the feature's `value` (`high`, `medium`, `low`), then by order. `gate scaffold
+cart.total` writes failing test stubs for the reserved tests.
+
 ## See everything at once: `gate hub`
 
 `gate hub` is one board for the project, built only from what gate already records. `gate hub --all` shows every
@@ -114,7 +177,7 @@ command that prints JSON, `[{"title": "...", "severity": "high", "url": "...", "
 ## When you really need to skip a gate
 
 Sometimes a gate is wrong for the moment. You can skip it once, with a reason, and the reason is written to
-`docs/excuses.log`:
+`docs/gate/excuses.log`:
 
 | To skip | Put this in the command | Note |
 |---------|------------------------|------|
@@ -159,6 +222,10 @@ in 30 days, is flagged by name: that check or its test needs fixing. A task that
 | `staleTask` | When an open task needs renewing, e.g. `{ "openDays": 7, "idleHours": 48 }`; `openDays: 0` turns it off | as shown |
 | `handoffDays` | Age at which the hub flags the handoff | `7` |
 | `hub.connectors` | Commands that feed `gate hub` | `[]` |
+| `actors` | Where the actors table is, e.g. `{ "file": "docs/ACTORS.md" }`; add `workspaces` to check workspace names | as shown |
+| `preflight` | `[{ "cmd": "...", "msg": "..." }]`: checks `gate preflight` runs before building | `[]` |
+| `traps` | Known mistakes for this project, shown when a task opens | `[]` |
+| `registry`, `evidence`, `excuses` | Where those files live | under `docs/gate/` |
 
 ## Stacks
 
@@ -166,9 +233,59 @@ All knowledge about a stack lives in a small **pack**: where its code and tests 
 their results, and which security scanners to run. Packs ship for **Node web apps** (Vue, React, Svelte, Next, Nuxt,
 Angular) and **Frappe**. To add yours, copy `packs/_template/pack.json`.
 
+## All commands
+
+| Command | What it does |
+|---------|--------------|
+| `gate init` | Detect the stack, write `.claude/gate.json` and an empty registry |
+| `gate install` | Copy gate to `~/.claude/gate` and register its hooks |
+| `gate next` | The most valuable open task, and what each of its functions still needs |
+| `gate check [--ship\|--push]` | Registry is valid and every status is backed by what it needs |
+| `gate trace [fn]` | One function from criteria to tests, code and proof |
+| `gate map <fn> feature=<f> title="..."` | Add a function at `mapped` |
+| `gate set <fn> <status> [code=a,b]` | Move a function, and record the files that implement it; refused without the evidence |
+| `gate plan <group> budget=... model=... effort=... tools=...` | The token plan a group needs before its first task opens |
+| `gate budget <task> <tokens>` | A budget for one task; the stop hook flags overruns |
+| `gate start <task>` / `gate start adhoc "<reason>"` | Open a task (ad hoc work is logged) |
+| `gate study <task> files=<globs> notes="..."` | Record what the task touches and what depends on it |
+| `gate scaffold <fn>` | Write failing test stubs for its criteria |
+| `gate tests <pack> [since=<rev>]` | The test files to run first |
+| `gate prove --pack <p> [--run \| --from <file>]` | Record evidence from real test output |
+| `gate review tool=... findings=N fixed=N decay="..."` | Record the review of HEAD; a push needs one |
+| `gate renew why="..."` | Keep a stale task open (logged) |
+| `gate done` | Close the open task; needs a short summary in `docs/gate/summaries/<task>.md` |
+| `gate merge <keep> <drop>` | Join two tasks of a group that share code and tests |
+| `gate scan [--stage commit\|ship]` | Run the packs' security scanners |
+| `gate qa <suite> pilot\|full budget=N tool=a,b -- <cmd>` | A test-tool run; a full run is refused until a pilot passes |
+| `gate preflight` / `gate traps` | Run the preflight checks / list known traps |
+| `gate ship` | Mark every proven function whose evidence is current as `shipped` |
+| `gate watch` | Run the production checks after a deploy |
+| `gate report` | Function counts by status and token spend per group |
+| `gate hub [--all] [--json]` | What needs action, across one project or all |
+| `gate left ok why="..."` | Acknowledge review findings left over 30 days (logged) |
+| `gate hook <name>` | The Claude Code hooks; `install` wires these up |
+
+## Where gate keeps things
+
+| Path | What it holds | Commit it? |
+|------|---------------|------------|
+| `.claude/gate.json` | Project settings | Yes |
+| `docs/ACTORS.md` | Who uses the app | Yes |
+| `docs/gate/registry.json` | Features, tasks, functions, criteria | Yes |
+| `docs/gate/evidence.json` | Test results behind each `proven` status | Yes |
+| `docs/gate/reviews.log`, `excuses.log`, `summaries/` | Reviews, skips and task summaries | Yes |
+| `.claude/gate/` | The open task and the token ledger (local state) | No (`gate init` adds it to `.gitignore`) |
+| `~/.claude/gate/` | The installed copy and packs | Not in a project |
+
+## Uninstall
+
+Remove the four hook entries whose command contains `gate.mjs" hook` from `~/.claude/settings.json` (or put back
+`settings.json.bak-gate`), then delete `~/.claude/gate` and run `npm uninstall -g mettlegate`. Project files stay; delete
+`.claude/gate.json` to stop gating one project.
+
 ## Status
 
-Early. Its predecessor gates the author's own projects every day. 37 tests: `npm test`.
+Early. Its predecessor gates the author's own projects every day. 46 tests: `npm test`.
 
 ## License
 
