@@ -20,6 +20,17 @@ When the agent tries to push work it has not proven, the push simply does not ha
 
 The agent reads the reason, does the missing step, and tries again. You do not have to watch it.
 
+## How it works
+
+Think of it as a line where robots do the work and you only check the receipts:
+
+<p align="center">
+  <img src="assets/line.svg" alt="A builder robot makes a change and says it is done. The prove gate stays shut until the robot runs the tests, and the real output becomes a receipt. A reviewer robot and a checker robot add a review receipt and a security receipt. At the end you check the three receipts and approve the change." width="100%">
+</p>
+
+Every gate wants evidence, not a claim. By the time a change reaches you, it carries its receipts: the real test
+output, the review of the exact commit, and a current security audit. You check those instead of redoing the work.
+
 ## The seven gates
 
 | # | Gate | What must be true | When it is checked |

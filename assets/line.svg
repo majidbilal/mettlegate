@@ -1,0 +1,250 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="960" height="440" role="img" aria-labelledby="t d">
+<title id="t">How mettlegate works</title>
+<desc id="d">A builder robot makes a change and says it is done. The gate stays shut until the robot runs the tests; the real output becomes a receipt. A reviewer robot and a security checker robot each add a receipt at their gates. At the end a person checks the three receipts and approves the change.</desc>
+<style>
+text{font-family:-apple-system, 'Segoe UI', system-ui, Helvetica, Arial, sans-serif}
+.mono{font-family:ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace}
+@media (prefers-reduced-motion: no-preference){
+.anim{animation-duration:22s;animation-iteration-count:infinite;animation-timing-function:ease-in-out;animation-fill-mode:both}
+@keyframes box{0%{transform:translateX(0px)}40%{transform:translateX(0px)}46%{transform:translateX(210px)}60%{transform:translateX(210px)}65%{transform:translateX(420px)}78%{transform:translateX(420px)}83%{transform:translateX(630px)}100%{transform:translateX(630px)}}
+@keyframes boxin{0%{opacity:0}1%{opacity:0}4%{opacity:1}97%{opacity:1}99%{opacity:0}100%{opacity:0}}
+@keyframes boxfill{0%{fill:#f0c45a}91%{fill:#f0c45a}91.6%{fill:#52c48f}100%{fill:#52c48f}}
+@keyframes labc{0%{opacity:1}91%{opacity:1}91.6%{opacity:0}100%{opacity:0}}
+@keyframes labo{0%{opacity:0}91%{opacity:0}91.8%{opacity:1}97%{opacity:1}97.8%{opacity:0}100%{opacity:0}}
+@keyframes rc0{0%{transform:scale(0)}36%{transform:scale(0)}37%{transform:scale(1.25)}37.8%{transform:scale(1)}100%{transform:scale(1)}}
+@keyframes rc1{0%{transform:scale(0)}56%{transform:scale(0)}57%{transform:scale(1.25)}57.8%{transform:scale(1)}100%{transform:scale(1)}}
+@keyframes rc2{0%{transform:scale(0)}74%{transform:scale(0)}75%{transform:scale(1.25)}75.8%{transform:scale(1)}100%{transform:scale(1)}}
+@keyframes arm0{0%{transform:rotate(0deg)}1%{transform:rotate(0deg)}2%{transform:rotate(-22deg)}3%{transform:rotate(8deg)}4%{transform:rotate(-22deg)}5%{transform:rotate(8deg)}6%{transform:rotate(-22deg)}7%{transform:rotate(8deg)}8%{transform:rotate(-22deg)}9%{transform:rotate(8deg)}10%{transform:rotate(-22deg)}11%{transform:rotate(0deg)}27%{transform:rotate(0deg)}28%{transform:rotate(-22deg)}29%{transform:rotate(8deg)}30%{transform:rotate(-22deg)}31%{transform:rotate(8deg)}32%{transform:rotate(-22deg)}33%{transform:rotate(8deg)}34%{transform:rotate(-22deg)}35%{transform:rotate(8deg)}36%{transform:rotate(-22deg)}37%{transform:rotate(8deg)}38%{transform:rotate(0deg)}100%{transform:rotate(0deg)}}
+@keyframes arm1{0%{transform:rotate(0deg)}46%{transform:rotate(0deg)}47%{transform:rotate(-22deg)}48%{transform:rotate(8deg)}49%{transform:rotate(-22deg)}50%{transform:rotate(8deg)}51%{transform:rotate(-22deg)}52%{transform:rotate(8deg)}53%{transform:rotate(-22deg)}54%{transform:rotate(0deg)}100%{transform:rotate(0deg)}}
+@keyframes arm2{0%{transform:rotate(0deg)}65%{transform:rotate(0deg)}66%{transform:rotate(-22deg)}67%{transform:rotate(8deg)}68%{transform:rotate(-22deg)}69%{transform:rotate(8deg)}70%{transform:rotate(-22deg)}71%{transform:rotate(8deg)}72%{transform:rotate(-22deg)}73%{transform:rotate(0deg)}100%{transform:rotate(0deg)}}
+@keyframes scan1{0%{opacity:0;transform:translateX(0px)}47%{opacity:0;transform:translateX(0px)}47.5%{opacity:1;transform:translateX(0px)}51%{opacity:1;transform:translateX(56px)}54.5%{opacity:1;transform:translateX(0px)}55%{opacity:0;transform:translateX(0px)}100%{opacity:0}}
+@keyframes scan2{0%{opacity:0;transform:translateX(0px)}66%{opacity:0;transform:translateX(0px)}66.5%{opacity:1;transform:translateX(0px)}70%{opacity:1;transform:translateX(56px)}73.5%{opacity:1;transform:translateX(0px)}74%{opacity:0;transform:translateX(0px)}100%{opacity:0}}
+@keyframes sayc{0%{opacity:0}11%{opacity:0}11.8%{opacity:1}19%{opacity:1}19.8%{opacity:0}100%{opacity:0}}
+@keyframes sayr{0%{opacity:0}19%{opacity:0}19.8%{opacity:1}27%{opacity:1}27.8%{opacity:0}100%{opacity:0}}
+@keyframes sayv{0%{opacity:0}48%{opacity:0}48.8%{opacity:1}58%{opacity:1}58.8%{opacity:0}100%{opacity:0}}
+@keyframes says{0%{opacity:0}67%{opacity:0}67.8%{opacity:1}76%{opacity:1}76.8%{opacity:0}100%{opacity:0}}
+@keyframes term{0%{opacity:0}27%{opacity:0}27.8%{opacity:1}46%{opacity:1}46.8%{opacity:0}100%{opacity:0}}
+@keyframes tl0{0%{opacity:0}28%{opacity:0}28.8%{opacity:1}46%{opacity:1}46.8%{opacity:0}100%{opacity:0}}
+@keyframes tl1{0%{opacity:0}30%{opacity:0}30.8%{opacity:1}46%{opacity:1}46.8%{opacity:0}100%{opacity:0}}
+@keyframes tl2{0%{opacity:0}32%{opacity:0}32.8%{opacity:1}46%{opacity:1}46.8%{opacity:0}100%{opacity:0}}
+@keyframes tl3{0%{opacity:0}34%{opacity:0}34.8%{opacity:1}46%{opacity:1}46.8%{opacity:0}100%{opacity:0}}
+@keyframes door0{0%{transform:scaleY(1);opacity:1}38%{transform:scaleY(1);opacity:1}39.5%{transform:scaleY(0.04);opacity:0}100%{transform:scaleY(0.04);opacity:0}}
+@keyframes gcol0{0%{fill:#a3adb8}38%{fill:#a3adb8}39%{fill:#52c48f}100%{fill:#52c48f}}
+@keyframes gpost0{0%{fill:#4a5562}38%{fill:#4a5562}39%{fill:#52c48f}100%{fill:#52c48f}}
+@keyframes door1{0%{transform:scaleY(1);opacity:1}58%{transform:scaleY(1);opacity:1}59.5%{transform:scaleY(0.04);opacity:0}100%{transform:scaleY(0.04);opacity:0}}
+@keyframes gcol1{0%{fill:#a3adb8}58%{fill:#a3adb8}59%{fill:#52c48f}100%{fill:#52c48f}}
+@keyframes gpost1{0%{fill:#4a5562}58%{fill:#4a5562}59%{fill:#52c48f}100%{fill:#52c48f}}
+@keyframes door2{0%{transform:scaleY(1);opacity:1}76%{transform:scaleY(1);opacity:1}77.5%{transform:scaleY(0.04);opacity:0}100%{transform:scaleY(0.04);opacity:0}}
+@keyframes gcol2{0%{fill:#a3adb8}76%{fill:#a3adb8}77%{fill:#52c48f}100%{fill:#52c48f}}
+@keyframes gpost2{0%{fill:#4a5562}76%{fill:#4a5562}77%{fill:#52c48f}100%{fill:#52c48f}}
+@keyframes doorfill0{0%{fill:#a3adb8}19%{fill:#a3adb8}19.5%{fill:#e8837a}27%{fill:#e8837a}27.5%{fill:#a3adb8}100%{fill:#a3adb8}}
+@keyframes panel{0%{opacity:0}83%{opacity:0}83.8%{opacity:1}97%{opacity:1}97.8%{opacity:0}100%{opacity:0}}
+@keyframes ck0{0%{opacity:0}85%{opacity:0}85.8%{opacity:1}97%{opacity:1}97.8%{opacity:0}100%{opacity:0}}
+@keyframes ck1{0%{opacity:0}87%{opacity:0}87.8%{opacity:1}97%{opacity:1}97.8%{opacity:0}100%{opacity:0}}
+@keyframes ck2{0%{opacity:0}89%{opacity:0}89.8%{opacity:1}97%{opacity:1}97.8%{opacity:0}100%{opacity:0}}
+@keyframes stamp{0%{transform:translateY(0px);opacity:0}88.5%{transform:translateY(0px);opacity:0}89.2%{transform:translateY(0px);opacity:1}91%{transform:translateY(30px);opacity:1}92.5%{transform:translateY(0px);opacity:1}93.5%{transform:translateY(0px);opacity:0}100%{opacity:0}}
+@keyframes appr{0%{opacity:0}91.5%{opacity:0}92.3%{opacity:1}97%{opacity:1}97.8%{opacity:0}100%{opacity:0}}
+@keyframes cap0{0%{opacity:1}11%{opacity:1}11.6%{opacity:0}99.4%{opacity:0}100%{opacity:1}}
+@keyframes cap1{0%{opacity:0}11%{opacity:0}11.6%{opacity:1}27%{opacity:1}27.6%{opacity:0}100%{opacity:0}}
+@keyframes cap2{0%{opacity:0}27%{opacity:0}27.6%{opacity:1}46%{opacity:1}46.6%{opacity:0}100%{opacity:0}}
+@keyframes cap3{0%{opacity:0}46%{opacity:0}46.6%{opacity:1}63%{opacity:1}63.6%{opacity:0}100%{opacity:0}}
+@keyframes cap4{0%{opacity:0}63%{opacity:0}63.6%{opacity:1}81%{opacity:1}81.6%{opacity:0}100%{opacity:0}}
+@keyframes cap5{0%{opacity:0}81%{opacity:0}81.6%{opacity:1}99.4%{opacity:1}100%{opacity:0}100%{opacity:0}}
+.box{animation-name:box}
+.boxin{animation-name:boxin}
+.boxfill{animation-name:boxfill}
+.lab-change{animation-name:labc}
+.lab-ok{animation-name:labo}
+.rc0{animation-name:rc0}
+.rc1{animation-name:rc1}
+.rc2{animation-name:rc2}
+.arm0{animation-name:arm0}
+.arm1{animation-name:arm1}
+.arm2{animation-name:arm2}
+.scan1{animation-name:scan1}
+.scan2{animation-name:scan2}
+.say-claim{animation-name:sayc}
+.say-reply{animation-name:sayr}
+.say-rev{animation-name:sayv}
+.say-sec{animation-name:says}
+.term{animation-name:term}
+.tl0{animation-name:tl0}
+.tl1{animation-name:tl1}
+.tl2{animation-name:tl2}
+.tl3{animation-name:tl3}
+.door0{animation-name:door0}
+.gcol0{animation-name:gcol0}
+.gpost0{animation-name:gpost0}
+.door1{animation-name:door1}
+.gcol1{animation-name:gcol1}
+.gpost1{animation-name:gpost1}
+.door2{animation-name:door2}
+.gcol2{animation-name:gcol2}
+.gpost2{animation-name:gpost2}
+.doorfill0{animation-name:doorfill0}
+.panel{animation-name:panel}
+.ck0{animation-name:ck0}
+.ck1{animation-name:ck1}
+.ck2{animation-name:ck2}
+.stamp{animation-name:stamp}
+.approved{animation-name:appr}
+.cap0{animation-name:cap0}
+.cap1{animation-name:cap1}
+.cap2{animation-name:cap2}
+.cap3{animation-name:cap3}
+.cap4{animation-name:cap4}
+.cap5{animation-name:cap5}
+}
+</style>
+<rect width="960" height="440" rx="16" fill="#12161b"/>
+<text x="40" y="50" font-size="26" font-weight="700" fill="#e7ebee">How mettlegate works</text>
+<text x="40" y="76" font-size="15" fill="#a3adb8">Robots do the work. Gates ask for proof. You check the receipts.</text>
+
+<rect x="36" y="320" width="804" height="8" rx="4" fill="#2c343e"/>
+<circle cx="52" cy="324" r="2" fill="#4a5562"/><circle cx="90" cy="324" r="2" fill="#4a5562"/><circle cx="128" cy="324" r="2" fill="#4a5562"/><circle cx="166" cy="324" r="2" fill="#4a5562"/><circle cx="204" cy="324" r="2" fill="#4a5562"/><circle cx="242" cy="324" r="2" fill="#4a5562"/><circle cx="280" cy="324" r="2" fill="#4a5562"/><circle cx="318" cy="324" r="2" fill="#4a5562"/><circle cx="356" cy="324" r="2" fill="#4a5562"/><circle cx="394" cy="324" r="2" fill="#4a5562"/><circle cx="432" cy="324" r="2" fill="#4a5562"/><circle cx="470" cy="324" r="2" fill="#4a5562"/><circle cx="508" cy="324" r="2" fill="#4a5562"/><circle cx="546" cy="324" r="2" fill="#4a5562"/><circle cx="584" cy="324" r="2" fill="#4a5562"/><circle cx="622" cy="324" r="2" fill="#4a5562"/><circle cx="660" cy="324" r="2" fill="#4a5562"/><circle cx="698" cy="324" r="2" fill="#4a5562"/><circle cx="736" cy="324" r="2" fill="#4a5562"/><circle cx="774" cy="324" r="2" fill="#4a5562"/><circle cx="812" cy="324" r="2" fill="#4a5562"/>
+
+
+<g>
+  <rect class="anim gpost0" x="219" y="238" width="5" height="82" fill="#52c48f"/>
+  <rect class="anim gpost0" x="246" y="238" width="5" height="82" fill="#52c48f"/>
+  <rect class="anim gpost0" x="215" y="232" width="40" height="7" rx="2" fill="#52c48f"/>
+  <g class="anim door0" style="transform-origin:235px 239px;opacity:0;transform:scaleY(0.04)"><rect class="anim doorfill0" x="226" y="239" width="18" height="81" rx="2" fill="#a3adb8"/></g>
+  <text class="anim gcol0" x="235" y="222" text-anchor="middle" font-size="15" font-weight="600" fill="#52c48f">Prove gate</text>
+</g>
+
+<g>
+  <rect class="anim gpost1" x="429" y="238" width="5" height="82" fill="#52c48f"/>
+  <rect class="anim gpost1" x="456" y="238" width="5" height="82" fill="#52c48f"/>
+  <rect class="anim gpost1" x="425" y="232" width="40" height="7" rx="2" fill="#52c48f"/>
+  <g class="anim door1" style="transform-origin:445px 239px;opacity:0;transform:scaleY(0.04)"><rect class="" x="436" y="239" width="18" height="81" rx="2" fill="#a3adb8"/></g>
+  <text class="anim gcol1" x="445" y="222" text-anchor="middle" font-size="15" font-weight="600" fill="#52c48f">Review gate</text>
+</g>
+
+<g>
+  <rect class="anim gpost2" x="639" y="238" width="5" height="82" fill="#52c48f"/>
+  <rect class="anim gpost2" x="666" y="238" width="5" height="82" fill="#52c48f"/>
+  <rect class="anim gpost2" x="635" y="232" width="40" height="7" rx="2" fill="#52c48f"/>
+  <g class="anim door2" style="transform-origin:655px 239px;opacity:0;transform:scaleY(0.04)"><rect class="" x="646" y="239" width="18" height="81" rx="2" fill="#a3adb8"/></g>
+  <text class="anim gcol2" x="655" y="222" text-anchor="middle" font-size="15" font-weight="600" fill="#52c48f">Ship gate</text>
+</g>
+
+<g class="anim box" style="transform:translateX(630px)"><g class="anim boxin">
+  <rect class="anim boxfill" x="140" y="284" width="60" height="36" rx="5" fill="#52c48f"/>
+  <text class="anim lab-change" style="opacity:0" x="170" y="307" text-anchor="middle" font-size="13" font-weight="600" fill="#12161b">change</text>
+  <text class="anim lab-ok" x="170" y="307" text-anchor="middle" font-size="13" font-weight="600" fill="#12161b">approved</text>
+  <g transform="rotate(-8 154 270)"><g class="anim rc0" style="transform-box:fill-box;transform-origin:center">
+    <rect x="146" y="260" width="16" height="21" rx="2" fill="#e7ebee"/>
+    <line x1="149" y1="266" x2="159" y2="266" stroke="#4a5562" stroke-width="1.6"/>
+    <line x1="149" y1="270.5" x2="157" y2="270.5" stroke="#4a5562" stroke-width="1.6"/>
+    <path d="M150 275.5 l2.5 2.5 l5 -5" fill="none" stroke="#52c48f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g></g><g transform="rotate(2 171 270)"><g class="anim rc1" style="transform-box:fill-box;transform-origin:center">
+    <rect x="163" y="260" width="16" height="21" rx="2" fill="#e7ebee"/>
+    <line x1="166" y1="266" x2="176" y2="266" stroke="#4a5562" stroke-width="1.6"/>
+    <line x1="166" y1="270.5" x2="174" y2="270.5" stroke="#4a5562" stroke-width="1.6"/>
+    <path d="M167 275.5 l2.5 2.5 l5 -5" fill="none" stroke="#52c48f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g></g><g transform="rotate(9 188 270)"><g class="anim rc2" style="transform-box:fill-box;transform-origin:center">
+    <rect x="180" y="260" width="16" height="21" rx="2" fill="#e7ebee"/>
+    <line x1="183" y1="266" x2="193" y2="266" stroke="#4a5562" stroke-width="1.6"/>
+    <line x1="183" y1="270.5" x2="191" y2="270.5" stroke="#4a5562" stroke-width="1.6"/>
+    <path d="M184 275.5 l2.5 2.5 l5 -5" fill="none" stroke="#52c48f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g></g>
+</g></g>
+
+<line class="anim scan1" style="opacity:0" x1="352" y1="278" x2="352" y2="322" stroke="#e7ebee" stroke-width="2"/>
+<line class="anim scan2" style="opacity:0" x1="562" y1="278" x2="562" y2="322" stroke="#e7ebee" stroke-width="2"/>
+
+
+<g>
+  <rect x="99" y="308" width="7" height="12" rx="2" fill="#4a5562"/><rect x="114" y="308" width="7" height="12" rx="2" fill="#4a5562"/>
+  <rect x="94" y="276" width="32" height="33" rx="7" fill="#2c343e" stroke="#4a5562" stroke-width="2"/>
+  <circle cx="110" cy="292" r="4" fill="#4a5562"/>
+  <line x1="110" y1="244" x2="110" y2="252" stroke="#4a5562" stroke-width="2"/><circle cx="110" cy="242" r="3.5" fill="#f0c45a"/>
+  <rect x="96" y="252" width="28" height="22" rx="7" fill="#2c343e" stroke="#4a5562" stroke-width="2"/>
+  <circle cx="105" cy="263" r="2.8" fill="#e7ebee"/><circle cx="115" cy="263" r="2.8" fill="#e7ebee"/>
+  <rect class="anim arm0" style="transform-origin:124px 284px" x="124" y="281.5" width="24" height="5" rx="2.5" fill="#a3adb8"/>
+  <text x="110" y="352" text-anchor="middle" font-size="14" fill="#a3adb8">Builder robot</text>
+</g>
+
+<g>
+  <rect x="309" y="308" width="7" height="12" rx="2" fill="#4a5562"/><rect x="324" y="308" width="7" height="12" rx="2" fill="#4a5562"/>
+  <rect x="304" y="276" width="32" height="33" rx="7" fill="#2c343e" stroke="#4a5562" stroke-width="2"/>
+  <circle cx="320" cy="292" r="4" fill="#4a5562"/>
+  <line x1="320" y1="244" x2="320" y2="252" stroke="#4a5562" stroke-width="2"/><circle cx="320" cy="242" r="3.5" fill="#f0c45a"/>
+  <rect x="306" y="252" width="28" height="22" rx="7" fill="#2c343e" stroke="#4a5562" stroke-width="2"/>
+  <circle cx="315" cy="263" r="2.8" fill="#e7ebee"/><circle cx="325" cy="263" r="2.8" fill="#e7ebee"/>
+  <rect class="anim arm1" style="transform-origin:334px 284px" x="334" y="281.5" width="24" height="5" rx="2.5" fill="#a3adb8"/>
+  <text x="320" y="352" text-anchor="middle" font-size="14" fill="#a3adb8">Reviewer robot</text>
+</g>
+
+<g>
+  <rect x="519" y="308" width="7" height="12" rx="2" fill="#4a5562"/><rect x="534" y="308" width="7" height="12" rx="2" fill="#4a5562"/>
+  <rect x="514" y="276" width="32" height="33" rx="7" fill="#2c343e" stroke="#4a5562" stroke-width="2"/>
+  <circle cx="530" cy="292" r="4" fill="#4a5562"/>
+  <line x1="530" y1="244" x2="530" y2="252" stroke="#4a5562" stroke-width="2"/><circle cx="530" cy="242" r="3.5" fill="#f0c45a"/>
+  <rect x="516" y="252" width="28" height="22" rx="7" fill="#2c343e" stroke="#4a5562" stroke-width="2"/>
+  <circle cx="525" cy="263" r="2.8" fill="#e7ebee"/><circle cx="535" cy="263" r="2.8" fill="#e7ebee"/>
+  <rect class="anim arm2" style="transform-origin:544px 284px" x="544" y="281.5" width="24" height="5" rx="2.5" fill="#a3adb8"/>
+  <text x="530" y="352" text-anchor="middle" font-size="14" fill="#a3adb8">Checker robot</text>
+</g>
+
+<g>
+  <circle cx="885" cy="250" r="13" fill="#a3adb8"/>
+  <path d="M863 304 v-22 a14 14 0 0 1 14 -14 h16 a14 14 0 0 1 14 14 v22 z" fill="#4a5562"/>
+  <rect x="841" y="302" width="92" height="8" rx="3" fill="#2c343e" stroke="#4a5562" stroke-width="1.5"/>
+  <rect x="847" y="310" width="5" height="10" fill="#4a5562"/><rect x="922" y="310" width="5" height="10" fill="#4a5562"/>
+  <text x="885" y="352" text-anchor="middle" font-size="14" font-weight="600" fill="#e7ebee">You</text>
+  <text class="anim approved" x="875" y="222" text-anchor="middle" font-size="18" font-weight="700" fill="#52c48f">Approved</text>
+</g>
+<g class="anim stamp" style="opacity:0">
+  <rect x="796" y="208" width="8" height="18" rx="3" fill="#a3adb8"/>
+  <rect x="785" y="225" width="30" height="9" rx="2" fill="#a3adb8"/>
+</g>
+
+<g class="anim say-claim" style="opacity:0">
+  <rect x="18.5" y="170" width="183" height="32" rx="10" fill="#12161b" stroke="#4a5562" stroke-width="2"/>
+  <path d="M103 201 L110 211 L117 201" fill="#12161b" stroke="#4a5562" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="104" y="199" width="12" height="3" fill="#12161b"/>
+  <text x="110" y="191" text-anchor="middle" font-size="14" fill="#e7ebee">Done. All tests pass.</text>
+</g>
+<g class="anim say-reply" style="opacity:0">
+  <rect x="76.5" y="170" width="317" height="32" rx="10" fill="#12161b" stroke="#e8837a" stroke-width="2"/>
+  <path d="M228 201 L235 211 L242 201" fill="#12161b" stroke="#e8837a" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="229" y="199" width="12" height="3" fill="#12161b"/>
+  <text x="235" y="191" text-anchor="middle" font-size="14" fill="#e8837a">Proof first: show the real test output.</text>
+</g>
+<g class="anim say-rev" style="opacity:0">
+  <rect x="180" y="170" width="280" height="32" rx="10" fill="#12161b" stroke="#4a5562" stroke-width="2"/>
+  <path d="M313 201 L320 211 L327 201" fill="#12161b" stroke="#4a5562" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="314" y="199" width="12" height="3" fill="#12161b"/>
+  <text x="320" y="191" text-anchor="middle" font-size="14" fill="#e7ebee">Commit reviewed: 2 found, 2 fixed.</text>
+</g>
+<g class="anim say-sec" style="opacity:0">
+  <rect x="394" y="170" width="272" height="32" rx="10" fill="#12161b" stroke="#4a5562" stroke-width="2"/>
+  <path d="M523 201 L530 211 L537 201" fill="#12161b" stroke="#4a5562" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="524" y="199" width="12" height="3" fill="#12161b"/>
+  <text x="530" y="191" text-anchor="middle" font-size="14" fill="#e7ebee">Audit current. No secrets staged.</text>
+</g>
+
+<g class="anim term" style="opacity:0">
+  <rect x="262" y="92" width="300" height="104" rx="10" fill="#12161b" stroke="#4a5562" stroke-width="2"/>
+  <text class="mono anim tl0" x="278" y="118" font-size="14" fill="#a3adb8">$ npm test</text>
+  <text class="mono anim tl1" x="278" y="140" font-size="14" fill="#52c48f">pass  cart.total (3 tests)</text>
+  <text class="mono anim tl2" x="278" y="162" font-size="14" fill="#52c48f">pass  cart.discount (2 tests)</text>
+  <text class="mono anim tl3" x="278" y="184" font-size="14" fill="#e7ebee">tests 5, pass 5, fail 0</text>
+</g>
+
+<g class="anim panel">
+  <rect x="690" y="92" width="250" height="104" rx="10" fill="#12161b" stroke="#4a5562" stroke-width="2"/>
+  <text x="706" y="118" font-size="15" font-weight="700" fill="#e7ebee">Your check: 3 receipts</text>
+  <g class="anim ck0"><path d="M706 136 l4 4 l8 -9" fill="none" stroke="#52c48f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><text x="728" y="144" font-size="14" fill="#e7ebee">Tests: 5 passed, 0 failed</text></g>
+  <g class="anim ck1"><path d="M706 158 l4 4 l8 -9" fill="none" stroke="#52c48f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><text x="728" y="166" font-size="14" fill="#e7ebee">Review: 2 found, 2 fixed</text></g>
+  <g class="anim ck2"><path d="M706 180 l4 4 l8 -9" fill="none" stroke="#52c48f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><text x="728" y="188" font-size="14" fill="#e7ebee">Security: audit current</text></g>
+</g>
+
+<text class="anim cap0" style="opacity:0" x="480" y="406" text-anchor="middle" font-size="17" fill="#e7ebee">A robot agent builds the change.</text>
+<text class="anim cap1" style="opacity:0" x="480" y="406" text-anchor="middle" font-size="17" fill="#e7ebee">It says &quot;done, all tests pass&quot;. The gate does not take its word.</text>
+<text class="anim cap2" style="opacity:0" x="480" y="406" text-anchor="middle" font-size="17" fill="#e7ebee">So it runs the tests. The real output becomes the first receipt.</text>
+<text class="anim cap3" style="opacity:0" x="480" y="406" text-anchor="middle" font-size="17" fill="#e7ebee">A reviewer robot checks the exact commit. Second receipt.</text>
+<text class="anim cap4" style="opacity:0" x="480" y="406" text-anchor="middle" font-size="17" fill="#e7ebee">A checker robot runs the security audit. Third receipt.</text>
+<text class="anim cap5" x="480" y="406" text-anchor="middle" font-size="17" fill="#e7ebee">You do not redo the work. You check the receipts, then approve.</text>
+</svg>
