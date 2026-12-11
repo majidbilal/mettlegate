@@ -51,28 +51,25 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 18 or newer.
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer.
 
 ```bash
-git clone https://github.com/majidbilal/mettlegate.git
-cd mettlegate
-node gate.mjs install
+npm install -g mettlegate
+gate install
 ```
 
 `install` copies gate to `~/.claude/gate` and adds its hooks to `~/.claude/settings.json` (the old file is kept as
 `settings.json.bak-gate`). It also sets `CLAUDE_CODE_AUTO_COMPACT_WINDOW` there if you have not set it, so long
 sessions compact earlier. From then on it runs in every Claude Code session, in every project that has been set up.
 
-> The npm package name is reserved; the npm release comes later. Install from GitHub for now.
-
 ## Use it in a project
 
 ```bash
 cd your-project
-node ~/.claude/gate/gate.mjs init      # detects your stack, writes .claude/gate.json
+gate init                    # detects your stack, writes .claude/gate.json
 ```
 
-Tip: add an alias, `alias gate='node ~/.claude/gate/gate.mjs'`. Then the day-to-day loop is:
+Then the day-to-day loop is:
 
 ```bash
 gate next                    # the most valuable open task, and what each function still needs

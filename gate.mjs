@@ -42,7 +42,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.7.1';
+export const VERSION = '0.1.0';
 export const STATUSES = ['mapped', 'specced', 'designed', 'built', 'proven', 'shipped'];
 const KINDS = ['happy', 'deny', 'scope', 'audit', 'validation', 'state'];
 const DATA = ['none', 'money', 'personal', 'secret'];
@@ -755,7 +755,7 @@ export function stopHook(ctx, input) {
 
 export function sessionText(ctx) {
   const a = ctx.state.active; const n = next(ctx);
-  const L = [`=== BUILD FRAMEWORK v${VERSION} (global, docs/FRAMEWORK.md): app code needs an open task; status moves only on proof; commit, push and deploy are gated ===`];
+  const L = [`=== METTLEGATE v${VERSION}: app code needs an open task; status moves only on proof; commit, push and deploy are gated ===`];
   if (a) {
     L.push(`Open task: ${a.id}${a.reason ? ' (' + a.reason + ')' : ''}`);
     const x = a.id === 'adhoc' ? null : groupOf(ctx.reg, a.id);
@@ -998,7 +998,7 @@ export function main(argv) {
     if (which === 'session') { process.stdout.write(sessionText(ctx) + '\n'); return 0; }
     return 0;
   }
-  if (cmd === 'install') { const p = install(); console.log(`installed framework v${VERSION} to ${norm(HOME_GATE)}; hooks registered in ${norm(p)}`); return 0; }
+  if (cmd === 'install') { const p = install(); console.log(`installed mettlegate v${VERSION} to ${norm(HOME_GATE)}; hooks registered in ${norm(p)}`); return 0; }
   if (cmd === 'init') {
     const R = gitRoot(process.cwd()) || process.cwd(); const r = init(R);
     console.log(r.exists ? '.claude/gate.json already exists' : `wrote .claude/gate.json: packs ${JSON.stringify(r.packs)}`);
