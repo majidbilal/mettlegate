@@ -32,5 +32,9 @@
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs"
+  },
+  "bin": {
+    "gate": "gate.mjs",
+    "mettlegate": "gate.mjs"
   }
 }

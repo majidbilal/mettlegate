@@ -1,14 +1,14 @@
-// node --test fw/test : the framework proves itself on a throwaway project.
+// node --test test/*.test.mjs : the framework proves itself on a throwaway project.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const HOME = mkdtempSync(join(tmpdir(), 'fwhome-'));
-process.env.FW_HOME = HOME;
-const fw = await import('../fw.mjs');
+process.env.GATE_HOME = HOME;
+const fw = await import('../gate.mjs');
 
 function project() {
   const R = mkdtempSync(join(tmpdir(), 'fwproj-'));
@@ -31,8 +31,8 @@ const fn = (over = {}) => ({
 function setup(R, f = fn()) {
   fw.init(R);
   writeFileSync(join(R, 'docs/ACTORS.md'), ['# Actors', '', '| Actor | Interface |', '|---|---|', '| Company Admin | setup |', '| Tenant | rent |', ''].join('\n'));
-  const reg = { version: 1, features: [{ id: 'admin', title: 'Admin', value: 'high', groups: [{ id: 'g1', order: 1, plan: { budget: 1000, model: 'opus', effort: 'medium', tools: ['grep'] }, tasks: [{ id: 't1', title: 'Roles', functions: ['admin.roles'], status: 'open' }] }] }], functions: { 'admin.roles': f } };
-  writeFileSync(join(R, 'docs/fw/registry.json'), JSON.stringify(reg));
+  const reg = { version: 1, features: [{ id: 'admin', title: 'Admin', value: 'high', groups: [{ id: 'g1', order: 1, plan: { budget: 1000, model: 'opus', effort: 'medium', tools: ['grep'] }, tasks: [{ id: 't1', title: 'Roles', functions: ['admin.roles'], status: 'open', study: { files: ['**'], notes: 'test setup: whole tree studied' } }] }] }], functions: { 'admin.roles': f } };
+  writeFileSync(join(R, 'docs/gate/registry.json'), JSON.stringify(reg));
   return fw.load(R);
 }
 
@@ -50,9 +50,9 @@ test('detects stacks and their bases', () => {
 
 test('init writes the adapter, registry and gitignore line', () => {
   const R = project(); fw.init(R);
-  const a = JSON.parse(readFileSync(join(R, '.claude/fw.json'), 'utf8'));
+  const a = JSON.parse(readFileSync(join(R, '.claude/gate.json'), 'utf8'));
   assert.deepEqual(a.packs.sort(), ['frappe', 'node-web']);
-  assert.match(readFileSync(join(R, '.gitignore'), 'utf8'), /\.claude\/fw\//);
+  assert.match(readFileSync(join(R, '.gitignore'), 'utf8'), /\.claude\/gate\//);
 });
 
 test('security baseline: a non-public function needs a deny criterion; money needs audit', () => {
@@ -93,7 +93,7 @@ test('commit gate refuses an invalid registry; FW_OK excuses once and logs', () 
   ctx.adapter.scanOnCommit = false;
   assert.match(fw.preBash(ctx, { tool_input: { command: 'git commit -m x' } }), /refused/);
   assert.equal(fw.preBash(ctx, { tool_input: { command: 'FW_OK="pilot registry fix" git commit -m x' } }), null);
-  assert.ok(existsSync(join(R, 'docs/fw/excuses.log')));
+  assert.ok(existsSync(join(R, 'docs/gate/excuses.log')));
   assert.equal(fw.preBash(ctx, { tool_input: { command: 'git status' } }), null);
 });
 
@@ -135,7 +135,7 @@ test('batch hints name open tasks that share a test file; merge joins them and f
   assert.deepEqual(fw.batchHints(ctx), [], 'a task waiting on its spec or mockup is not offered for merging');
   ctx.reg.functions['admin.grants'].status = 'specced';
   const h = fw.batchHints(ctx);
-  assert.equal(h.length, 1); assert.match(h[0], /t1 and t2 share .*test_roles\.py.*fw merge t1 t2/);
+  assert.equal(h.length, 1); assert.match(h[0], /t1 and t2 share .*test_roles\.py.*gate merge t1 t2/);
   assert.equal(fw.merge(ctx, 't1', 't2'), null);
   assert.deepEqual(g.tasks.map((t) => t.id), ['t1', 't3']);
   assert.deepEqual(g.tasks[0].functions, ['admin.roles', 'admin.grants']); assert.equal(g.tasks[0].budget, 5);
@@ -165,9 +165,9 @@ test('changed tests: the open task and test files changed since the last ship, n
 
 test('set records code paths without a second tool', () => {
   const R = project(); setup(R);
-  const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'fw.mjs'), 'set', 'admin.roles', 'specced', 'code=app/app/api.py, app/app/x.py'], { cwd: R, encoding: 'utf8', env: { ...process.env, FW_HOME: HOME } });
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'gate.mjs'), 'set', 'admin.roles', 'specced', 'code=app/app/api.py, app/app/x.py'], { cwd: R, encoding: 'utf8', env: { ...process.env, GATE_HOME: HOME } });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(join(R, 'docs/fw/registry.json'), 'utf8')).functions['admin.roles'].code, ['app/app/api.py', 'app/app/x.py']);
+  assert.deepEqual(JSON.parse(readFileSync(join(R, 'docs/gate/registry.json'), 'utf8')).functions['admin.roles'].code, ['app/app/api.py', 'app/app/x.py']);
 });
 
 test('install registers global hooks once, replacing older ones', () => {
@@ -178,14 +178,14 @@ test('install registers global hooks once, replacing older ones', () => {
   assert.equal(s.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '100000'); // owner trial: compact at the minimum
   assert.equal(s.hooks.Stop.length, 2);
   assert.equal(s.hooks.PreToolUse.length, 2);
-  assert.ok(existsSync(join(HOME, 'fw/packs/frappe/pack.json')));
-  assert.ok(!existsSync(join(HOME, 'fw/test')));
+  assert.ok(existsSync(join(HOME, 'gate/packs/frappe/pack.json')));
+  assert.ok(!existsSync(join(HOME, 'gate/test')));
 });
 
 test('hook entry refuses code edits in a project that has not run init', () => {
   const R = project();
-  const run = (which, ti) => spawnSync(process.execPath, [new URL('../fw.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), 'hook', which],
-    { input: JSON.stringify({ cwd: R, tool_input: ti }), env: { ...process.env, FW_HOME: HOME }, encoding: 'utf8' });
+  const run = (which, ti) => spawnSync(process.execPath, [new URL('../gate.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), 'hook', which],
+    { input: JSON.stringify({ cwd: R, tool_input: ti }), env: { ...process.env, GATE_HOME: HOME }, encoding: 'utf8' });
   const edit = run('pre-edit', { file_path: join(R, 'app/app/api.py') });
   assert.equal(edit.status, 2); assert.match(edit.stderr, /not set up/);
   assert.equal(run('pre-edit', { file_path: join(R, 'notes.md') }).status, 0);
@@ -204,7 +204,7 @@ test('budget: live spend refuses once over budget, hard-stops past 1.5x, reads s
   const R = project(); const ctx = setup(R);
   ctx.reg.features[0].groups[0].tasks[0].budget = 1000;
   ctx.state.active = { id: 't1', group: 'g1', at: '2026-12-01T00:00' };
-  const led = join(R, '.claude/fw/ledger.jsonl'); mkdirSync(join(R, '.claude/fw'), { recursive: true });
+  const led = join(R, '.claude/gate/ledger.jsonl'); mkdirSync(join(R, '.claude/gate'), { recursive: true });
   const spend = (n) => { writeFileSync(led, JSON.stringify({ at: '2026-12-01T01:00', task: 't1', cost: n }) + '\n'); delete ctx.state.live; };
   const edit = { tool_input: { file_path: join(R, 'app/app/api.py') }, cwd: R };
   const bash = (c) => ({ tool_input: { command: c }, cwd: R });
@@ -218,18 +218,18 @@ test('budget: live spend refuses once over budget, hard-stops past 1.5x, reads s
   assert.equal(fw.preBash(ctx, bash('git status && grep -n x a.py | head')), null, 'read-only allowed');
   assert.equal(fw.preBash(ctx, bash('node fw/fw.mjs budget t1 2000 why="x"')), null, 'fw allowed');
   assert.match(fw.preBash(ctx, bash('cat a > b')), /HARD STOP/, 'a redirect is not read-only');
-  assert.equal(fw.preEdit(ctx, { tool_input: { file_path: join(R, 'docs/fw/IMPROVEMENTS.md') }, cwd: R }), null, 'can log why');
+  assert.equal(fw.preEdit(ctx, { tool_input: { file_path: join(R, 'docs/gate/IMPROVEMENTS.md') }, cwd: R }), null, 'can log why');
 });
 
 test('budget: a raise needs a cause and reason, a flaw needs its fix, steps at most double; start needs a budget sized to the median', async () => {
   const R = project(); setup(R);
-  const run = (...a) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'fw.mjs'), ...a], { cwd: R, encoding: 'utf8', env: { ...process.env, FW_HOME: HOME } });
+  const run = (...a) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'gate.mjs'), ...a], { cwd: R, encoding: 'utf8', env: { ...process.env, GATE_HOME: HOME } });
   assert.match(run('start', 't1').stdout, /no token budget/);
   assert.equal(run('budget', 't1', '1000').status, 0, 'first budget needs no why');
   assert.match(run('budget', 't1', '1500').stdout, /cause=scope/);
   assert.match(run('budget', 't1', '1500', 'cause=scope', 'why=short').stdout, /20\+ characters/);
   assert.equal(run('budget', 't1', '1500', 'cause=scope', 'why=port was larger than planned').status, 0);
-  assert.match(readFileSync(join(R, 'docs/fw/IMPROVEMENTS.md'), 'utf8'), /budget t1: 1000 -> 1500 \(raise 1, cause scope\)\. port was larger.*Approved by fw rule/);
+  assert.match(readFileSync(join(R, 'docs/gate/IMPROVEMENTS.md'), 'utf8'), /budget t1: 1000 -> 1500 \(raise 1, cause scope\)\. port was larger.*Approved by gate rule/);
   assert.match(run('budget', 't1', '4000', 'cause=estimate', 'why=still larger than the plan said').stdout, /at most double/);
   assert.match(run('budget', 't1', '2500', 'cause=flaw', 'why=a hook misfire wasted many calls').stdout, /fixed before the raise/);
 });
@@ -256,10 +256,10 @@ test('summary: done needs a numbered what/why/where/how summary, no repeats', ()
 
 test('budget: start needs a budget sized to the median', async () => {
   const R = project(); setup(R);
-  const run = (...a) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'fw.mjs'), ...a], { cwd: R, encoding: 'utf8', env: { ...process.env, FW_HOME: HOME } });
-  const R2 = project(); setup(R2); const run2 = (...a) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'fw.mjs'), ...a], { cwd: R2, encoding: 'utf8', env: { ...process.env, FW_HOME: HOME } });
-  mkdirSync(join(R2, '.claude/fw'), { recursive: true });
-  writeFileSync(join(R2, '.claude/fw/ledger.jsonl'), ['a', 'b', 'c'].map((t) => JSON.stringify({ task: t, cost: 10000 })).join('\n') + '\n');
+  const run = (...a) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'gate.mjs'), ...a], { cwd: R, encoding: 'utf8', env: { ...process.env, GATE_HOME: HOME } });
+  const R2 = project(); setup(R2); const run2 = (...a) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'gate.mjs'), ...a], { cwd: R2, encoding: 'utf8', env: { ...process.env, GATE_HOME: HOME } });
+  mkdirSync(join(R2, '.claude/gate'), { recursive: true });
+  writeFileSync(join(R2, '.claude/gate/ledger.jsonl'), ['a', 'b', 'c'].map((t) => JSON.stringify({ task: t, cost: 10000 })).join('\n') + '\n');
   run2('budget', 't1', '2500');
   assert.match(run2('start', 't1').stdout, /under half the recent median \(10000\)/);
   assert.equal(run2('budget', 't1', '2500', 'why=a small one-file fix').status, 0);
@@ -297,7 +297,7 @@ test('preflight runs before a deploy and traps print at start', () => {
 });
 
 test('readOnly ignores separators inside quotes (fw budget why="a; b" must stay allowed past the hard stop)', async () => {
-  const { readOnly } = await import('../fw.mjs');
+  const { readOnly } = await import('../gate.mjs');
   assert.equal(readOnly('node ~/.claude/fw/fw.mjs budget adhoc 9 why="a; b | c" check="x && y"'), true);
   assert.equal(readOnly('fw status; rm -rf x'), false);
   assert.equal(readOnly('echo "x" > f'), false);
@@ -313,7 +313,7 @@ test('a task opened mid-turn is charged only from its start line', () => {
   writeFileSync(tp, [row('a', 5000), row('b', 3000), row('c', 700)].join('\n') + '\n');
   assert.equal(fw.liveSpend(ctx, input, Date.now() + 60000), 700);
   fw.stopHook(ctx, input);
-  const rows = readFileSync(join(R, '.claude/fw/ledger.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const rows = readFileSync(join(R, '.claude/gate/ledger.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(rows.map((r) => [r.task, r.cost]), [[null, 8000], ['adhoc', 700]]);
   rmSync(R, { recursive: true, force: true });
 });
@@ -324,15 +324,15 @@ test('actors gate: every function names an actor from ACTORS.md and a workspace;
   const p = fw.checkFn(ctx, 'admin.roles', ctx.reg.functions['admin.roles']);
   assert.ok(p.some((x) => x.includes('"Plaza boss" is not a row')));
   assert.ok(p.some((x) => x.includes('no "workspace"')));
-  const a = JSON.parse(readFileSync(join(R, '.claude/fw.json'), 'utf8')); a.actors.workspaces = { extra: ['admin', 'portal'] };
-  writeFileSync(join(R, '.claude/fw.json'), JSON.stringify(a));
+  const a = JSON.parse(readFileSync(join(R, '.claude/gate.json'), 'utf8')); a.actors.workspaces = { extra: ['admin', 'portal'] };
+  writeFileSync(join(R, '.claude/gate.json'), JSON.stringify(a));
   ctx = fw.load(R); ctx.reg.functions['admin.roles'].workspace = 'desk';
   assert.ok(fw.checkFn(ctx, 'admin.roles', ctx.reg.functions['admin.roles']).some((x) => x.includes('workspace "desk" does not exist')));
   ctx.reg.functions['admin.roles'] = fn({ actor: ['Company Admin', 'tenant'], workspace: ['admin', 'portal'] });
   assert.deepEqual(fw.actorProblems(ctx, 'admin.roles', ctx.reg.functions['admin.roles']), []);
-  const reg = JSON.parse(readFileSync(join(R, 'docs/fw/registry.json'), 'utf8')); reg.functions['admin.roles'].actor = 'Nobody';
-  writeFileSync(join(R, 'docs/fw/registry.json'), JSON.stringify(reg));
-  const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'fw.mjs'), 'start', 't1'], { cwd: R, env: { ...process.env, FW_HOME: HOME }, encoding: 'utf8' });
+  const reg = JSON.parse(readFileSync(join(R, 'docs/gate/registry.json'), 'utf8')); reg.functions['admin.roles'].actor = 'Nobody';
+  writeFileSync(join(R, 'docs/gate/registry.json'), JSON.stringify(reg));
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'gate.mjs'), 'start', 't1'], { cwd: R, env: { ...process.env, GATE_HOME: HOME }, encoding: 'utf8' });
   assert.notEqual(r.status, 0); assert.match(r.stdout, /actors gate/);
   rmSync(join(R, 'docs/ACTORS.md'));
   assert.ok(fw.check(fw.load(R)).some((x) => x.includes('ACTORS.md is missing')));
@@ -346,4 +346,153 @@ test('qa gate: budget first, pilot before full, a failed pilot or changed tool b
   assert.match(fw.qaGate({ budget: 1000, pilot: { hash: 'h0', ok: true } }, 'full', 'h1', 10), /pilot first/);
   assert.match(fw.qaGate({ budget: 1000, pilot: { hash: 'h1', ok: false } }, 'full', 'h1', 10), /last pilot of this tool failed/);
   assert.match(fw.qaGate({ budget: 1000, pilot: { hash: 'h1', ok: true } }, 'full', 'h1', 1001), /budget spent/);
+});
+
+test('a project set up before the rename keeps .claude/fw.json, docs/fw, .claude/fw and FW_OK', () => {
+  const R = project(); const ctx = setup(R, fn({ criteria: [] }));
+  // move the new layout back to the old names, as a pre-rename project has them
+  renameSync(join(R, '.claude/gate.json'), join(R, '.claude/fw.json'));
+  renameSync(join(R, 'docs/gate'), join(R, 'docs/fw'));
+  const a = JSON.parse(readFileSync(join(R, '.claude/fw.json'), 'utf8'));
+  for (const k of ['registry', 'evidence', 'excuses']) a[k] = a[k].replace('docs/gate/', 'docs/fw/');
+  writeFileSync(join(R, '.claude/fw.json'), JSON.stringify(a));
+  assert.equal(fw.findRoot(join(R, 'app')), R);
+  const old = fw.load(R); old.adapter.scanOnCommit = false;
+  assert.deepEqual(old.L, { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' });
+  assert.ok(old.statePath.replace(/\\/g, '/').endsWith('.claude/fw/state.json'));
+  assert.equal(Object.keys(old.reg.functions).length, Object.keys(ctx.reg.functions).length);
+  assert.equal(fw.preBash(old, { tool_input: { command: 'FW_OK="old excuse still works" git commit -m x' } }), null);
+  assert.equal(fw.preBash(old, { tool_input: { command: 'GATE_OK="new excuse works too" git commit -m x' } }), null);
+  assert.equal(readFileSync(join(R, 'docs/fw/excuses.log'), 'utf8').trim().split('\n').length, 2);
+  assert.deepEqual(fw.init(R).exists, true, 'init leaves an old project alone');
+  assert.ok(!existsSync(join(R, '.claude/gate.json')));
+});
+
+test('install replaces hooks left by the old fw.mjs', () => {
+  const settings = join(HOME, 'settings-old.json');
+  const oldHook = { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: 'node "C:/x/.claude/fw/fw.mjs" hook pre-bash' }] };
+  writeFileSync(settings, JSON.stringify({ hooks: { PreToolUse: [oldHook] } }));
+  fw.install(settings);
+  const cmds = JSON.parse(readFileSync(settings, 'utf8')).hooks.PreToolUse.flatMap((h) => h.hooks.map((x) => x.command));
+  assert.equal(cmds.length, 2);
+  assert.ok(cmds.every((c) => /gate\.mjs" hook /.test(c)), cmds.join(' | '));
+});
+
+test('security gate: a deploy or publish needs a current audit naming all five checks', () => {
+  const R = project(); const git = (...a) => spawnSync('git', a, { cwd: R, encoding: 'utf8' });
+  rmSync(join(R, '.git'), { recursive: true }); git('init', '-q'); git('config', 'user.email', 'fw@test.invalid'); git('config', 'user.name', 'fw');
+  const ctx = setup(R); git('add', '-A'); git('commit', '-qm', 'one');
+  const bash = (c) => fw.preBash(ctx, { tool_input: { command: c }, cwd: R });
+  assert.ok(fw.isDeploy(ctx, 'npm publish --access public') && fw.isDeploy(ctx, 'npx vercel --prod') && !fw.isDeploy(ctx, 'npm test'));
+  assert.match(bash('npm publish'), /Security gate \(deploy\) refused: docs\/SECURITY_AUDIT\.md is missing/);
+  assert.match(bash('GATE_OK="framework excused here" npm publish'), /SECURITY_AUDIT\.md is missing/, 'GATE_OK does not lift security');
+  const doc = join(R, 'docs/SECURITY_AUDIT.md');
+  writeFileSync(doc, '# Audit\n\n## 2026-12-11\n- 1 secrets: pass\n- 3 production: pass\n');
+  assert.match(bash('npm publish'), /skips: 2 personal[\s\S]*5 attacker/);
+  writeFileSync(doc, '# Audit\n\n## 2026-11-01\nold\n\n## 2026-12-11\n- secrets: pass\n- personal data: pass\n- production: failed, debug route open\n- auth and input: pass\n- attacker review: pass\n');
+  assert.match(bash('npm publish'), /still has a failure: - production: failed/);
+  writeFileSync(doc, '# Audit\n\n## 2026-12-11\n- secrets: pass\n- personal data: n/a\n- production: failed then fixed (debug route removed)\n- auth and input: pass\n- attacker review: pass\n');
+  assert.equal(fw.auditProblem(ctx), null);
+  assert.equal(bash('GATE_OK="framework checks run elsewhere" npm publish'), null, 'a current audit lets it through');
+  assert.match(fw.auditProblem(ctx, Date.now() + 31 * 86400000), /older than 30 days/);
+  assert.equal(bash('cat docs/SECURITY_AUDIT.md | grep "npm publish"'), null, 'reading is not a deploy');
+  rmSync(doc); assert.equal(bash('GATE_OK="framework checks run elsewhere" SECURITY_OK="docs-only site, audited" npm publish'), null);
+  assert.match(readFileSync(join(R, 'docs/gate/excuses.log'), 'utf8'), /security "docs-only site, audited"/);
+  ctx.adapter.audit = { deploys: false }; assert.equal(bash('npm publish'), null, 'a project can turn it off');
+});
+
+test('security gate: a commit with a staged secret or .env is refused', () => {
+  const R = project(); const git = (...a) => spawnSync('git', a, { cwd: R, encoding: 'utf8' });
+  rmSync(join(R, '.git'), { recursive: true }); git('init', '-q'); git('config', 'user.email', 'fw@test.invalid'); git('config', 'user.name', 'fw');
+  const ctx = setup(R); git('add', '-A'); git('commit', '-qm', 'one');
+  const key = 'sk_' + 'live_' + 'a1B2c3D4e5F6g7H8i9J0k1L2';
+  writeFileSync(join(R, 'web/src/pay.js'), `const k = "${key}";\n`); git('add', 'web/src/pay.js');
+  assert.match(fw.preBash(ctx, { tool_input: { command: 'GATE_OK="framework excused" git commit -m pay' } }), /web\/src\/pay\.js:1: Stripe live secret key/);
+  writeFileSync(join(R, 'web/src/pay.js'), 'const k = process.env.STRIPE_KEY;\nconst password = "changeme-later";\n'); git('add', 'web/src/pay.js');
+  assert.deepEqual(fw.stagedSecrets(ctx), []);
+  writeFileSync(join(R, '.env'), 'X=1\n'); git('add', '-f', '.env');
+  assert.match(fw.stagedSecrets(ctx).join('\n'), /^\.env: a \.env file holds secrets/);
+  assert.deepEqual(fw.secretsIn('api_key = "Zq81kLmP0xYt"', 'app/conf.py').map((f) => f.what), ['hardcoded api_key']);
+  assert.deepEqual(fw.secretsIn('api_key = "Zq81kLmP0xYt"', 'app/tests/test_conf.py'), [], 'test files skip the generic rule');
+});
+
+function gitProject() {
+  const R = project(); const git = (...a) => spawnSync('git', a, { cwd: R, encoding: 'utf8' });
+  rmSync(join(R, '.git'), { recursive: true, force: true }); git('init', '-q'); git('config', 'user.email', 'fw@test.invalid'); git('config', 'user.name', 'fw');
+  const ctx = setup(R); git('add', '-A'); git('commit', '-qm', 'one');
+  const cli = (...a) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'gate.mjs'), ...a], { cwd: R, encoding: 'utf8', env: { ...process.env, GATE_HOME: HOME } });
+  return { R, git, ctx, cli };
+}
+const DEPLOY_CMD = ['firebase', 'deploy'].join(' ');
+
+test('step 2: standards docs and a design system are checked; their sweeps run at push and ship', () => {
+  const { R, ctx } = gitProject();
+  assert.deepEqual(fw.standardsProblems(ctx), []);
+  ctx.adapter.screenCode = ['web/src/**/*.vue']; ctx.adapter.standards = [{ doc: 'docs/UI_STANDARDS.md' }, { cmd: 'node -e "process.exit(1)"', msg: 'contrast sweep' }];
+  const p = fw.standardsProblems(ctx).join('\n');
+  assert.match(p, /screens but no design system/); assert.match(p, /UI_STANDARDS\.md is missing/); assert.doesNotMatch(p, /contrast sweep/, 'sweeps only run at push or ship');
+  writeFileSync(join(R, 'DESIGN.md'), '# tokens'); mkdirSync(join(R, 'docs'), { recursive: true }); writeFileSync(join(R, 'docs/UI_STANDARDS.md'), '# ui');
+  assert.deepEqual(fw.standardsProblems(ctx, true).map((x) => x.split('\n')[0]), ['standards: contrast sweep']);
+  assert.ok(fw.check(ctx).every((x) => !x.startsWith('standards')), 'gate check holds the docs, not the sweeps');
+});
+
+test('step 3: a task records what it studied before its first code edit, and edits stay inside it', () => {
+  const { R, cli } = gitProject();
+  const rp = join(R, 'docs/gate/registry.json'); const reg = JSON.parse(readFileSync(rp, 'utf8'));
+  delete reg.features[0].groups[0].tasks[0].study; writeFileSync(rp, JSON.stringify(reg));
+  const at = () => { const c = fw.load(R); c.state.active = { id: 't1', group: 'g1' }; return c; };
+  const edit = (c, f) => fw.preEdit(c, { cwd: R, tool_input: { file_path: join(R, f) } });
+  assert.match(edit(at(), 'app/app/api.py'), /understand before changing[\s\S]*gate study t1/);
+  assert.match(cli('study', 't1', 'files=app/app/api.py', 'notes=short').stdout, /20\+ chars/);
+  assert.equal(cli('study', 't1', 'files=app/app/api.py', 'notes=roles() is called by the admin page; returns role names only').status, 0);
+  const c2 = at();
+  assert.equal(edit(c2, 'app/app/api.py'), null);
+  assert.match(edit(c2, 'app/app/hooks.py'), /outside what task t1 studied/);
+  c2.adapter.study = false; assert.equal(edit(c2, 'app/app/hooks.py'), null, 'a project can turn it off');
+});
+
+test('step 6: a push needs a recorded review of HEAD', () => {
+  const { R, git, cli } = gitProject();
+  assert.match(fw.reviewProblem(fw.load(R)), /no recorded review/);
+  assert.match(cli('review', 'tool=code-review', 'findings=2', 'fixed=1').stdout, /not fixed/);
+  assert.equal(cli('review', 'tool=code-review', 'findings=2', 'fixed=1', 'left=style nit, kept on purpose').status, 0);
+  assert.equal(fw.reviewProblem(fw.load(R)), null);
+  assert.match(readFileSync(join(R, 'docs/gate/reviews.log'), 'utf8'), /code-review: 2 found, 1 fixed; left: style nit/);
+  writeFileSync(join(R, 'notes.txt'), 'x'); git('add', 'notes.txt'); git('commit', '-qm', 'two');
+  assert.match(fw.reviewProblem(fw.load(R)), /no recorded review/, 'a new commit needs its own review');
+  assert.match(fw.preBash(fw.load(R), { tool_input: { command: 'git push' }, cwd: R }) || '', /review: HEAD/);
+});
+
+test('step 7: a commit with app code updates the handoff; a deploy asks for a production check', () => {
+  const { R, git, ctx, cli } = gitProject();
+  writeFileSync(join(R, 'app/app/api.py'), 'def roles():\n    return [1]\n'); git('add', 'app/app/api.py');
+  assert.match(fw.handoffProblem(ctx), /changes app code \(app\/app\/api\.py\) but not docs\/HANDOFF\.md/);
+  mkdirSync(join(R, 'docs'), { recursive: true }); writeFileSync(join(R, 'docs/HANDOFF.md'), '- roles now return ids\n'); git('add', 'docs/HANDOFF.md');
+  assert.equal(fw.handoffProblem(ctx), null);
+  git('commit', '-qm', 'two');
+  ctx.state.deploy = { at: new Date().toISOString(), cmd: DEPLOY_CMD };
+  const stop = () => fw.stopHook(ctx, { session_id: 's1', transcript_path: join(R, 'none.jsonl') });
+  assert.match(String(stop()), /Production: a deploy ran[\s\S]*gate watch/);
+  assert.doesNotMatch(String(stop()), /Production: a deploy ran/, 'asked once per deploy');
+  assert.match(cli('watch').stdout, /no production checks/);
+  ctx.adapter.watch = [{ cmd: 'node -e "process.exit(0)"', msg: 'home' }, { cmd: 'node -e "console.log(503);process.exit(1)"', msg: 'health' }];
+  assert.deepEqual(fw.watch(ctx).map((x) => x.slice(0, 11)), ['health: 503']);
+  assert.equal(ctx.state.watch.ok, false); assert.match(readFileSync(join(R, 'docs/gate/watch.log'), 'utf8'), /FAIL health: 503/);
+});
+
+test('gate hub: what needs action from gate records, plus connectors', () => {
+  const { R, ctx, cli } = gitProject();
+  ctx.state.deploy = { at: '2026-12-01T10:00:00.000Z', cmd: DEPLOY_CMD }; ctx.state.watch = { at: '2026-12-01T10:05:00.000Z', ok: false, fails: ['health: 503'], n: 1 };
+  mkdirSync(join(R, ".claude/gate"), { recursive: true }); writeFileSync(ctx.statePath, JSON.stringify(ctx.state));
+  writeFileSync(join(R, 'feed.js'), 'console.log(JSON.stringify([{ title: "crash in checkout", severity: "high", url: "https://example.invalid/c/1" }]))');
+  const ap = join(R, '.claude/gate.json'); const a = JSON.parse(readFileSync(ap, 'utf8'));
+  a.review = true; a.handoff = 'docs/HANDOFF.md'; a.hub = { connectors: [{ name: 'crashes', cmd: 'node feed.js' }, { name: 'broken', cmd: 'node -e "process.exit(2)"' }] };
+  writeFileSync(ap, JSON.stringify(a));
+  const s = fw.projectStatus(fw.load(R)); const titles = s.action.map((i) => i.title).join('\n');
+  assert.match(titles, /production check failing: health: 503/); assert.match(titles, /security audit: .*SECURITY_AUDIT\.md/);
+  assert.match(titles, /no review recorded yet/); assert.match(titles, /docs\/HANDOFF\.md is missing/);
+  assert.match(titles, /crash in checkout/); assert.match(titles, /connector broken failed/);
+  const out = cli('hub'); assert.equal(out.status, 0); assert.match(out.stdout, /needs action:[\s\S]*! production check failing[\s\S]*\[crashes\] https:\/\/example\.invalid\/c\/1/);
+  const j = JSON.parse(cli('hub', '--json').stdout); assert.equal(j.projects[0].name, s.name);
+  fw.remember(R); assert.ok(Object.keys(JSON.parse(readFileSync(join(HOME, 'gate/projects.json'), 'utf8'))).length >= 1);
 });

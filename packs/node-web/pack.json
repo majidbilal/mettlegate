@@ -12,7 +12,7 @@
   "security": {
     "secrets": [{ "cmd": "gitleaks git --staged --redact --no-banner", "stage": "commit" }],
     "deps": [{ "cmd": "cd {base} && npm audit --omit=dev --audit-level=high", "stage": "ship" }],
-    "static": [{ "cmd": "fw:rules", "stage": "commit" }]
+    "static": [{ "cmd": "gate:rules", "stage": "commit" }]
   },
   "rules": [
     { "re": "v-h[t]ml\\s*=", "msg": "raw HTML binding (XSS)" },

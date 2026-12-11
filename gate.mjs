@@ -1,27 +1,31 @@
 #!/usr/bin/env node
-// Build framework core (docs/FRAMEWORK.md). Global: installed in ~/.claude/fw, hooked from ~/.claude/settings.json,
+// mettlegate core (docs/FRAMEWORK.md), command `gate`. Global: installed in ~/.claude/gate, hooked from ~/.claude/settings.json,
 // so it runs in every project. Stack-neutral: all stack knowledge sits in packs/<pack>/pack.json; the project
-// adapter .claude/fw.json says which packs, where their code lives, and any stricter project checks.
+// adapter .claude/gate.json says which packs, where their code lives, and any stricter project checks.
 //
-//   fw init                                   detect the stack, write .claude/fw.json and an empty registry
-//   fw install                                copy this core and its packs to ~/.claude/fw and register the global hooks
-//   fw check [--ship|--push]                  registry valid; every status backed by what it needs
-//   fw next                                   the most valuable open task and what each function still needs
-//   fw trace [fn]                             function -> criteria -> tests -> code -> proof
-//   fw map <fn> feature=<f> title="..."       add a function at "mapped"
-//   fw plan <group> budget=300000 model=opus effort=medium tools=graphify,gistline skip="..."
-//   fw start <task> | start adhoc "<reason>"  open a task (refused without a token plan); adhoc is logged
-//   fw set <fn> <status> [code=a,b]           move a function (and record the files that implement it); refused unless it checks out
-//   fw tests <pack> [since=<rev>]             test files to run first: the open task's, plus those changed since the last fw ship
-//   fw merge <keep> <drop>                    join two tasks of a group (shared code/tests: one context load, one deploy)
-//   fw budget <task> <tokens>                 a token budget for one task; the stop hook flags overruns (group budget still applies)
-//   fw scaffold <fn>                          write failing test stubs for its criteria from the pack template
-//   fw prove --pack <p> [--from <file>] [--run]   record evidence from real test output
-//   fw ship | done | report
-//   fw scan [--stage commit|ship]             run the packs' security scanners
-//   fw qa <suite> pilot|full budget=N tool=a,b -- <cmd>   test-tool run: full refused until a pilot of the same tool code passed;
+//   gate init                                   detect the stack, write .claude/gate.json and an empty registry
+//   gate install                                copy this core and its packs to ~/.claude/gate and register the global hooks
+//   gate check [--ship|--push]                  registry valid; every status backed by what it needs
+//   gate next                                   the most valuable open task and what each function still needs
+//   gate trace [fn]                             function -> criteria -> tests -> code -> proof
+//   gate map <fn> feature=<f> title="..."       add a function at "mapped"
+//   gate plan <group> budget=300000 model=opus effort=medium tools=graphify,gistline skip="..."
+//   gate start <task> | start adhoc "<reason>"  open a task (refused without a token plan); adhoc is logged
+//   gate set <fn> <status> [code=a,b]           move a function (and record the files that implement it); refused unless it checks out
+//   gate tests <pack> [since=<rev>]             test files to run first: the open task's, plus those changed since the last gate ship
+//   gate merge <keep> <drop>                    join two tasks of a group (shared code/tests: one context load, one deploy)
+//   gate budget <task> <tokens>                 a token budget for one task; the stop hook flags overruns (group budget still applies)
+//   gate scaffold <fn>                          write failing test stubs for its criteria from the pack template
+//   gate prove --pack <p> [--from <file>] [--run]   record evidence from real test output
+//   gate ship | done | report
+//   gate scan [--stage commit|ship]             run the packs' security scanners
+//   gate qa <suite> pilot|full budget=N tool=a,b -- <cmd>   test-tool run: full refused until a pilot of the same tool code passed;
 //                                             exit 3 from the tool = flaw in the method (logged, blocks full runs); step token budget enforced
-//   fw hook pre-edit|pre-bash|stop|session    Claude Code hooks (hook JSON on stdin)
+//   gate study <task> files=<globs> notes="..."  record what a task touches and depends on (needed before its first code edit)
+//   gate review tool=<t> findings=<n> fixed=<n> record the review of HEAD (a push needs one)
+//   gate watch                                  run the adapter's production checks after a deploy
+//   gate hub [--all] [--json]                   what needs action: work, tokens, release, review, production, connectors
+//   gate hook pre-edit|pre-bash|stop|session    Claude Code hooks (hook JSON on stdin)
 import { createHash } from 'node:crypto';
 import { execSync, execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync, statSync, copyFileSync } from 'node:fs';
@@ -30,7 +34,14 @@ import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 
 const FW = dirname(fileURLToPath(import.meta.url));
-export const HOME_FW = join(process.env.FW_HOME || join(homedir(), '.claude'), 'fw');
+export const HOME_GATE = join(process.env.GATE_HOME || process.env.FW_HOME || join(homedir(), '.claude'), 'gate');
+// project files: .claude/gate.json, docs/gate and .claude/gate. A project set up before the rename keeps
+// .claude/fw.json, docs/fw and .claude/fw, and works unchanged.
+export function layout(R) {
+  const legacy = !existsSync(join(R, '.claude', 'gate.json')) && existsSync(join(R, '.claude', 'fw.json'));
+  return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
+}
+const LO = (ctx) => ctx.L || layout(ctx.R);
 export const VERSION = '0.7.1';
 export const STATUSES = ['mapped', 'specced', 'designed', 'built', 'proven', 'shipped'];
 const KINDS = ['happy', 'deny', 'scope', 'audit', 'validation', 'state'];
@@ -106,12 +117,12 @@ function gitRoot(start) {
 }
 export function findRoot(start = process.cwd()) {
   let d = resolve(start);
-  for (;;) { if (existsSync(join(d, '.claude', 'fw.json'))) return d; const up = dirname(d); if (up === d) return null; d = up; }
+  for (;;) { if (existsSync(join(d, '.claude', 'gate.json')) || existsSync(join(d, '.claude', 'fw.json'))) return d; const up = dirname(d); if (up === d) return null; d = up; }
 }
 const under = (base, pats) => pats.map((p) => (base === '.' ? p : `${base}/${p}`));
 
 export function load(R) {
-  const adapter = readJson(join(R, '.claude', 'fw.json'));
+  const L = layout(R); const adapter = readJson(join(R, '.claude', L.adapter));
   const avail = allPacks();
   const packs = {};
   for (const name of adapter.packs) {
@@ -127,10 +138,10 @@ export function load(R) {
     base.ignoreGlobs = bases.flatMap((b) => under(b, base.ignore || []));
     packs[name] = base;
   }
-  const regPath = join(R, adapter.registry || 'docs/fw/registry.json');
-  const evPath = join(R, adapter.evidence || 'docs/fw/evidence.json');
-  const statePath = join(R, '.claude', 'fw', 'state.json');
-  return { R, adapter, packs, regPath, evPath, statePath,
+  const regPath = join(R, adapter.registry || `${L.docs}/registry.json`);
+  const evPath = join(R, adapter.evidence || `${L.docs}/evidence.json`);
+  const statePath = join(R, '.claude', L.state, 'state.json');
+  return { R, L, adapter, packs, regPath, evPath, statePath,
     reg: readJson(regPath, { version: 1, features: [], functions: {} }), ev: readJson(evPath, {}), state: readJson(statePath, {}) };
 }
 
@@ -159,7 +170,7 @@ export function proofState(ctx, id) {
 
 // ---------- actors gate ----------
 // Every function names who uses it (an actor row of the project's actors file) and the workspace it lives in, before any
-// work starts. Configure in .claude/fw.json: "actors": { "file": "docs/ACTORS.md", "extra": ["System"],
+// work starts. Configure in .claude/gate.json: "actors": { "file": "docs/ACTORS.md", "extra": ["System"],
 // "workspaces": { "json": "<file>", "key": "<object key whose keys are workspaces>", "extra": [...] } }.
 export function actorBook(ctx) {
   if (ctx._actors) return ctx._actors;
@@ -198,7 +209,7 @@ export function checkFn(ctx, id, fn, status = fn.status, strict = false) {
     for (const k of ['perm', 'scope', 'spec']) if (!fn[k]) p.push(`${id}: specced needs "${k}"`);
     if (!Array.isArray(fn.data) || !fn.data.length || fn.data.some((d) => !DATA.includes(d))) p.push(`${id}: "data" lists what it touches: ${DATA.join(', ')}`);
     if (!(fn.packs || []).length) p.push(`${id}: "packs" names the stacks it is built on`);
-    for (const pk of fn.packs || []) if (!ctx.packs[pk]) p.push(`${id}: pack "${pk}" is not in .claude/fw.json`);
+    for (const pk of fn.packs || []) if (!ctx.packs[pk]) p.push(`${id}: pack "${pk}" is not in .claude/gate.json`);
     const cr = fn.criteria || []; const ids = new Set();
     if (!cr.length) p.push(`${id}: no acceptance criteria`);
     for (const c of cr) {
@@ -220,18 +231,18 @@ export function checkFn(ctx, id, fn, status = fn.status, strict = false) {
   if (r >= rank('built')) {
     if (!(fn.code || []).length) p.push(`${id}: built needs "code" (the files that implement it)`);
     for (const f of fn.code || []) if (!existsSync(join(ctx.R, f))) p.push(`${id}: code file missing: ${f}`);
-    for (const c of fn.criteria || []) { const t = parseTest(c.test); if (t && ctx.packs[t.pack] && !testExists(ctx, t)) p.push(`${id}.${c.id}: test ${c.test} not written yet (fw scaffold ${id})`); }
+    for (const c of fn.criteria || []) { const t = parseTest(c.test); if (t && ctx.packs[t.pack] && !testExists(ctx, t)) p.push(`${id}.${c.id}: test ${c.test} not written yet (gate scaffold ${id})`); }
   }
   if (r >= rank('proven') && strict) {
     const { missing } = proofState(ctx, id);
-    if (missing.length) p.push(`${id}: ${status} but not proven on this code: ${missing.map((c) => c.id).join(', ')} (run the tests, then fw prove)`);
+    if (missing.length) p.push(`${id}: ${status} but not proven on this code: ${missing.map((c) => c.id).join(', ')} (run the tests, then gate prove)`);
   }
   return p;
 }
 
 function srcHash(dir) {
   const h = createHash('sha1');
-  const files = [join(dir, 'fw.mjs'), ...(existsSync(join(dir, 'packs')) ? readdirSync(join(dir, 'packs')).sort().map((n) => join(dir, 'packs', n, 'pack.json')) : [])];
+  const files = [join(dir, 'gate.mjs'), ...(existsSync(join(dir, 'packs')) ? readdirSync(join(dir, 'packs')).sort().map((n) => join(dir, 'packs', n, 'pack.json')) : [])];
   for (const f of files) if (existsSync(f)) h.update(readFileSync(f, 'utf8').replace(/\r\n/g, '\n'));
   return h.digest('hex');
 }
@@ -244,9 +255,10 @@ export function check(ctx, mode = '') {
     for (const r of pack.results || []) if (!PARSERS[r.parser]) p.push(`pack ${name}: unknown results parser ${r.parser}`);
   }
   // the pilot repo's source and the installed global copy must be the same framework
-  const src = join(ctx.R, 'fw');
-  if (existsSync(join(src, 'fw.mjs')) && existsSync(join(HOME_FW, 'fw.mjs')) && srcHash(src) !== srcHash(HOME_FW)) p.push('framework: the installed copy (~/.claude/fw) differs from fw/ here; run node fw/fw.mjs install');
+  const src = ctx.R;
+  if (existsSync(join(src, 'gate.mjs')) && existsSync(join(HOME_GATE, 'gate.mjs')) && srcHash(src) !== srcHash(HOME_GATE)) p.push('framework: the installed copy (~/.claude/gate) differs from gate.mjs here; run node gate.mjs install');
   p.push(...actorBook(ctx).problems);
+  p.push(...standardsProblems(ctx, false));
   const fids = new Set();
   for (const f of ctx.reg.features) {
     if (fids.has(f.id)) p.push(`feature ${f.id} twice`); fids.add(f.id);
@@ -279,14 +291,14 @@ function needs(ctx, id) {
   const fn = ctx.reg.functions[id]; const i = rank(fn.status);
   if (i >= rank('proven')) return fn.status === 'shipped' ? 'done' : 'ship it';
   let nxt = STATUSES[i + 1]; if (nxt === 'designed' && !fn.route) nxt = 'built';
-  if (nxt === 'proven') return 'run the tests, then fw prove';
+  if (nxt === 'proven') return 'run the tests, then gate prove';
   const p = checkFn(ctx, id, fn, nxt);
-  return `to reach ${nxt}: ` + (p.length ? p.map((x) => x.replace(new RegExp(`^${id}[:.] ?`), '')).join('; ') : `ready: fw set ${id} ${nxt}`);
+  return `to reach ${nxt}: ` + (p.length ? p.map((x) => x.replace(new RegExp(`^${id}[:.] ?`), '')).join('; ') : `ready: gate set ${id} ${nxt}`);
 }
 
 // ---------- tokens ----------
 // Batching (v0.2, owner 2026-12-02 "better and cheaper results"): tasks in one group that touch the same code or test
-// file pay for the same context load, checks and deploy twice. Hints name them; fw merge joins them into one task.
+// file pay for the same context load, checks and deploy twice. Hints name them; gate merge joins them into one task.
 function touches(ctx, t) {
   const out = new Set();
   for (const id of t.functions || []) { const f = ctx.reg.functions[id]; if (!f) continue;
@@ -302,7 +314,7 @@ export function batchHints(ctx) {
     const open = (g.tasks || []).filter((t) => !taskDone(ctx, t) && ready(t));
     for (let i = 0; i < open.length; i++) for (let j = i + 1; j < open.length; j++) {
       const a = touches(ctx, open[i]); const shared = [...touches(ctx, open[j])].filter((x) => a.has(x));
-      if (shared.length) out.push(`batch: ${open[i].id} and ${open[j].id} share ${shared.slice(0, 3).join(', ')}; build them as one task with one deploy (fw merge ${open[i].id} ${open[j].id})`);
+      if (shared.length) out.push(`batch: ${open[i].id} and ${open[j].id} share ${shared.slice(0, 3).join(', ')}; build them as one task with one deploy (gate merge ${open[i].id} ${open[j].id})`);
     }
   }
   return out;
@@ -361,7 +373,7 @@ export function contextTokens(path) {
   return 0;
 }
 export const AUTO_COMPACT = 100000; // owner trial 2026-12-03: compact at the 100k minimum; restore 200000 if work gets worse
-const ledgerPath = (ctx) => join(ctx.R, '.claude', 'fw', 'ledger.jsonl');
+const ledgerPath = (ctx) => join(ctx.R, '.claude', LO(ctx).state, 'ledger.jsonl');
 function ledger(ctx) { const p = ledgerPath(ctx); return existsSync(p) ? readFileSync(p, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []; }
 
 // ---------- live budget (checked on every edit and command, not only at turn end) ----------
@@ -378,15 +390,15 @@ export function liveSpend(ctx, input = {}, now = Date.now()) {
   if (c && c.task === a.id && c.key === key && c.since === a.at && now - c.when < 30000) return c.v;
   const since = String(a.at || '').slice(0, 16);
   const past = ledger(ctx).filter((r) => r.task === a.id && (a.id !== 'adhoc' || r.at >= since)).reduce((n, r) => n + (r.cost || 0), 0);
-  // count the transcript only from where this task started (set on the first gate call after fw start)
+  // count the transcript only from where this task started (set on the first gate call after gate start)
   a.line = a.line || {}; if (a.line[key] == null && input.transcript_path) a.line[key] = transcriptTokens(input.transcript_path, Infinity).lines;
   const { t } = transcriptTokens(input.transcript_path, Math.max((ctx.state.marks || {})[key] || 0, a.line[key] || 0));
   const v = past + (t ? cost(t) : 0); ctx.state.live = { task: a.id, key, since: a.at, when: now, v }; writeJson(ctx.statePath, ctx.state); return v;
 }
-// commands that only read, or run fw itself, stay allowed past the hard stop
-const READ_ONLY = /^\s*(cd|pwd|echo|cat|head|tail|wc|ls|grep|rg|find|sed -n|git (status|diff|log|show|rev-parse|branch)|fw|node \S*fw\.mjs|sh scripts\/fw\.sh|npx( -y)? gistline|python3? \S*docsec\.py)\b/;
+// commands that only read, or run gate itself, stay allowed past the hard stop
+const READ_ONLY = /^\s*(cd|pwd|echo|cat|head|tail|wc|ls|grep|rg|find|sed -n|git (status|diff|log|show|rev-parse|branch)|gate|mettlegate|fw|node \S*(?:gate|fw)\.mjs|sh scripts\/fw\.sh|npx( -y)? gistline|python3? \S*docsec\.py)\b/;
 export const readOnly = (cmd) => !/[^2]>|>>/.test(cmd) && cmd.replace(/"[^"]*"|'[^']*'/g, '""').split(/&&|\|\||;|\||\n/).filter((s) => s.trim()).every((s) => READ_ONLY.test(s.replace(/^\s*\w+=("[^"]*"|'[^']*'|\S*)\s+/, '')));
-const BUDGET_FILES = ['docs/fw/IMPROVEMENTS.md', 'docs/HANDOFF.md'];
+const BUDGET_FILES = ['docs/gate/IMPROVEMENTS.md', 'docs/gate/IMPROVEMENTS.md', 'docs/HANDOFF.md'];
 // the context the last call carried: every call re-reads it, so a big one is the usual cause of an overrun
 export function lastContext(path) {
   if (!path || !existsSync(path)) return 0; const lines = readFileSync(path, 'utf8').trimEnd().split('\n');
@@ -396,11 +408,11 @@ export function lastContext(path) {
 }
 export const BIG_CONTEXT = 120000, CTX_STOP = 150000;
 const contextHint = (input) => { const c = lastContext(input.transcript_path);
-  return c > BIG_CONTEXT ? ` The context is ${Math.round(c / 1000)}k, so each call costs about ${Math.round(c / 10000)}k: compact it (/compact) or close finished work (fw done) before going on.` : ''; };
+  return c > BIG_CONTEXT ? ` The context is ${Math.round(c / 1000)}k, so each call costs about ${Math.round(c / 10000)}k: compact it (/compact) or close finished work (gate done) before going on.` : ''; };
 // the owner's summary of a closed task (owner rule 2026-12-03): numbered, each point says what, why, where and how
-// in plain words, once. Kept in docs/fw/summaries/<task>-<date>.md and printed by fw done.
+// in plain words, once. Kept in docs/gate/summaries/<task>-<date>.md and printed by gate done.
 export const SUMMARY_FORMAT = 'Format: 1-7 lines, "1. What: <done>. Why: <reason>. Where: <screen or file>. How: <the way it works>." Plain words, each line under 320 characters, no point repeated.';
-export const summaryPath = (ctx, a) => join(ctx.R, 'docs', 'fw', 'summaries', `${a.id === 'adhoc' ? 'adhoc-' + String(a.at || '').slice(0, 10) : a.id}.md`);
+export const summaryPath = (ctx, a) => join(ctx.R, LO(ctx).docs, 'summaries', `${a.id === 'adhoc' ? 'adhoc-' + String(a.at || '').slice(0, 10) : a.id}.md`);
 export function summaryCheck(text) {
   const L = String(text).split('\n').map((l) => l.trim()).filter(Boolean);
   if (!L.length) return 'it is missing.'; if (L.length > 7) return `it has ${L.length} lines; keep it to 7 or fewer.`;
@@ -415,7 +427,7 @@ export function summaryCheck(text) {
   return null;
 }
 // raising a budget: Claude may do it alone when the reason passes these checks (owner rule 2026-12-03)
-export const RAISE_USAGE = 'fw budget <task> <tokens> cause=scope|estimate|flaw why="<what went over, 20+ chars>" [fix="<changed file>: <what now prevents it>"] (cause=flaw needs fix=).';
+export const RAISE_USAGE = 'gate budget <task> <tokens> cause=scope|estimate|flaw why="<what went over, 20+ chars>" [fix="<changed file>: <what now prevents it>"] (cause=flaw needs fix=).';
 export const RAISE_CAUSES = ['scope', 'estimate', 'flaw'], RAISE_STEP = 2, RAISE_FREE = 3;
 // null when the raise is approved, else why not. changed(path) says whether that file was changed in this work.
 export function raiseCheck(t, n, o, changed) {
@@ -428,7 +440,7 @@ export function raiseCheck(t, n, o, changed) {
   if ((t.raises || 0) >= RAISE_FREE && (!o.owner || o.owner.length < 4)) return `task already raised ${t.raises} times; a further raise needs the owner: owner="<their words>".`;
   return null;
 }
-// null, or the reason to refuse: once over budget (log why), always over HARD x budget until fw budget raises it
+// null, or the reason to refuse: once over budget (log why), always over HARD x budget until gate budget raises it
 export function budgetGate(ctx, input, rel) {
   const b = taskBudget(ctx); if (!b || !b.budget) return null;
   const cmd = String(input.tool_input?.command || '');
@@ -436,11 +448,11 @@ export function budgetGate(ctx, input, rel) {
   const spent = liveSpend(ctx, input); const s = ctx.state; s.asked = s.asked || {};
   const k = `over:${b.id}:${b.budget}`;
   const hint = contextHint(input);
-  if (spent > b.budget) return `Token budget HARD STOP: task ${b.id} spent ${spent} of ${b.budget}.${hint} Stop and find the cause before spending more: close what is shipped (fw done), or raise it with the cause and its fix: ${RAISE_USAGE.replace('<task>', b.id)}`;
+  if (spent > b.budget) return `Token budget HARD STOP: task ${b.id} spent ${spent} of ${b.budget}.${hint} Stop and find the cause before spending more: close what is shipped (gate done), or raise it with the cause and its fix: ${RAISE_USAGE.replace('<task>', b.id)}`;
   // a long context makes every call dear: past CTX_STOP, nothing changes until the piece is closed or the chat compacted
   const c = lastContext(input.transcript_path), ck = `ctx:${b.id}:${Math.floor(c / 25000)}`;
   if (c > CTX_STOP && !s.asked[ck]) { s.asked[ck] = true; writeJson(ctx.statePath, s);
-    return `Context STOP: ${Math.round(c / 1000)}k, so each call costs about ${Math.round(c / 10000)}k. Close the finished piece (fw done, commit) and ask the owner to /compact before the next piece. (Shows again every 25k.)`; }
+    return `Context STOP: ${Math.round(c / 1000)}k, so each call costs about ${Math.round(c / 10000)}k. Close the finished piece (gate done, commit) and ask the owner to /compact before the next piece. (Shows again every 25k.)`; }
   return null;
 }
 // what recent tasks really cost: the median of the last 10 closed tasks' ledger totals
@@ -451,7 +463,8 @@ export function medianSpend(ctx) {
 
 // ---------- prove ----------
 export const PARSERS = {
-  'fw-line': (text) => { const m = /FWRESULT (\{.*\})/.exec(text); if (!m) throw new Error('no FWRESULT line in the test output'); return JSON.parse(m[1]); },
+  'gate-line': (text) => { const m = /(?:GATE|FW)RESULT (\{.*\})/.exec(text); if (!m) throw new Error('no GATERESULT line in the test output'); return JSON.parse(m[1]); },
+  'fw-line': (text) => PARSERS['gate-line'](text),
   'vitest-json': (text) => {
     const j = JSON.parse(text); const passed = [], failed = [];
     for (const f of j.testResults || []) for (const a of f.assertionResults || []) (a.status === 'passed' ? passed : failed).push(`${stem(norm(f.name || ''))}::${a.title}`);
@@ -483,7 +496,7 @@ export function prove(ctx, packName, from, run = false) {
     for (const x of res.passed) { const [f, n] = x.split('::'); passed.add(stem(f) + '::' + n); }
     if (from) break;
   }
-  if (!read) throw new Error(`no test output for ${packName}; run its tests first (or fw prove --pack ${packName} --run)`);
+  if (!read) throw new Error(`no test output for ${packName}; run its tests first (or gate prove --pack ${packName} --run)`);
   const at = new Date().toISOString(); const out = { proven: [], short: [] };
   for (const [id, fn] of Object.entries(ctx.reg.functions)) {
     if (rank(fn.status) < rank('built')) continue;
@@ -509,7 +522,7 @@ function rulesScan(ctx, pack) {
   const hits = [];
   for (const f of listFiles(ctx.R, pack.codeGlobs, pack.ignoreGlobs)) {
     const lines = readFileSync(join(ctx.R, f), 'utf8').split('\n');
-    lines.forEach((l, i) => { if (l.includes('fw-ok:')) return; for (const r of pack.rules || []) if (new RegExp(r.re).test(l)) hits.push(`${f}:${i + 1} ${r.msg}`); });
+    lines.forEach((l, i) => { if (l.includes('gate-ok:') || l.includes('fw-ok:')) return; for (const r of pack.rules || []) if (new RegExp(r.re).test(l)) hits.push(`${f}:${i + 1} ${r.msg}`); });
   }
   return hits;
 }
@@ -517,7 +530,7 @@ export function scan(ctx, stage = 'commit') {
   const fails = [];
   for (const [name, pack] of Object.entries(ctx.packs)) for (const cat of SEC) for (const s of (pack.security || {})[cat] || []) {
     if ((s.stage || 'commit') !== stage) continue;
-    if (s.cmd === 'fw:rules') { const h = rulesScan(ctx, pack); if (h.length) fails.push(`${name} ${cat} rules:\n  ${h.join('\n  ')}`); continue; }
+    if (s.cmd === 'gate:rules' || s.cmd === 'fw:rules') { const h = rulesScan(ctx, pack); if (h.length) fails.push(`${name} ${cat} rules:\n  ${h.join('\n  ')}`); continue; }
     for (const b of s.cmd.includes('{base}') ? pack.bases : ['.']) {
       try { execSync(fill(s.cmd, ctx, b), { cwd: ctx.R, stdio: 'pipe', shell: true, timeout: 600000 }); }
       catch (e) { fails.push(`${name} ${cat}: ${fill(s.cmd, ctx, b)}\n${String(e.stdout || '').slice(-800)}${String(e.stderr || '').slice(-400)}`); }
@@ -526,16 +539,109 @@ export function scan(ctx, stage = 'commit') {
   return fails;
 }
 
+// ---------- release security (folded in from the guard) ----------
+// A deploy or publish needs a current security audit; a commit must not carry a secret or a .env file.
+// Settings: "audit" in the adapter: { deploys, secrets, doc, maxDays, deployExtra }. Excuse once: SECURITY_OK="<why>" (logged).
+// Patterns split their trigger words so this file does not match itself.
+export const DEPLOY = [
+  /\bvercel(\.cmd)?\b[^|;&\n]*(--prod\b|\bdeploy\b[^|;&\n]*--prod)/, /\bnetlify(\.cmd)?\s+deploy\b[^|;&\n]*--prod/,
+  /\bfirebase(\.cmd)?\s+deploy\b/, /\beas(-cli)?(\.cmd)?\s+(submit|update)\b/, /\b(fly|flyctl)\s+deploy\b/,
+  /\bwrangler(\.cmd)?\s+(deploy|publish|pages\s+deploy)\b/, /\bgcloud\s+(run|app|functions)\s+deploy\b/,
+  /\b(npm|pnpm|yarn)(\.cmd)?\s+publish\b/, /\bgit\s+push\s+heroku\b/, /\brailway\s+up\b/, /\b(serverless|sls)\s+deploy\b/,
+  /\bsupabase\s+(functions\s+deploy|db\s+push)\b/, /\bshopify\s+(app|theme)\s+(deploy|push)\b/,
+];
+export const AUDIT_CHECKS = [
+  [/secret/i, '1 secrets (env vars, .gitignore, client prefixes, logs)'],
+  [/personal|privacy|\bpii\b/i, '2 personal data flow (logs, third parties, hashing, cookies, response fields, deletion)'],
+  [/production/i, '3 production (env checks, debug code, errors, headers, rate limits, CORS, DB TLS)'],
+  [/\bauth|payment|input/i, '4 auth, payments, input (ownership, reset tokens, JWT, server-side prices, webhooks, SQL, XSS, uploads)'],
+  [/attacker|abuse/i, '5 attacker review (IDOR, auth bypass, privilege escalation, abuse, injection, exposed internals, business logic)'],
+];
+const SECRET_RULES = [
+  [/\b(AKIA|ASIA)[0-9A-Z]{16}\b/, 'AWS access key'],
+  [/-----BEGIN ([A-Z]+ )?PRIVATE KEY( BLOCK)?-----/, 'private key'],
+  [/\b(sk|rk)_live_[0-9a-zA-Z]{20,}/, 'Stripe live secret key'],
+  [/\bsk-(ant-|proj-)?[A-Za-z0-9_-]{32,}/, 'OpenAI/Anthropic API key'],
+  [/\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b|\bgithub_pat_[A-Za-z0-9_]{60,}/, 'GitHub token'],
+  [/\bxox[baprs]-[A-Za-z0-9-]{10,}/, 'Slack token'],
+  [/\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b/, 'SendGrid key'],
+  [/\bEAA[A-Za-z0-9]{60,}/, 'Facebook access token'],
+  [/service_?role[^\n]{0,60}["'`]eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/i, 'Supabase service-role key'],
+  [/\b(mongodb(\+srv)?|postgres(ql)?|mysql|mariadb|redis|rediss|amqps?|mssql):\/\/[^\s:@/'"`]+:(?!\$\{|\$[A-Z_]|<|\*{3})[^\s@/'"`]{3,}@(?!localhost|127\.0\.0\.1|host\.docker\.internal|\[::1\])/i, 'database URL with a password'],
+  [/\bjwt\.(sign|verify)\([^\n]*,\s*["'`][^"'`\s]{6,}["'`]/, 'hardcoded JWT secret'],
+];
+const GENERIC_SECRET = /(?<![-.\w])(password|passwd|secret|client_?secret|api_?key|apikey|access_?token|auth_?token|private_?key)\b["']?\s*[:=]\s*["'`]([^"'`\s]{8,})["'`]/i;
+const PLACEHOLDER = /^(AIza|\$\{|\$[A-Z_]|<|%|\{\{|process\.env|os\.environ|env\(|your|xxx|\*{3}|changeme|change_me|example|placeholder|dummy|test|fake|sample|redacted|todo|none|null|undefined|secret|password)/i;
+const TEST_PATH = /(^|\/)(tests?|__tests__|spec|specs|fixtures?|mocks?|e2e|testdata)\/|\.(test|spec)\.[a-z]+$|_test\.(go|py|dart)$/i;
+const ENV_FILE = /(^|\/)\.env(\.[^/]*)?$/i, ENV_EXAMPLE = /(^|\/)\.env\.(example|sample|template|dist|defaults)$/i;
+const auditCfg = (ctx) => ({ deploys: true, secrets: true, doc: 'docs/SECURITY_AUDIT.md', maxDays: 30, deployExtra: [], ...(ctx.adapter.audit || {}) });
+
+export function isDeploy(ctx, cmd) {
+  const a = auditCfg(ctx);
+  return a.deploys !== false && DEPLOY.concat(a.deployExtra.map((r) => new RegExp(r))).some((r) => r.test(cmd));
+}
+export function secretsIn(text, file = '') {
+  const found = [];
+  String(text || '').split(/\r?\n/).forEach((l, i) => {
+    if (/SECURITY_OK=\S/.test(l) || l.length > 2000) return;
+    for (const [re, what] of SECRET_RULES) if (re.test(l)) return void found.push({ line: i + 1, what });
+    const g = !TEST_PATH.test(file) && GENERIC_SECRET.exec(l);
+    if (g && !PLACEHOLDER.test(g[2]) && !/^[A-Z0-9_]+$/.test(g[2])) found.push({ line: i + 1, what: `hardcoded ${g[1]}` });
+  });
+  return found;
+}
+// the staged added lines (or the whole working diff for commit -a) scanned for secrets, and staged .env files
+export function stagedSecrets(ctx, all = false) {
+  const g = (...a) => { const r = spawnSync('git', a, { cwd: ctx.R, encoding: 'utf8' }); return r.status === 0 ? r.stdout : ''; };
+  const range = all ? 'HEAD' : '--cached';
+  const out = g('diff', range, '--name-only', '--diff-filter=AM').split('\n').map((f) => f.trim()).filter((f) => ENV_FILE.test(f) && !ENV_EXAMPLE.test(f)).map((f) => `${f}: a .env file holds secrets; unstage it (git rm --cached) and gitignore it`);
+  let file = '', ln = 0;
+  for (const l of g('diff', range, '-U0', '--no-color', '--diff-filter=AM').split(/\r?\n/)) {
+    if (l.startsWith('+++ ')) { file = l.replace(/^\+\+\+ (b\/)?/, ''); continue; }
+    const h = /^@@ -\S+ \+(\d+)/.exec(l); if (h) { ln = Number(h[1]); continue; }
+    if (!l.startsWith('+')) continue;
+    if (!/\.(md|markdown|txt|rst|lock)$/i.test(file)) for (const f of secretsIn(l.slice(1), file)) out.push(`${file}:${ln}: ${f.what}`);
+    ln++;
+  }
+  return out;
+}
+// null when the audit is current: dated, newer than the last commit, within maxDays, all five checks named, no open failure
+export function auditProblem(ctx, now = Date.now()) {
+  const a = auditCfg(ctx); const p = join(ctx.R, a.doc);
+  if (!existsSync(p)) return `${a.doc} is missing`;
+  const t = statSync(p).mtimeMs;
+  const r = spawnSync('git', ['log', '-1', '--format=%ct'], { cwd: ctx.R, encoding: 'utf8' });
+  const last = r.status === 0 ? Number(r.stdout.trim() || 0) * 1000 : 0;
+  if (t < last) return `${a.doc} is older than the last commit`;
+  if (now - t > a.maxDays * 86400000) return `${a.doc} is older than ${a.maxDays} days`;
+  const text = readFileSync(p, 'utf8');
+  // the newest dated entry: a heading with a date; with no dated heading, the whole file
+  const heads = [...text.matchAll(/^#+ .*?(\d{4}-\d{2}-\d{2}).*$/gm)];
+  if (!heads.length && !/\d{4}-\d{2}-\d{2}/.test(text)) return `${a.doc} has no dated entry`;
+  let entry = text;
+  // two entries on the newest date: the later one in a file that grows downward, the earlier one in a file that grows upward
+  const down = heads.length > 1 && heads.at(-1)[1] >= heads[0][1];
+  if (heads.length) { const i = heads.reduce((b, h, k) => (h[1] > heads[b][1] || (down && h[1] === heads[b][1]) ? k : b), 0); entry = text.slice(heads[i].index, heads[i + 1]?.index ?? text.length); }
+  const missing = AUDIT_CHECKS.filter(([re]) => !re.test(entry)).map(([, name]) => name);
+  if (missing.length) return `the newest entry in ${a.doc} skips: ${missing.join('; ')}`;
+  const open = entry.split('\n').filter((l) => /\bfail(ed|s)?\b/i.test(l) && !/\bfixed\b/i.test(l));
+  if (open.length) return `the newest entry in ${a.doc} still has a failure: ${open[0].trim().slice(0, 120)}`;
+  return null;
+}
+const AUDIT_HELP = (doc) => `Run the five checks on the code being shipped and fix what fails: ${AUDIT_CHECKS.map(([, n]) => n).join('; ')}. ` +
+  `Then write a dated entry in ${doc} (a heading with the date), each check pass, fixed or n/a with where. ` +
+  'Only if this ships no code (e.g. a rules-only deploy already audited): SECURITY_OK="<why>" in the command (logged).';
+
 // ---------- hooks ----------
 function excuse(ctx, kind, text) {
-  const p = join(ctx.R, ctx.adapter.excuses || 'docs/fw/excuses.log'); mkdirSync(dirname(p), { recursive: true });
+  const p = join(ctx.R, ctx.adapter.excuses || `${LO(ctx).docs}/excuses.log`); mkdirSync(dirname(p), { recursive: true });
   appendFileSync(p, `${new Date().toISOString().slice(0, 16)} ${kind} ${text.replace(/\s+/g, ' ').slice(0, 200)}\n`);
 }
-const INIT = 'node "' + norm(join(HOME_FW, 'fw.mjs')) + '" init';
-// a project with a stack this framework knows but no adapter is refused until it runs fw init
+const INIT = 'node "' + norm(join(HOME_GATE, 'gate.mjs')) + '" init';
+// a project with a stack this framework knows but no adapter is refused until it runs gate init
 function unadopted(dir) {
   const g = gitRoot(dir); if (!g) return null;
-  const cache = join(HOME_FW, '.detect-cache.json'); const c = readJson(cache, {});
+  const cache = join(HOME_GATE, '.detect-cache.json'); const c = readJson(cache, {});
   let d = c[g]; if (!d || Date.now() - d.at > 86400000) { try { d = { at: Date.now(), packs: detect(g) }; c[g] = d; writeJson(cache, c); } catch { return null; } }
   return Object.keys(d.packs).length ? { root: g, packs: d.packs } : null;
 }
@@ -546,15 +652,16 @@ export function preEdit(ctx, input) {
   const over = budgetGate(ctx, input, rel); if (over) return over;
   if (!Object.values(ctx.packs).some((p) => matches(rel, p.codeGlobs) && !matches(rel, p.ignoreGlobs))) return null;
   const a = ctx.state.active;
-  if (!a) return `Build framework: ${rel} is app code and no task is open. Run "fw next", then "fw start <task>" (or fw start adhoc "<reason>" for work outside the registry; it is logged).`;
+  if (!a) return `Build framework: ${rel} is app code and no task is open. Run "gate next", then "gate start <task>" (or gate start adhoc "<reason>" for work outside the registry; it is logged).`;
   if (a.id === 'adhoc') return null;
   const x = groupOf(ctx.reg, a.id); if (!x) return `Build framework: the open task ${a.id} is gone from the registry; start another.`;
   const behind = x.t.functions.filter((n) => rank(ctx.reg.functions[n]?.status) < rank('specced'));
-  if (behind.length) return `Build framework: spec first; not specced yet: ${behind.join(', ')} (fw trace <fn>).`;
+  if (behind.length) return `Build framework: spec first; not specced yet: ${behind.join(', ')} (gate trace <fn>).`;
   const isTest = Object.values(ctx.packs).some((p) => matches(rel, p.testGlobs));
+  const st = studyProblem(ctx, x.t, rel, isTest); if (st) return st;
   if (!isTest && matches(rel, ctx.adapter.screenCode || [])) {
     const und = x.t.functions.filter((n) => { const f = ctx.reg.functions[n]; return f.route && rank(f.status) < rank('designed'); });
-    if (und.length) return `Build framework: screens come after design; not designed yet: ${und.join(', ')} (fw set <fn> designed once the design exists).`;
+    if (und.length) return `Build framework: screens come after design; not designed yet: ${und.join(', ')} (gate set <fn> designed once the design exists).`;
   }
   return null;
 }
@@ -582,17 +689,31 @@ export const GIT = (verb) => new RegExp(`(?:^|[|;&(\\s])git(?:\\s+-[cC]\\s+\\S+|
 export function preBash(ctx, input) {
   const cmd = String(input.tool_input?.command || '');
   const commit = GIT('commit').test(cmd), push = GIT('push').test(cmd);
-  const deploy = !!ctx.adapter.deployMatch && new RegExp(ctx.adapter.deployMatch).test(cmd) && !readOnly(cmd); // reading the deploy script is not a deploy (v0.4.1)
-  const ok = /\bFW_OK=("[^"]{8,}"|'[^']{8,}')/.exec(cmd);
-  const over = budgetGate(ctx, input, null); if (over) return over; // FW_OK does not lift the budget; only fw budget why= does
+  // reading the deploy script is not a deploy (v0.4.1); a known deploy or publish command always is
+  const deploy = ((!!ctx.adapter.deployMatch && new RegExp(ctx.adapter.deployMatch).test(cmd)) || isDeploy(ctx, cmd)) && !readOnly(cmd);
+  const ok = /\b(?:GATE|FW)_OK=("[^"]{8,}"|'[^']{8,}')/.exec(cmd);
+  const over = budgetGate(ctx, input, null); if (over) return over; // GATE_OK does not lift the budget; only gate budget why= does
   if (!commit && !push && !deploy) return null;
-  if (ok) { excuse(ctx, 'gate', ok[1]); return null; }
+  // security is excused only by SECURITY_OK, never by GATE_OK
+  const secOk = /\bSECURITY_OK=("[^"]{8,}"|'[^']{8,}')/.exec(cmd); if (secOk) excuse(ctx, 'security', secOk[1]);
+  if (commit && !secOk && auditCfg(ctx).secrets !== false) {
+    const s = stagedSecrets(ctx, /\bcommit\b[^|;&\n]*\s-(a\w*|-all)\b/.test(cmd));
+    if (s.length) return `Security gate (commit) refused:\n  ${s.slice(0, 8).join('\n  ')}\nMove secrets to env vars (value in a gitignored .env, name in .env.example); if one was ever pushed, rotate it. A real false positive: SECURITY_OK="<why>" on that line or in the command.`;
+  }
+  const audit = () => { if (!deploy || secOk) return null; const a = auditProblem(ctx); return a ? `Security gate (deploy) refused: ${a}.\n${AUDIT_HELP(auditCfg(ctx).doc)}` : null; };
+  const shipped = (r) => { if (!r && deploy) { ctx.state.deploy = { at: new Date().toISOString(), cmd: cmd.slice(0, 120) }; writeJson(ctx.statePath, ctx.state); } return r; };
+  if (ok) { excuse(ctx, 'gate', ok[1]); return shipped(audit()); }
   if (deploy) { const dirty = uncommittedCode(ctx); if (dirty.length) return `Build framework gate (deploy) refused: commit the app code first (a deploy ships commits): ${dirty.slice(0, 8).join(', ')}`;
-    const pf = preflight(ctx); if (pf.length) return `Build framework gate (deploy) refused before spending a deploy:\n  ${pf.join('\n  ')}`; }
+    const pf = preflight(ctx); if (pf.length) return `Build framework gate (deploy) refused before spending a deploy:\n  ${pf.join('\n  ')}`;
+    const a = audit(); if (a) return a; }
   const mode = push ? '--push' : deploy ? '--ship' : '';
   const p = check(ctx, mode);
+  if (commit) { const h = handoffProblem(ctx, /\bcommit\b[^|;&\n]*\s-(a\w*|-all)\b/.test(cmd)); if (h) p.push(h); }
+  if (push) { const r = reviewProblem(ctx); if (r) p.push(r); }
+  if (!p.length && (push || deploy)) p.push(...standardsProblems(ctx, true));
   if (!p.length && (deploy || (commit && ctx.adapter.scanOnCommit !== false))) p.push(...scan(ctx, deploy ? 'ship' : 'commit'));
-  return p.length ? `Build framework gate (${push ? 'push' : deploy ? 'deploy' : 'commit'}) refused:\n  ${p.slice(0, 25).join('\n  ')}\nFix these, or excuse once with FW_OK="<reason>" in the command (logged).` : null;
+  if (!p.length) return shipped(null);
+  return p.length ? `Build framework gate (${push ? 'push' : deploy ? 'deploy' : 'commit'}) refused:\n  ${p.slice(0, 25).join('\n  ')}\nFix these, or excuse once with GATE_OK="<reason>" in the command (logged).` : null;
 }
 
 export function stopHook(ctx, input) {
@@ -606,6 +727,8 @@ export function stopHook(ctx, input) {
       appendFileSync(ledgerPath(ctx), JSON.stringify({ at: new Date().toISOString().slice(0, 16), session: String(key).slice(0, 8), task: who?.id || null, group: who?.group || null, ...t, cost: cost(t) }) + '\n'); } }
   s.marks[key] = lines;
   if (!input.stop_hook_active) {
+    const d = s.deploy; if (d && (!s.watch || s.watch.at < d.at) && !s.asked['watch:' + d.at]) { s.asked['watch:' + d.at] = true;
+      msgs.push(`Production: a deploy ran at ${d.at.slice(0, 16)}. Check it is healthy now: gate watch${(ctx.adapter.watch || []).length ? '' : ' (add "watch": [{cmd, msg}] smoke checks to the adapter first)'}.`); }
     const b = taskBudget(ctx); delete s.live;
     if (b?.budget) { const sp = ledger(ctx).filter((r) => r.task === b.id && (b.id !== 'adhoc' || r.at >= String(a.at || '').slice(0, 16))).reduce((n, r) => n + (r.cost || 0), 0);
       if (sp > 0.8 * b.budget && sp <= b.budget && !s.asked['80:' + b.id + ':' + b.budget]) { s.asked['80:' + b.id + ':' + b.budget] = true;
@@ -616,14 +739,14 @@ export function stopHook(ctx, input) {
       const tb = x?.g.tasks.find((t) => t.id === a.id)?.budget || 0;
       const tspent = ledger(ctx).filter((r) => r.task === a.id).reduce((n, r) => n + (r.cost || 0), 0);
       if (tb && tspent > tb && !s.asked['task:' + a.id]) { s.asked['task:' + a.id] = true;
-        msgs.push(`Token budget: task ${a.id} spent ${tspent} of ${tb}. Add one line to docs/fw/IMPROVEMENTS.md on why and what to do differently, then re-budget (fw budget ${a.id} <tokens>).`); }
+        msgs.push(`Token budget: task ${a.id} spent ${tspent} of ${tb}. Add one line to ${LO(ctx).docs}/IMPROVEMENTS.md on why and what to do differently, then re-budget (gate budget ${a.id} <tokens>).`); }
       if (budget && spent > budget && !s.asked[a.group]) { s.asked[a.group] = true;
-        msgs.push(`Token budget: group ${a.group} spent ${spent} of ${budget}. Add one line to docs/fw/IMPROVEMENTS.md on why and what to do differently, then re-plan the rest (fw plan ${a.group} budget=...).`); }
+        msgs.push(`Token budget: group ${a.group} spent ${spent} of ${budget}. Add one line to ${LO(ctx).docs}/IMPROVEMENTS.md on why and what to do differently, then re-plan the rest (gate plan ${a.group} budget=...).`); }
     }
     for (const f of ctx.reg.features) {
       const fns = Object.values(ctx.reg.functions).filter((v) => v.feature === f.id);
       if (fns.length && fns.every((v) => v.status === 'shipped') && !f.retro && !s.asked['retro:' + f.id]) { s.asked['retro:' + f.id] = true;
-        msgs.push(`Retro due: feature ${f.id} shipped. Add what escaped, tokens against budget and hook misfires to docs/fw/IMPROVEMENTS.md, then set "retro" on the feature.`); }
+        msgs.push(`Retro due: feature ${f.id} shipped. Add what escaped, tokens against budget and hook misfires to ${LO(ctx).docs}/IMPROVEMENTS.md, then set "retro" on the feature.`); }
     }
   }
   writeJson(ctx.statePath, s);
@@ -637,9 +760,129 @@ export function sessionText(ctx) {
     L.push(`Open task: ${a.id}${a.reason ? ' (' + a.reason + ')' : ''}`);
     const x = a.id === 'adhoc' ? null : groupOf(ctx.reg, a.id);
     if (x?.g.plan) { const pl = x.g.plan; L.push(`Token plan ${x.g.id}: budget ${pl.budget}, model ${pl.model}, effort ${pl.effort}, tools ${pl.tools.join(', ')}${pl.skip ? '; skip: ' + pl.skip : ''}`); }
-  } else if (n) L.push(`Next: ${n.t.id} (${n.t.title}), group ${n.g.id}.${n.g.plan ? '' : ' No token plan yet: decide budget, model, effort and tools (fw plan) before starting.'}`);
+  } else if (n) L.push(`Next: ${n.t.id} (${n.t.title}), group ${n.g.id}.${n.g.plan ? '' : ' No token plan yet: decide budget, model, effort and tools (gate plan) before starting.'}`);
   else L.push('No open tasks in the registry.');
   L.push(...batchHints(ctx));
+  try { const act = projectStatus(ctx).action.filter((i) => !i.source); if (act.length) L.push('Needs action (gate hub): ' + act.map((i) => i.title).join('; ')); } catch { /* the hub never blocks a session */ }
+  return L.join('\n');
+}
+
+// ---------- method steps 2, 3, 6, 7 (standards, study, review, handoff and watch) ----------
+const gitOut = (R, ...a) => { const r = spawnSync('git', a, { cwd: R, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
+const DESIGN_DOCS = ['DESIGN.md', 'docs/DESIGN.md', 'design/DESIGN.md'];
+// step 2: the project's standards docs exist; with screens, a design system exists; at push or ship their sweep commands pass
+export function standardsProblems(ctx, run = false) {
+  const p = [];
+  if ((ctx.adapter.screenCode || []).length && !(ctx.adapter.designDoc ? [ctx.adapter.designDoc] : DESIGN_DOCS).some((d) => existsSync(join(ctx.R, d))))
+    p.push(`standards: this project has screens but no design system (${ctx.adapter.designDoc || DESIGN_DOCS.join(' or ')}); write its tokens and rules first`);
+  for (const s of ctx.adapter.standards || []) {
+    if (s.doc && !existsSync(join(ctx.R, s.doc))) p.push(`standards: ${s.doc} is missing${s.msg ? ' (' + s.msg + ')' : ''}`);
+    if (run && s.cmd) { const r = spawnSync(s.cmd, { cwd: ctx.R, encoding: 'utf8', shell: true, timeout: 300000 });
+      if (r.status !== 0) p.push(`standards: ${s.msg || s.cmd}\n    ${String((r.stdout || '') + (r.stderr || '')).trim().split('\n').slice(-4).join('\n    ')}`); }
+  }
+  return p;
+}
+// step 3: a registry task records what it touches and what depends on it before its first code edit
+export function studyProblem(ctx, t, rel, isTest) {
+  if (ctx.adapter.study !== true) return null;
+  const hint = existsSync(join(ctx.R, 'graphify-out', 'graph.json')) ? ' (graphify query/path/explain answers this fastest)' : '';
+  if (!t.study) return `Build framework: understand before changing. Read the code ${t.id} touches, who calls it and what data it moves${hint}, then record it: gate study ${t.id} files=<globs> notes="<callers, data, what could break>"`;
+  if (!isTest && !matches(rel, t.study.files)) return `Build framework: ${rel} is outside what task ${t.id} studied (${t.study.files.join(', ')}). Study it, then widen: gate study ${t.id} files=<globs> notes="..."`;
+  return null;
+}
+// step 6: a push needs a recorded review of exactly the commit being pushed
+export function reviewProblem(ctx) {
+  if (ctx.adapter.review !== true) return null;
+  const head = gitOut(ctx.R, 'rev-parse', 'HEAD'); if (!head) return null;
+  const r = ctx.state.review;
+  if (!r || r.head !== head) return `review: HEAD ${head.slice(0, 7)} has no recorded review. Review the commits being pushed (e.g. /code-review), fix what it finds, then: gate review tool=<what reviewed it> findings=<n> fixed=<n>`;
+  return null;
+}
+// step 7: a commit with app code also updates the handoff
+export function handoffProblem(ctx, all = false) {
+  const doc = ctx.adapter.handoff; if (!doc) return null;
+  const names = gitOut(ctx.R, 'diff', all ? 'HEAD' : '--cached', '--name-only').split('\n').map((f) => norm(f.trim())).filter(Boolean);
+  const code = names.filter((f) => Object.values(ctx.packs).some((p) => matches(f, p.codeGlobs) && !matches(f, p.ignoreGlobs)));
+  if (!code.length || names.includes(doc)) return null;
+  return `handoff: this commit changes app code (${code.slice(0, 4).join(', ')}) but not ${doc}. Add a line: what changed, why, and anything the next session must know, then stage it.`;
+}
+// step 7: after a deploy, production is checked with the adapter's "watch" commands
+export function watch(ctx) {
+  const list = ctx.adapter.watch || []; const fails = [];
+  for (const w of list) { const r = spawnSync(w.cmd, { cwd: ctx.R, encoding: 'utf8', shell: true, timeout: 120000 });
+    if (r.status !== 0) fails.push(`${w.msg || w.cmd}: ${String((r.stdout || '') + (r.stderr || '')).trim().split('\n').slice(-2).join(' / ').slice(0, 200)}`); }
+  ctx.state.watch = { at: new Date().toISOString(), ok: !fails.length, fails, n: list.length }; writeJson(ctx.statePath, ctx.state);
+  const p = join(ctx.R, LO(ctx).docs, 'watch.log'); mkdirSync(dirname(p), { recursive: true });
+  appendFileSync(p, `${ctx.state.watch.at.slice(0, 16)} ${fails.length ? 'FAIL ' + fails.join(' | ') : `ok (${list.length} checks)`}\n`);
+  return fails;
+}
+
+// ---------- hub: what needs action, built only from what gate records, plus optional connectors ----------
+const PROJECTS = () => join(HOME_GATE, 'projects.json');
+export function remember(R) {
+  const all = readJson(PROJECTS(), {}); const k = norm(resolve(R)); const day = new Date().toISOString().slice(0, 10);
+  if (all[k]?.seen === day) return; all[k] = { name: basename(k), seen: day }; try { writeJson(PROJECTS(), all); } catch { /* read-only home */ }
+}
+// a connector is a command that prints JSON: [{title, project?, severity?: "high"|"normal", url?}]
+function connectorItems(list, R) {
+  const out = [];
+  for (const c of list || []) {
+    const r = spawnSync(c.cmd, { cwd: R, encoding: 'utf8', shell: true, timeout: 60000 });
+    let items; try { items = JSON.parse(r.stdout || '[]'); } catch { items = null; }
+    if (r.status !== 0 || !Array.isArray(items)) { out.push({ source: c.name, title: `connector ${c.name} failed`, severity: 'high' }); continue; }
+    for (const i of items) out.push({ source: c.name, severity: i.severity || 'normal', title: String(i.title || '').slice(0, 200), url: i.url, project: i.project });
+  }
+  return out;
+}
+export function projectStatus(ctx, now = Date.now()) {
+  const fns = Object.values(ctx.reg.functions); const counts = Object.fromEntries(STATUSES.map((s) => [s, fns.filter((f) => f.status === s).length]));
+  const a = ctx.state.active; const n = next(ctx); const L = ledger(ctx);
+  const week = new Date(now - 7 * 86400000).toISOString().slice(0, 16);
+  const b = taskBudget(ctx); const spent = b ? L.filter((r) => r.task === b.id).reduce((s, r) => s + (r.cost || 0), 0) : 0;
+  const ex = join(ctx.R, ctx.adapter.excuses || `${LO(ctx).docs}/excuses.log`);
+  const excuses = existsSync(ex) ? readFileSync(ex, 'utf8').split('\n').filter((l) => l && l.slice(0, 16) >= week) : [];
+  const head = gitOut(ctx.R, 'rev-parse', 'HEAD'); const rv = ctx.state.review;
+  const unreviewed = ctx.adapter.review === true && head ? (rv?.head ? Number(gitOut(ctx.R, 'rev-list', '--count', `${rv.head}..HEAD`) || 0) : -1) : 0;
+  const hp = ctx.adapter.handoff && join(ctx.R, ctx.adapter.handoff);
+  const s = {
+    name: basename(ctx.R), path: norm(ctx.R), open: a ? a.id : null, next: n ? `${n.t.id} (${n.t.title})` : null, functions: counts,
+    budget: b?.budget ? { task: b.id, spent, budget: b.budget } : null, spendWeek: L.filter((r) => r.at >= week).reduce((x, r) => x + (r.cost || 0), 0),
+    audit: auditProblem(ctx, now) || 'current', excusesWeek: excuses.length, lastExcuse: excuses.at(-1) || null,
+    unreviewed, handoffDays: hp && existsSync(hp) ? Math.floor((now - statSync(hp).mtimeMs) / 86400000) : null,
+    deploy: ctx.state.deploy || null, watch: ctx.state.watch || null,
+  };
+  const act = [];
+  if (s.budget && s.spent > 0.8 * s.budget.budget) act.push({ severity: 'high', title: `task ${s.budget.task} spent ${spent} of ${s.budget.budget} tokens` });
+  if (s.deploy && (!s.watch || s.watch.at < s.deploy.at)) act.push({ severity: 'high', title: `deployed ${s.deploy.at.slice(0, 16)} and production not checked since (gate watch)` });
+  if (s.watch && !s.watch.ok) act.push({ severity: 'high', title: `production check failing: ${s.watch.fails[0]}` });
+  if (s.audit !== 'current' && (s.deploy || ctx.adapter.deployMatch)) act.push({ severity: 'normal', title: `security audit: ${s.audit}` });
+  if (unreviewed) act.push({ severity: 'normal', title: unreviewed < 0 ? 'no review recorded yet' : `${unreviewed} commit(s) not reviewed` });
+  if (s.handoffDays === null && ctx.adapter.handoff) act.push({ severity: 'normal', title: `${ctx.adapter.handoff} is missing` });
+  if (excuses.length >= 3) act.push({ severity: 'normal', title: `${excuses.length} excuses this week; last: ${excuses.at(-1).slice(17, 120)}` });
+  s.action = act.concat(connectorItems(ctx.adapter.hub?.connectors, ctx.R));
+  return s;
+}
+export function hub({ all = false, R = findRoot(), now = Date.now() } = {}) {
+  const roots = all ? Object.keys(readJson(PROJECTS(), {})) : R ? [R] : [];
+  const projects = [];
+  for (const r of roots) { if (!findRoot(r)) continue; try { projects.push(projectStatus(load(r), now)); } catch (e) { projects.push({ name: basename(r), path: norm(r), error: e.message, action: [{ severity: 'high', title: 'gate cannot load this project: ' + e.message }] }); } }
+  const global = connectorItems(readJson(join(HOME_GATE, 'hub.json'), {}).connectors, process.cwd());
+  for (const g of global) { const p = projects.find((x) => g.project && x.name.toLowerCase() === String(g.project).toLowerCase()); (p ? p.action : (projects.shared = projects.shared || [])).push(g); }
+  return { at: new Date(now).toISOString().slice(0, 16), projects, shared: projects.shared || [] };
+}
+export function hubText(h) {
+  const L = [`gate hub ${h.at}`]; const mark = (i) => `  ${i.severity === 'high' ? '!' : '-'} ${i.title}${i.source ? ` [${i.source}]` : ''}${i.url ? ' ' + i.url : ''}`;
+  const sorted = [...h.projects].sort((x, y) => y.action.filter((i) => i.severity === 'high').length - x.action.filter((i) => i.severity === 'high').length || y.action.length - x.action.length);
+  for (const p of sorted) {
+    L.push('', `${p.name}  ${p.path}`);
+    if (p.error) { L.push(...p.action.map(mark)); continue; }
+    L.push(`  work: ${p.open ? 'open ' + p.open : 'nothing open'}${p.next ? '; next ' + p.next : ''}; functions ${STATUSES.map((s) => `${s} ${p.functions[s]}`).filter((x) => !x.endsWith(' 0')).join(', ') || 'none'}`);
+    L.push(`  tokens: ${p.budget ? `${p.budget.task} ${p.budget.spent}/${p.budget.budget}, ` : ''}${p.spendWeek} this week; excuses this week ${p.excusesWeek}`);
+    L.push(`  release: audit ${p.audit === 'current' ? 'current' : 'not current'}; deploy ${p.deploy ? p.deploy.at.slice(0, 16) : 'none'}; production ${p.watch ? (p.watch.ok ? 'ok ' : 'FAILING ') + p.watch.at.slice(0, 16) : 'not checked'}; handoff ${p.handoffDays === null ? 'none' : p.handoffDays + 'd old'}`);
+    L.push(p.action.length ? '  needs action:' : '  needs action: nothing', ...p.action.map(mark));
+  }
+  if (h.shared.length) L.push('', 'not tied to a project:', ...h.shared.map(mark));
+  if (!h.projects.length) L.push('no projects yet: run gate init in one (gate hub --all lists every project gate has seen)');
   return L.join('\n');
 }
 
@@ -649,29 +892,30 @@ function copyDir(src, dst) {
   for (const n of readdirSync(src)) { if (n === 'test' || n.startsWith('.')) continue; const s = join(src, n), d = join(dst, n);
     if (statSync(s).isDirectory()) copyDir(s, d); else copyFileSync(s, d); }
 }
-export function install(settingsPath = join(dirname(HOME_FW), 'settings.json')) {
-  if (resolve(FW) !== resolve(HOME_FW)) copyDir(FW, HOME_FW);
-  const node = `node "${norm(join(HOME_FW, 'fw.mjs'))}" hook`;
+export function install(settingsPath = join(dirname(HOME_GATE), 'settings.json')) {
+  if (resolve(FW) !== resolve(HOME_GATE)) copyDir(FW, HOME_GATE);
+  const node = `node "${norm(join(HOME_GATE, 'gate.mjs'))}" hook`;
   const s = readJson(settingsPath, {}); s.hooks = s.hooks || {};
   const want = { PreToolUse: [['Write|Edit|MultiEdit|NotebookEdit', 'pre-edit'], ['Bash|PowerShell', 'pre-bash']], Stop: [[null, 'stop']], SessionStart: [[null, 'session']] };
   for (const [ev, list] of Object.entries(want)) {
-    s.hooks[ev] = (s.hooks[ev] || []).filter((h) => !(h.hooks || []).some((x) => /fw.mjs" hook /.test(String(x.command))));
+    s.hooks[ev] = (s.hooks[ev] || []).filter((h) => !(h.hooks || []).some((x) => /(?:fw|gate)\.mjs" hook /.test(String(x.command))));
     for (const [matcher, name] of list) s.hooks[ev].push({ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command: `${node} ${name}`, timeout: name === 'pre-bash' ? 900 : 30 }] });
   }
   // Claude Code compacts on its own once the context reaches this many tokens (docs: env-vars, CLAUDE_CODE_AUTO_COMPACT_WINDOW, min 100000)
   s.env = s.env || {}; if (!s.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || s.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW === '200000') s.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = String(AUTO_COMPACT);
-  if (existsSync(settingsPath)) copyFileSync(settingsPath, settingsPath + '.bak-fw');
+  if (existsSync(settingsPath)) copyFileSync(settingsPath, settingsPath + '.bak-gate');
   writeJson(settingsPath, s);
   return settingsPath;
 }
 export function init(R) {
   const packs = detect(R);
-  const p = join(R, '.claude', 'fw.json');
+  if (existsSync(join(R, '.claude', 'fw.json'))) return { exists: true, packs };
+  const p = join(R, '.claude', 'gate.json');
   if (existsSync(p)) return { exists: true, packs };
-  writeJson(p, { version: 1, packs: Object.keys(packs), bases: packs, registry: 'docs/fw/registry.json', evidence: 'docs/fw/evidence.json', excuses: 'docs/fw/excuses.log', deployMatch: null, scanOnCommit: true, screenCode: [], actors: { file: 'docs/ACTORS.md', extra: [] }, override: {} });
-  if (!existsSync(join(R, 'docs/fw/registry.json'))) writeJson(join(R, 'docs/fw/registry.json'), { version: 1, features: [], functions: {} });
+  writeJson(p, { version: 1, packs: Object.keys(packs), bases: packs, registry: 'docs/gate/registry.json', evidence: 'docs/gate/evidence.json', excuses: 'docs/gate/excuses.log', deployMatch: null, scanOnCommit: true, screenCode: [], study: true, review: true, handoff: 'docs/HANDOFF.md', standards: [], watch: [], audit: {}, hub: { connectors: [] }, actors: { file: 'docs/ACTORS.md', extra: [] }, override: {} });
+  if (!existsSync(join(R, 'docs/gate/registry.json'))) writeJson(join(R, 'docs/gate/registry.json'), { version: 1, features: [], functions: {} });
   const gi = join(R, '.gitignore'); const cur = existsSync(gi) ? readFileSync(gi, 'utf8') : '';
-  if (!cur.includes('.claude/fw/')) appendFileSync(gi, (cur.endsWith('\n') || !cur ? '' : '\n') + '# build framework local state and token ledger\n.claude/fw/\n');
+  if (!cur.includes('.claude/gate/')) appendFileSync(gi, (cur.endsWith('\n') || !cur ? '' : '\n') + '# mettlegate local state and token ledger\n.claude/gate/\n');
   return { exists: false, packs };
 }
 
@@ -701,13 +945,13 @@ function qa(ctx, args) {
   const s = ctx.state; s.qa = s.qa || {}; const sep = args.indexOf('--'); const head = sep < 0 ? args : args.slice(0, sep); const cmd = sep < 0 ? '' : args.slice(sep + 1).join(' ');
   if (!head.length) { for (const [n, q] of Object.entries(s.qa)) console.log(`${n}: budget ${q.budget}, pilot ${q.pilot ? (q.pilot.ok ? 'ok' : 'failed') : 'none'}, runs ${(q.runs || []).length}, last ${JSON.stringify((q.runs || []).slice(-1)[0] || {})}`); return 0; }
   const [suite, mode] = head; const o = kv(head.slice(2));
-  if (!s.active) { console.log('open a task first (fw start)'); return 1; }
+  if (!s.active) { console.log('open a task first (gate start)'); return 1; }
   const tp = currentTranscript(ctx.R); const q = s.qa[suite] = s.qa[suite] || {};
   // one shared mark: tokens since the last qa call (any suite) go to this suite only, so interleaved suites never pay twice
   if (s.qaLine == null) s.qaLine = tp ? transcriptTokens(tp, Infinity).lines : 0;
   if (o.tool) q.tool = o.tool.split(',');
   if (o.budget) { const n = Number(o.budget); if (q.budget && n > q.budget) { if (!o.why || o.why.length < 15) { console.log('a raise needs why="<cause and fix>"'); return 1; }
-      appendFileSync(join(ctx.R, 'docs', 'fw', 'IMPROVEMENTS.md'), `- ${new Date().toISOString().slice(0, 10)} qa ${suite}: budget ${q.budget} -> ${n}. ${o.why}\n`); } q.budget = n; }
+      appendFileSync(join(ctx.R, LO(ctx).docs, 'IMPROVEMENTS.md'), `- ${new Date().toISOString().slice(0, 10)} qa ${suite}: budget ${q.budget} -> ${n}. ${o.why}\n`); } q.budget = n; }
   if (!['pilot', 'full'].includes(mode)) { writeJson(ctx.statePath, s); console.log(`qa ${suite}: budget ${q.budget || 'none'}, tool ${(q.tool || []).join(',') || 'none'}`); return 0; }
   if (!(q.tool || []).length) { console.log('name the tool files: tool=a,b (their hash decides whether a pilot still counts)'); return 1; }
   if (!cmd) { console.log('give the command after --'); return 1; }
@@ -720,9 +964,9 @@ function qa(ctx, args) {
   const ok = code === 0 || code === 1; const at = new Date().toISOString();
   if (mode === 'pilot') q.pilot = { hash, ok, at };
   if (!ok) { q.pilot = { hash, ok: false, at };
-    appendFileSync(join(ctx.R, 'docs', 'fw', 'IMPROVEMENTS.md'), `- ${at.slice(0, 10)} qa ${suite} ${mode}: method flaw (exit ${code}); full runs blocked until the tool is fixed and a pilot passes. ${out.trim().split('\n').slice(-1)[0].slice(0, 200)}\n`); }
+    appendFileSync(join(ctx.R, LO(ctx).docs, 'IMPROVEMENTS.md'), `- ${at.slice(0, 10)} qa ${suite} ${mode}: method flaw (exit ${code}); full runs blocked until the tool is fixed and a pilot passes. ${out.trim().split('\n').slice(-1)[0].slice(0, 200)}\n`); }
   (q.runs = q.runs || []).push({ mode, hash, code, at, spent });
-  // a run can take an hour; other fw calls (budget raises, ledger) may have saved state meanwhile: merge only this suite back
+  // a run can take an hour; other gate calls (budget raises, ledger) may have saved state meanwhile: merge only this suite back
   const fresh = readJson(ctx.statePath, {}); fresh.qa = fresh.qa || {}; fresh.qa[suite] = q; fresh.qaLine = s.qaLine; writeJson(ctx.statePath, fresh); ctx.state = fresh;
   console.log(out.trim().split('\n').slice(-Number(o.lines || 15)).join('\n'));
   console.log(`qa ${suite} ${mode}: exit ${code} (${code === 0 ? 'clean' : code === 1 ? 'app flaws found, see the report' : 'METHOD FLAW: fix the tool now, then pilot again'}); spent ${spent ?? '?'} of ${q.budget}; log ${norm(relative(ctx.R, log))}`);
@@ -746,6 +990,7 @@ export function main(argv) {
         if (!matches(rel, code)) return 0; }
       process.stderr.write(`Build framework: this project is not set up for the framework yet. Run ${INIT} in ${norm(u.root)} first (it detects ${Object.keys(u.packs).join(' + ')}).\n`); return 2;
     }
+    remember(R);
     let ctx; try { ctx = load(R); } catch (e) { process.stderr.write('Build framework: ' + e.message + '\n'); return which === 'pre-edit' || which === 'pre-bash' ? 2 : 0; }
     if (which === 'pre-edit') { const why = preEdit(ctx, input); if (why) { process.stderr.write(why + '\n'); return 2; } return 0; }
     if (which === 'pre-bash') { const why = preBash(ctx, input); if (why) { process.stderr.write(why + '\n'); return 2; } return 0; }
@@ -753,24 +998,44 @@ export function main(argv) {
     if (which === 'session') { process.stdout.write(sessionText(ctx) + '\n'); return 0; }
     return 0;
   }
-  if (cmd === 'install') { const p = install(); console.log(`installed framework v${VERSION} to ${norm(HOME_FW)}; hooks registered in ${norm(p)}`); return 0; }
+  if (cmd === 'install') { const p = install(); console.log(`installed framework v${VERSION} to ${norm(HOME_GATE)}; hooks registered in ${norm(p)}`); return 0; }
   if (cmd === 'init') {
     const R = gitRoot(process.cwd()) || process.cwd(); const r = init(R);
-    console.log(r.exists ? '.claude/fw.json already exists' : `wrote .claude/fw.json: packs ${JSON.stringify(r.packs)}`);
-    if (!Object.keys(r.packs).length) console.log('no known stack found; write a pack from packs/_template, then list it in .claude/fw.json');
+    console.log(r.exists ? '.claude/gate.json already exists' : `wrote .claude/gate.json: packs ${JSON.stringify(r.packs)}`);
+    if (!Object.keys(r.packs).length) console.log('no known stack found; write a pack from packs/_template, then list it in .claude/gate.json');
     return 0;
   }
-  const R = findRoot(); if (!R) { console.log('no .claude/fw.json here; run fw init'); return 1; }
+  if (cmd === 'hub') { const h = hub({ all: args.includes('--all') }); console.log(args.includes('--json') ? JSON.stringify(h, null, 2) : hubText(h)); return 0; }
+  const R = findRoot(); if (!R) { console.log('no .claude/gate.json here; run gate init'); return 1; }
   const ctx = load(R); const save = () => writeJson(ctx.regPath, ctx.reg);
   switch (cmd) {
-    case 'preflight': { const p = preflight(ctx); p.forEach((x) => console.log('  ' + x)); console.log(`fw preflight: ${p.length} failing of ${(ctx.adapter.preflight || []).length}`); return p.length ? 1 : 0; }
+    case 'preflight': { const p = preflight(ctx); p.forEach((x) => console.log('  ' + x)); console.log(`gate preflight: ${p.length} failing of ${(ctx.adapter.preflight || []).length}`); return p.length ? 1 : 0; }
+    case 'study': {
+      const x = groupOf(ctx.reg, args[0]); const o = kv(args.slice(1));
+      if (!x || !o.files || String(o.notes || '').trim().length < 20) { console.log('gate study <task> files=<glob,glob> notes="<who calls it, what data it moves, what could break; 20+ chars>"'); return 1; }
+      x.t.study = { files: o.files.split(',').map((g) => g.trim()).filter(Boolean), notes: o.notes, at: new Date().toISOString().slice(0, 16) }; save();
+      console.log(`studied ${x.t.id}: edits allowed in ${x.t.study.files.join(', ')}`); return 0;
+    }
+    case 'review': {
+      const o = kv(args); const head = gitOut(ctx.R, 'rev-parse', 'HEAD');
+      if (!head || !o.tool || !(Number(o.findings) >= 0) || !(Number(o.fixed) >= 0)) { console.log('gate review tool=<what reviewed it> findings=<n> fixed=<n> [left="<why the rest stay>"]'); return 1; }
+      if (Number(o.fixed) < Number(o.findings) && String(o.left || '').length < 8) { console.log(`${Number(o.findings) - Number(o.fixed)} finding(s) not fixed: fix them, or say why they stay: left="<why>"`); return 1; }
+      ctx.state.review = { head, at: new Date().toISOString().slice(0, 16), tool: o.tool, findings: Number(o.findings), fixed: Number(o.fixed), left: o.left || null }; writeJson(ctx.statePath, ctx.state);
+      const p = join(ctx.R, LO(ctx).docs, 'reviews.log'); mkdirSync(dirname(p), { recursive: true });
+      appendFileSync(p, `${ctx.state.review.at} ${head.slice(0, 7)} ${o.tool}: ${o.findings} found, ${o.fixed} fixed${o.left ? '; left: ' + String(o.left).replace(/\s+/g, ' ') : ''}\n`);
+      console.log(`review recorded for ${head.slice(0, 7)}`); return 0;
+    }
+    case 'watch': {
+      if (!(ctx.adapter.watch || []).length) { console.log('no production checks: add "watch": [{"cmd": "curl -fsS https://<site>/health", "msg": "site up"}] to .claude/gate.json'); return 1; }
+      const f = watch(ctx); f.forEach((x) => console.log('  ' + x)); console.log(`gate watch: ${f.length} failing of ${ctx.adapter.watch.length}`); return f.length ? 1 : 0;
+    }
     case 'traps': { traps(ctx).forEach((t) => console.log('- ' + t)); return 0; }
     case 'qa': return qa(ctx, args);
-    case 'check': { const p = check(ctx, args[0] || ''); p.forEach((x) => console.log('  ' + x)); console.log(`fw check${args[0] ? ' ' + args[0] : ''}: ${p.length} problem(s), ${Object.keys(ctx.reg.functions).length} function(s)`); return p.length ? 1 : 0; }
+    case 'check': { const p = check(ctx, args[0] || ''); p.forEach((x) => console.log('  ' + x)); console.log(`gate check${args[0] ? ' ' + args[0] : ''}: ${p.length} problem(s), ${Object.keys(ctx.reg.functions).length} function(s)`); return p.length ? 1 : 0; }
     case 'next': {
       const n = next(ctx); if (!n) { console.log('nothing open'); return 0; }
       console.log(`${n.t.id}: ${n.t.title}  [group ${n.g.id}, feature ${n.f.id}]`);
-      if (!n.g.plan) console.log(`  no token plan: fw plan ${n.g.id} budget=<tokens> model=<m> effort=<e> tools=<a,b>`);
+      if (!n.g.plan) console.log(`  no token plan: gate plan ${n.g.id} budget=<tokens> model=<m> effort=<e> tools=<a,b>`);
       for (const id of n.t.functions) console.log(`  ${id} (${ctx.reg.functions[id].status}): ${needs(ctx, id)}`);
       batchHints(ctx).forEach((h) => console.log('  ' + h));
       return 0;
@@ -787,7 +1052,7 @@ export function main(argv) {
     }
     case 'map': {
       const [id, ...rest] = args; const o = kv(rest);
-      if (!id || !o.feature || !o.title) { console.log('fw map <fn> feature=<feature> title="..."'); return 1; }
+      if (!id || !o.feature || !o.title) { console.log('gate map <fn> feature=<feature> title="..."'); return 1; }
       if (ctx.reg.functions[id]) { console.log(id + ' exists'); return 1; }
       if (!ctx.reg.features.some((f) => f.id === o.feature)) ctx.reg.features.push({ id: o.feature, title: o.feature, value: 'medium', groups: [] });
       ctx.reg.functions[id] = { feature: o.feature, title: o.title, status: 'mapped' }; save(); console.log('mapped ' + id); return 0;
@@ -815,24 +1080,24 @@ export function main(argv) {
         const why = raiseCheck({ budget: cur, raises: t.raises || 0 }, n, o, changed); if (why) { console.log('raise refused: ' + why); return 1; }
         t.raises = (t.raises || 0) + 1; }
       if (first) t.budget0 = first; t.budget = n; if (o.why) t.budgetWhy = o.why;
-      if (raise) { const p = join(ctx.R, 'docs', 'fw', 'IMPROVEMENTS.md'); mkdirSync(dirname(p), { recursive: true }); const c = (s) => String(s).replace(/\s+/g, ' ');
-        appendFileSync(p, `- ${new Date().toISOString().slice(0, 10)} budget ${args[0]}: ${cur} -> ${n} (raise ${t.raises}, cause ${o.cause}). ${c(o.why)}${o.fix ? ' Fix: ' + c(o.fix) + '.' : ''} Approved by fw rule${o.owner ? ' and owner: ' + c(o.owner) : ''}.
+      if (raise) { const p = join(ctx.R, LO(ctx).docs, 'IMPROVEMENTS.md'); mkdirSync(dirname(p), { recursive: true }); const c = (s) => String(s).replace(/\s+/g, ' ');
+        appendFileSync(p, `- ${new Date().toISOString().slice(0, 10)} budget ${args[0]}: ${cur} -> ${n} (raise ${t.raises}, cause ${o.cause}). ${c(o.why)}${o.fix ? ' Fix: ' + c(o.fix) + '.' : ''} Approved by gate rule${o.owner ? ' and owner: ' + c(o.owner) : ''}.
 `); }
       if (adhoc) writeJson(ctx.statePath, ctx.state); else save(); console.log(`budget ${args[0]}: ${n}`); return 0;
     }
     case 'start': {
       if (args[0] === 'adhoc') {
-        const reason = args.slice(1).join(' ').trim(); if (reason.length < 8) { console.log('say why: fw start adhoc "<reason>"'); return 1; }
+        const reason = args.slice(1).join(' ').trim(); if (reason.length < 8) { console.log('say why: gate start adhoc "<reason>"'); return 1; }
         const ab = Number(kv(args.slice(1)).budget) || ADHOC_BUDGET; const why = args.slice(1).filter((w) => !/^budget=/.test(w)).join(' ').trim();
-        ctx.state.active = { id: 'adhoc', reason: why, budget: ab, at: new Date().toISOString() }; excuse(ctx, 'adhoc', why); console.log(`adhoc budget: ${ab} (fw start adhoc "<reason>" budget=N to change; edits stop at ${HARD}x)`);
+        ctx.state.active = { id: 'adhoc', reason: why, budget: ab, at: new Date().toISOString() }; excuse(ctx, 'adhoc', why); console.log(`adhoc budget: ${ab} (gate start adhoc "<reason>" budget=N to change; edits stop at ${HARD}x)`);
       } else {
         const x = groupOf(ctx.reg, args[0]); if (!x) { console.log('unknown task ' + args[0]); return 1; }
         const ap = [...actorBook(ctx).problems, ...(x.t.functions || []).flatMap((n) => actorProblems(ctx, n, ctx.reg.functions[n] || {}))];
         if (ap.length) { console.log('actors gate: name who uses each function and where, from the actors file, before any work:'); ap.forEach((q) => console.log('  ' + q)); return 1; }
-        if (!x.g.plan) { console.log(`group ${x.g.id} has no token plan; decide one first: fw plan ${x.g.id} budget=... model=... effort=... tools=...`); return 1; }
+        if (!x.g.plan) { console.log(`group ${x.g.id} has no token plan; decide one first: gate plan ${x.g.id} budget=... model=... effort=... tools=...`); return 1; }
         const med = medianSpend(ctx);
-        if (!x.t.budget) { console.log(`task ${x.t.id} has no token budget. Recent tasks cost a median of ${med || 'unknown'}; set one: fw budget ${x.t.id} <tokens>`); return 1; }
-        if (med && x.t.budget < 0.5 * med && !x.t.budgetWhy) { console.log(`budget ${x.t.budget} is under half the recent median (${med}). Raise it, or keep it with a reason: fw budget ${x.t.id} ${x.t.budget} why="<why this one is smaller>"`); return 1; }
+        if (!x.t.budget) { console.log(`task ${x.t.id} has no token budget. Recent tasks cost a median of ${med || 'unknown'}; set one: gate budget ${x.t.id} <tokens>`); return 1; }
+        if (med && x.t.budget < 0.5 * med && !x.t.budgetWhy) { console.log(`budget ${x.t.budget} is under half the recent median (${med}). Raise it, or keep it with a reason: gate budget ${x.t.id} ${x.t.budget} why="<why this one is smaller>"`); return 1; }
         console.log(`budget ${x.t.budget} (recent median ${med || 'unknown'}); edits stop at ${Math.round(HARD * x.t.budget)}`);
         x.t.status = 'active'; save(); ctx.state.active = { id: x.t.id, group: x.g.id, at: new Date().toISOString() };
       }
@@ -843,7 +1108,7 @@ export function main(argv) {
     case 'set': {
       const [id, st] = args; const fn = ctx.reg.functions[id]; if (!fn) { console.log('unknown function ' + id); return 1; }
       const o = kv(args.slice(2)); if (o.code) fn.code = [...new Set([...(fn.code || []), ...o.code.split(',').map((c) => c.trim()).filter(Boolean)])];
-      if (rank(st) >= rank('proven')) { console.log('proven comes only from fw prove, shipped only from fw ship after a deploy'); return 1; }
+      if (rank(st) >= rank('proven')) { console.log('proven comes only from gate prove, shipped only from gate ship after a deploy'); return 1; }
       const p = checkFn(ctx, id, fn, st); if (p.length) { p.forEach((x) => console.log('  ' + x)); return 1; }
       fn.status = st; save(); console.log(`${id}: ${st}`); return 0;
     }
@@ -866,41 +1131,41 @@ export function main(argv) {
     case 'prove': {
       const o = {}; for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) { const k = args[i].slice(2); o[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; }
       const needed = Object.values(ctx.reg.functions).some((f) => rank(f.status) >= rank('built') && (f.criteria || []).some((c) => parseTest(c.test)?.pack === o.pack));
-      if (!needed) { console.log(`fw prove ${o.pack}: no built function has ${o.pack} criteria`); return 0; }
+      if (!needed) { console.log(`gate prove ${o.pack}: no built function has ${o.pack} criteria`); return 0; }
       const out = prove(ctx, o.pack, typeof o.from === 'string' ? o.from : null, !!o.run);
-      console.log(`fw prove ${o.pack}: ${out.proven.length} newly proven${out.proven.length ? ' (' + out.proven.join(', ') + ')' : ''}; ${out.short.length} unproven`);
+      console.log(`gate prove ${o.pack}: ${out.proven.length} newly proven${out.proven.length ? ' (' + out.proven.join(', ') + ')' : ''}; ${out.short.length} unproven`);
       out.short.forEach((x) => console.log('  ' + x)); return out.short.length ? 1 : 0;
     }
     case 'ship': { let n = 0; for (const [id, fn] of Object.entries(ctx.reg.functions)) if (fn.status === 'proven' && !proofState(ctx, id).missing.length) { fn.status = 'shipped'; n++; } save();
       try { const head = execSync('git rev-parse HEAD', { cwd: ctx.R, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
         ctx.state.shipped = Object.fromEntries(Object.keys(ctx.packs).map((k) => [k, head])); writeJson(ctx.statePath, ctx.state); } catch { /* not a git tree */ }
-      console.log(`fw ship: ${n} function(s) shipped`); return 0; }
+      console.log(`gate ship: ${n} function(s) shipped`); return 0; }
     case 'tests': {
       const o = kv(args.slice(1)); const list = changedTests(ctx, args[0], o.since);
-      if (!ctx.packs[args[0]]) { console.log('fw tests <pack> [since=<rev>]'); return 1; }
+      if (!ctx.packs[args[0]]) { console.log('gate tests <pack> [since=<rev>]'); return 1; }
       list.forEach((f) => console.log(f)); return 0;
     }
     case 'done': {
       const a = ctx.state.active; if (!a) { console.log('no open task'); return 1; }
       const sp = summaryPath(ctx, a); const bad = summaryCheck(existsSync(sp) ? readFileSync(sp, 'utf8') : '');
-      if (bad) { console.log(`fw done needs the owner's summary in ${relative(ctx.R, sp).replace(/\\/g, '/')}: ${bad}\n${SUMMARY_FORMAT}`); return 1; }
+      if (bad) { console.log(`gate done needs the owner's summary in ${relative(ctx.R, sp).replace(/\\/g, '/')}: ${bad}\n${SUMMARY_FORMAT}`); return 1; }
       if (a.id !== 'adhoc') { const x = groupOf(ctx.reg, a.id); const short = x.t.functions.filter((n) => rank(ctx.reg.functions[n].status) < rank('proven'));
         if (short.length) { console.log('not proven yet: ' + short.join(', ')); return 1; } x.t.status = 'done'; save(); }
       delete ctx.state.active; writeJson(ctx.statePath, ctx.state); console.log('closed ' + a.id);
       console.log('Give the owner this summary as your closing message, as written, once:\n' + readFileSync(sp, 'utf8').trim()); return 0;
     }
-    case 'scan': { const stage = args[0] === '--stage' ? args[1] : 'commit'; const f = scan(ctx, stage); f.forEach((x) => console.log(x)); console.log(`fw scan ${stage}: ${f.length} failing`); return f.length ? 1 : 0; }
+    case 'scan': { const stage = args[0] === '--stage' ? args[1] : 'commit'; const f = scan(ctx, stage); f.forEach((x) => console.log(x)); console.log(`gate scan ${stage}: ${f.length} failing`); return f.length ? 1 : 0; }
     case 'report': {
       const c = {}; for (const fn of Object.values(ctx.reg.functions)) c[fn.status] = (c[fn.status] || 0) + 1;
       console.log('functions: ' + STATUSES.map((s) => `${s} ${c[s] || 0}`).join(', '));
       const L = ledger(ctx); const seen = new Set();
       for (const x of tasks(ctx.reg)) if (x.g.plan && !seen.has(x.g.id)) { seen.add(x.g.id); console.log(`group ${x.g.id}: spent ${L.filter((r) => r.group === x.g.id).reduce((n, r) => n + r.cost, 0)} of ${x.g.plan.budget}`); }
-      const ex = join(ctx.R, ctx.adapter.excuses || 'docs/fw/excuses.log');
+      const ex = join(ctx.R, ctx.adapter.excuses || `${LO(ctx).docs}/excuses.log`);
       console.log(`excuses: ${existsSync(ex) ? readFileSync(ex, 'utf8').split('\n').filter(Boolean).length : 0}; spend outside any group: ${L.filter((r) => !r.group).reduce((n, r) => n + r.cost, 0)}`);
       return 0;
     }
     default:
-      console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 22).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+      console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 28).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
       return cmd ? 1 : 0;
   }
 }

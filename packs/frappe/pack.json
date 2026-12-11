@@ -21,7 +21,7 @@
   ],
   "results": [
     {
-      "parser": "fw-line",
+      "parser": "gate-line",
       "file": ".ci/server-tests.log"
     }
   ],
@@ -40,7 +40,7 @@
     ],
     "static": [
       {
-        "cmd": "fw:rules",
+        "cmd": "gate:rules",
         "stage": "commit"
       }
     ]
@@ -52,7 +52,7 @@
     },
     {
       "re": "allow_guest\\s*=\\s*True",
-      "msg": "guest endpoint; needs an owner decision and a rate limit (add fw-ok: <reason>)"
+      "msg": "guest endpoint; needs an owner decision and a rate limit (add gate-ok: <reason>)"
     },
     {
       "re": "get_(all|list)\\([^)]*fields\\s*=\\s*\\[[^\\]]*[\"'](count|max|min|sum|avg)\\(",
