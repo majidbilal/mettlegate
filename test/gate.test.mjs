@@ -97,6 +97,17 @@ test('commit gate refuses an invalid registry; FW_OK excuses once and logs', () 
   assert.equal(fw.preBash(ctx, { tool_input: { command: 'git status' } }), null);
 });
 
+test('every excuse names an owner: GATE_OWNER in the command, else git user.name, else unknown', () => {
+  const R = project(); const ctx = setup(R, fn({ criteria: [] }));
+  ctx.adapter.scanOnCommit = false;
+  assert.equal(fw.preBash(ctx, { tool_input: { command: 'GATE_OWNER="release lead" GATE_OK="pilot registry fix" git commit -m x' } }), null);
+  assert.equal(fw.preBash(ctx, { tool_input: { command: 'GATE_OK="second fix here" git commit -m x' } }), null);
+  const lines = readFileSync(join(R, 'docs/gate/excuses.log'), 'utf8').trim().split('\n');
+  assert.match(lines[0], /gate "pilot registry fix" owner=release lead$/);
+  assert.match(lines[1], /gate "second fix here" owner=\S/);
+  assert.match(fw.preBash(ctx, { tool_input: { command: 'git commit -m x' } }), /refused/, 'the override does not carry to the next command');
+});
+
 test('rules scan finds risky code and skips fw-ok lines', () => {
   const R = project(); const ctx = setup(R);
   ctx.adapter.scanOnCommit = true;

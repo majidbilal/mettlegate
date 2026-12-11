@@ -42,7 +42,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.7.1';
+export const VERSION = '0.7.2';
 export const STATUSES = ['mapped', 'specced', 'designed', 'built', 'proven', 'shipped'];
 const KINDS = ['happy', 'deny', 'scope', 'audit', 'validation', 'state'];
 const DATA = ['none', 'money', 'personal', 'secret'];
@@ -633,9 +633,14 @@ const AUDIT_HELP = (doc) => `Run the five checks on the code being shipped and f
   'Only if this ships no code (e.g. a rules-only deploy already audited): SECURITY_OK="<why>" in the command (logged).';
 
 // ---------- hooks ----------
-function excuse(ctx, kind, text) {
+// every excuse names an owner: GATE_OWNER="<name>" in the command, else git user.name, else "unknown" (v0.7.2)
+function excuseOwner(ctx, cmd = '') {
+  const m = /\bGATE_OWNER=("[^"]+"|'[^']+'|\S+)/.exec(cmd);
+  return (m ? m[1].replace(/^["']|["']$/g, '') : gitOut(ctx.R, 'config', 'user.name') || 'unknown').replace(/\s+/g, ' ').slice(0, 60);
+}
+function excuse(ctx, kind, text, cmd = '') {
   const p = join(ctx.R, ctx.adapter.excuses || `${LO(ctx).docs}/excuses.log`); mkdirSync(dirname(p), { recursive: true });
-  appendFileSync(p, `${new Date().toISOString().slice(0, 16)} ${kind} ${text.replace(/\s+/g, ' ').slice(0, 200)}\n`);
+  appendFileSync(p, `${new Date().toISOString().slice(0, 16)} ${kind} ${text.replace(/\s+/g, ' ').slice(0, 200)} owner=${excuseOwner(ctx, cmd)}\n`);
 }
 const INIT = 'node "' + norm(join(HOME_GATE, 'gate.mjs')) + '" init';
 // a project with a stack this framework knows but no adapter is refused until it runs gate init
@@ -695,14 +700,14 @@ export function preBash(ctx, input) {
   const over = budgetGate(ctx, input, null); if (over) return over; // GATE_OK does not lift the budget; only gate budget why= does
   if (!commit && !push && !deploy) return null;
   // security is excused only by SECURITY_OK, never by GATE_OK
-  const secOk = /\bSECURITY_OK=("[^"]{8,}"|'[^']{8,}')/.exec(cmd); if (secOk) excuse(ctx, 'security', secOk[1]);
+  const secOk = /\bSECURITY_OK=("[^"]{8,}"|'[^']{8,}')/.exec(cmd); if (secOk) excuse(ctx, 'security', secOk[1], cmd);
   if (commit && !secOk && auditCfg(ctx).secrets !== false) {
     const s = stagedSecrets(ctx, /\bcommit\b[^|;&\n]*\s-(a\w*|-all)\b/.test(cmd));
     if (s.length) return `Security gate (commit) refused:\n  ${s.slice(0, 8).join('\n  ')}\nMove secrets to env vars (value in a gitignored .env, name in .env.example); if one was ever pushed, rotate it. A real false positive: SECURITY_OK="<why>" on that line or in the command.`;
   }
   const audit = () => { if (!deploy || secOk) return null; const a = auditProblem(ctx); return a ? `Security gate (deploy) refused: ${a}.\n${AUDIT_HELP(auditCfg(ctx).doc)}` : null; };
   const shipped = (r) => { if (!r && deploy) { ctx.state.deploy = { at: new Date().toISOString(), cmd: cmd.slice(0, 120) }; writeJson(ctx.statePath, ctx.state); } return r; };
-  if (ok) { excuse(ctx, 'gate', ok[1]); return shipped(audit()); }
+  if (ok) { excuse(ctx, 'gate', ok[1], cmd); return shipped(audit()); }
   if (deploy) { const dirty = uncommittedCode(ctx); if (dirty.length) return `Build framework gate (deploy) refused: commit the app code first (a deploy ships commits): ${dirty.slice(0, 8).join(', ')}`;
     const pf = preflight(ctx); if (pf.length) return `Build framework gate (deploy) refused before spending a deploy:\n  ${pf.join('\n  ')}`;
     const a = audit(); if (a) return a; }

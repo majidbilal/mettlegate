@@ -117,6 +117,9 @@ Sometimes a gate is wrong for the moment. You can skip it once, with a reason, a
 | The security gate | `SECURITY_OK="<reason>"` | For a deploy that ships no code |
 | A task, for small one-off work | `gate start adhoc "<reason>"` | |
 
+A skip covers that one command only; the next command meets the gate again.
+Each logged skip names an owner: `GATE_OWNER="<name>"` in the command, otherwise your git `user.name`.
+
 `gate hub` counts excuses. If the same gate keeps getting skipped, that gate or its test needs fixing.
 
 ## Settings
