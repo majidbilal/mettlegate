@@ -22,13 +22,15 @@
 //   gate qa <suite> pilot|full budget=N tool=a,b -- <cmd>   test-tool run: full refused until a pilot of the same tool code passed;
 //                                             exit 3 from the tool = flaw in the method (logged, blocks full runs); step token budget enforced
 //   gate study <task> files=<globs> notes="..."  record what a task touches and depends on (needed before its first code edit)
-//   gate review tool=<t> findings=<n> fixed=<n> record the review of HEAD (a push needs one)
+//   gate review tool=<t> findings=<n> fixed=<n> decay="<a>" record the review of HEAD (a push needs one)
+//   gate renew why="<what is left>"               keep a task open past 7 days or 48 idle hours (logged)
+//   gate left ok why="<reason>"                  acknowledge review findings left over 30 days ago (logged)
 //   gate watch                                  run the adapter's production checks after a deploy
 //   gate hub [--all] [--json]                   what needs action: work, tokens, release, review, production, connectors
 //   gate hook pre-edit|pre-bash|stop|session    Claude Code hooks (hook JSON on stdin)
 import { createHash } from 'node:crypto';
 import { execSync, execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync, statSync, copyFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync, statSync, copyFileSync, renameSync } from 'node:fs';
 import { dirname, join, relative, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
@@ -42,7 +44,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.7.3';
+export const VERSION = '0.8.0';
 export const STATUSES = ['mapped', 'specced', 'designed', 'built', 'proven', 'shipped'];
 const KINDS = ['happy', 'deny', 'scope', 'audit', 'validation', 'state'];
 const DATA = ['none', 'money', 'personal', 'secret'];
@@ -374,7 +376,30 @@ export function contextTokens(path) {
 }
 export const AUTO_COMPACT = 100000; // owner trial 2026-12-03: compact at the 100k minimum; restore 200000 if work gets worse
 const ledgerPath = (ctx) => join(ctx.R, '.claude', LO(ctx).state, 'ledger.jsonl');
-function ledger(ctx) { const p = ledgerPath(ctx); return existsSync(p) ? readFileSync(p, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []; }
+// v0.8.0: a bad line (a crash mid-write) is skipped instead of breaking every hook; rollLedger keeps the file short
+export function ledger(ctx) {
+  const p = ledgerPath(ctx); const out = [];
+  if (existsSync(p)) for (const l of readFileSync(p, 'utf8').split('\n')) { if (!l.trim()) continue; try { const r = JSON.parse(l); if (r && typeof r === 'object') out.push(r); } catch { /* skipped */ } }
+  return out;
+}
+// v0.8.0: past LEDGER_KEEP lines, rows older than 30 days (not the open task's) fold into one total per task and group,
+// so budgets and the median stay right while the file stops growing; the raw rows move to ledger.old.jsonl, which nothing reads
+export const LEDGER_KEEP = 2000;
+export function rollLedger(ctx, now = Date.now()) {
+  const p = ledgerPath(ctx); if (!existsSync(p)) return 0;
+  const raw = readFileSync(p, 'utf8').split('\n').filter((l) => l.trim()); if (raw.length <= LEDGER_KEEP) return 0;
+  const cut = new Date(now - 30 * 86400000).toISOString().slice(0, 16); const act = ctx.state.active?.id;
+  const keep = [], old = [], sums = new Map();
+  for (const l of raw) { let r; try { r = JSON.parse(l); } catch { old.push(l); continue; }
+    if (!(String(r.at) < cut) || (act && r.task === act)) { keep.push(l); continue; }
+    if (!r.rolled) old.push(l);
+    const k = `${r.task || ''}|${r.group || ''}`; const t = sums.get(k) || { at: r.at, task: r.task || null, group: r.group || null, cost: 0, rolled: 0 };
+    t.cost += r.cost || 0; t.rolled += r.rolled || 1; if (r.at > t.at) t.at = r.at; sums.set(k, t); }
+  if (!sums.size) return 0;
+  if (old.length) appendFileSync(join(dirname(p), 'ledger.old.jsonl'), old.join('\n') + '\n');
+  writeFileSync(p + '.tmp', [...[...sums.values()].map((x) => JSON.stringify(x)), ...keep].join('\n') + '\n'); renameSync(p + '.tmp', p);
+  return old.length;
+}
 
 // ---------- live budget (checked on every edit and command, not only at turn end) ----------
 export const ADHOC_BUDGET = 300000, HARD = 1; // owner 2026-12-09: stop at the budget itself, every call, not at 1.5x
@@ -605,16 +630,32 @@ export function stagedSecrets(ctx, all = false) {
   }
   return out;
 }
-// null when the audit is current: dated, newer than the last commit, within maxDays, all five checks named, no open failure
+// v0.8.0: files whose change needs a fresh audit: dependency manifests and lockfiles, env and container files, security rules, and auth-ish names
+export const SEC_FILE = /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|requirements[^/]*\.txt|Pipfile(\.lock)?|poetry\.lock|pyproject\.toml|uv\.lock|go\.(mod|sum)|Cargo\.(toml|lock)|Gemfile(\.lock)?|composer\.(json|lock)|build\.gradle(\.kts)?|gradle\.lockfile|libs\.versions\.toml|pom\.xml|Podfile(\.lock)?|Package\.resolved|pubspec\.(yaml|lock)|\.env[^/]*|Dockerfile[^/]*|[^/]*\.rules|AndroidManifest\.xml)$|auth|login|session|token|secret|passw|crypt|permission|payment|billing|webhook/i;
+// v0.8.0: security-relevant files changed since the audit doc was last committed (committed or not); null when git cannot tell
+// a stylesheet or image named login.css or auth.svg is not a security change
+export const STYLE_FILE = /\.(css|scss|sass|less|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|md)$/i;
+export function auditDrift(ctx, doc) {
+  const g = (...x) => spawnSync('git', x, { cwd: ctx.R, encoding: 'utf8' });
+  const st = g('status', '--porcelain', '--', doc); if (st.status !== 0) return null;
+  if (st.stdout.trim()) return []; // the audit is being written now
+  const c = g('log', '-1', '--format=%H', '--', doc).stdout.trim(); if (!c) return null;
+  const files = new Set([...g('diff', '--name-only', c, 'HEAD').stdout.split('\n'), ...g('diff', '--name-only', 'HEAD').stdout.split('\n')].map((f) => f.trim()).filter(Boolean));
+  return [...files].filter((f) => f !== doc && SEC_FILE.test(f) && !STYLE_FILE.test(f));
+}
+// null when the audit is current: dated within maxDays (by its newest dated entry, not the file's saved time), no security-relevant
+// file changed since it was committed (v0.8.0; outside git: newer than the last commit), all five checks named, no open failure
 export function auditProblem(ctx, now = Date.now()) {
   const a = auditCfg(ctx); const p = join(ctx.R, a.doc);
   if (!existsSync(p)) return `${a.doc} is missing`;
-  const t = statSync(p).mtimeMs;
-  const r = spawnSync('git', ['log', '-1', '--format=%ct'], { cwd: ctx.R, encoding: 'utf8' });
-  const last = r.status === 0 ? Number(r.stdout.trim() || 0) * 1000 : 0;
-  if (t < last) return `${a.doc} is older than the last commit`;
-  if (now - t > a.maxDays * 86400000) return `${a.doc} is older than ${a.maxDays} days`;
   const text = readFileSync(p, 'utf8');
+  const drift = auditDrift(ctx, a.doc);
+  if (drift === null) { const r = spawnSync('git', ['log', '-1', '--format=%ct'], { cwd: ctx.R, encoding: 'utf8' });
+    const last = r.status === 0 ? Number(r.stdout.trim() || 0) * 1000 : 0; if (statSync(p).mtimeMs < last) return `${a.doc} is older than the last commit`; }
+  else if (drift.length) return `${a.doc} predates security-relevant changes: ${drift.slice(0, 5).join(', ')}${drift.length > 5 ? ` and ${drift.length - 5} more` : ''}`;
+  const dates = [...text.matchAll(/\d{4}-\d{2}-\d{2}/g)].map((m) => Date.parse(m[0] + 'T23:59:59Z')).filter((x) => x <= now + 86400000);
+  const t = dates.length ? Math.max(...dates) : statSync(p).mtimeMs;
+  if (now - t > a.maxDays * 86400000) return `${a.doc} is older than ${a.maxDays} days`;
   // the newest dated entry: a heading with a date; with no dated heading, the whole file
   const heads = [...text.matchAll(/^#+ .*?(\d{4}-\d{2}-\d{2}).*$/gm)];
   if (!heads.length && !/\d{4}-\d{2}-\d{2}/.test(text)) return `${a.doc} has no dated entry`;
@@ -640,7 +681,7 @@ function excuseOwner(ctx, cmd = '') {
 }
 function excuse(ctx, kind, text, cmd = '', refused = null) {
   const p = join(ctx.R, ctx.adapter.excuses || `${LO(ctx).docs}/excuses.log`); mkdirSync(dirname(p), { recursive: true });
-  appendFileSync(p, `${new Date().toISOString().slice(0, 16)} ${kind} ${text.replace(/\s+/g, ' ').slice(0, 200)}${refused ? ` refused=${refused.join(',')}` : ''} owner=${excuseOwner(ctx, cmd)}\n`);
+  appendFileSync(p, `${new Date().toISOString().slice(0, 16)} ${kind} ${text.replace(/\s+/g, ' ').slice(0, 200)} task=${ctx.state.active?.id || 'none'}${refused ? ` refused=${refused.join(',')}` : ''} owner=${excuseOwner(ctx, cmd)}\n`);
 }
 const INIT = 'node "' + norm(join(HOME_GATE, 'gate.mjs')) + '" init';
 // a project with a stack this framework knows but no adapter is refused until it runs gate init
@@ -651,6 +692,18 @@ function unadopted(dir) {
   return Object.keys(d.packs).length ? { root: g, packs: d.packs } : null;
 }
 
+// v0.8.0: a task left open owns the budget and the edits, so the ledger lies; past openDays since start or renewal, or idleHours
+// since its last ledger row, app-code edits wait for "gate renew why=..." or "gate done". Adapter: "staleTask": { openDays, idleHours }
+const iso = (t) => Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(t) ? t : t + 'Z');
+export function staleTask(ctx, now = Date.now()) {
+  const a = ctx.state.active; if (!a || !a.at) return null;
+  const c = { openDays: 7, idleHours: 48, ...(ctx.adapter.staleTask || {}) }; if (c.openDays === 0) return null;
+  const from = iso(a.renewed || a.at); if (!Number.isFinite(from)) return null;
+  const last = ledger(ctx).filter((r) => r.task === a.id && r.at).reduce((m, r) => Math.max(m, iso(r.at)), from);
+  const open = (now - from) / 86400000, idle = (now - last) / 3600000;
+  const why = open > c.openDays ? `open ${Math.floor(open)} days` : idle > c.idleHours ? `idle ${Math.floor(idle)} hours` : null;
+  return why ? `Build framework: task ${a.id} has been ${why}, so its budget and ledger may be catching unrelated work. Still the same work: gate renew why="<what is left>". Finished: gate done. Other work: gate done, then gate start.` : null;
+}
 export function preEdit(ctx, input) {
   const file = input.tool_input?.file_path || input.tool_input?.notebook_path; if (!file) return null;
   const rel = norm(relative(ctx.R, resolve(input.cwd || ctx.R, file))); if (rel.startsWith('..')) return null;
@@ -658,6 +711,7 @@ export function preEdit(ctx, input) {
   if (!Object.values(ctx.packs).some((p) => matches(rel, p.codeGlobs) && !matches(rel, p.ignoreGlobs))) return null;
   const a = ctx.state.active;
   if (!a) return `Build framework: ${rel} is app code and no task is open. Run "gate next", then "gate start <task>" (or gate start adhoc "<reason>" for work outside the registry; it is logged).`;
+  const stale = staleTask(ctx); if (stale) return stale;
   if (a.id === 'adhoc') return null;
   const x = groupOf(ctx.reg, a.id); if (!x) return `Build framework: the open task ${a.id} is gone from the registry; start another.`;
   const behind = x.t.functions.filter((n) => rank(ctx.reg.functions[n]?.status) < rank('specced'));
@@ -752,6 +806,7 @@ export function stopHook(ctx, input) {
   for (const [f, to, who] of parts) { const r = transcriptTokens(input.transcript_path, f, to); if (to === Infinity) lines = r.lines; const t = r.t;
     if (t && cost(t) > 0) { mkdirSync(dirname(ledgerPath(ctx)), { recursive: true });
       appendFileSync(ledgerPath(ctx), JSON.stringify({ at: new Date().toISOString().slice(0, 16), session: String(key).slice(0, 8), task: who?.id || null, group: who?.group || null, ...t, cost: cost(t) }) + '\n'); } }
+  try { rollLedger(ctx); } catch { /* never block a stop on housekeeping */ }
   s.marks[key] = lines;
   if (!input.stop_hook_active) {
     const d = s.deploy; if (d && (!s.watch || s.watch.at < d.at) && !s.asked['watch:' + d.at]) { s.asked['watch:' + d.at] = true;
@@ -817,12 +872,14 @@ export function studyProblem(ctx, t, rel, isTest) {
   if (!isTest && !matches(rel, t.study.files)) return `Build framework: ${rel} is outside what task ${t.id} studied (${t.study.files.join(', ')}). Study it, then widen: gate study ${t.id} files=<globs> notes="..."`;
   return null;
 }
-// step 6: a push needs a recorded review of exactly the commit being pushed
+// step 6: a push needs a recorded review of exactly the commit being pushed, and the review answers the decay question (v0.8.0):
+// a review looks at the change today; this asks how it behaves after months of use, which is where gaps hide
+export const DECAY_Q = 'After months of use, what does this change pile up, let go stale, or let quietly become permanent, and who or what notices?';
 export function reviewProblem(ctx) {
   if (ctx.adapter.review !== true) return null;
   const head = gitOut(ctx.R, 'rev-parse', 'HEAD'); if (!head) return null;
   const r = ctx.state.review;
-  if (!r || r.head !== head) return `review: HEAD ${head.slice(0, 7)} has no recorded review. Review the commits being pushed (e.g. /code-review), fix what it finds, then: gate review tool=<what reviewed it> findings=<n> fixed=<n>`;
+  if (!r || r.head !== head) return `review: HEAD ${head.slice(0, 7)} has no recorded review. Review the commits being pushed (e.g. /code-review), fix what it finds, answer the decay question (${DECAY_Q}), then: gate review tool=<what reviewed it> findings=<n> fixed=<n> decay="<answer>"`;
   return null;
 }
 // step 7: a commit with app code also updates the handoff
@@ -861,22 +918,32 @@ function connectorItems(list, R) {
   }
   return out;
 }
+// v0.8.0: findings a review kept (left=) more than 30 days ago and not looked at since "gate left ok", so "left" is not a graveyard
+export function leftFindings(ctx, now = Date.now()) {
+  const p = join(ctx.R, LO(ctx).docs, 'reviews.log'); if (!existsSync(p)) return [];
+  const cut = new Date(now - 30 * 86400000).toISOString().slice(0, 16); const seen = ctx.state.leftSeen || '';
+  return readFileSync(p, 'utf8').split('\n').filter((l) => l.slice(0, 16) < cut && l.slice(0, 16) > seen && l.includes('; left: ')).map((l) => l.split('; left: ')[1].split('; decay: ')[0]);
+}
 export function projectStatus(ctx, now = Date.now()) {
   const fns = Object.values(ctx.reg.functions); const counts = Object.fromEntries(STATUSES.map((s) => [s, fns.filter((f) => f.status === s).length]));
   const a = ctx.state.active; const n = next(ctx); const L = ledger(ctx);
   const week = new Date(now - 7 * 86400000).toISOString().slice(0, 16);
   const b = taskBudget(ctx); const spent = b ? L.filter((r) => r.task === b.id).reduce((s, r) => s + (r.cost || 0), 0) : 0;
   const ex = join(ctx.R, ctx.adapter.excuses || `${LO(ctx).docs}/excuses.log`);
-  const excuses = existsSync(ex) ? readFileSync(ex, 'utf8').split('\n').filter((l) => l && l.slice(0, 16) >= week) : [];
+  const month = new Date(now - 30 * 86400000).toISOString().slice(0, 16);
+  const excuses30 = existsSync(ex) ? readFileSync(ex, 'utf8').split('\n').filter((l) => l && l.slice(0, 16) >= month) : [];
+  const excuses = excuses30.filter((l) => l.slice(0, 16) >= week);
   const head = gitOut(ctx.R, 'rev-parse', 'HEAD'); const rv = ctx.state.review;
   const unreviewed = ctx.adapter.review === true && head ? (rv?.head ? Number(gitOut(ctx.R, 'rev-list', '--count', `${rv.head}..HEAD`) || 0) : -1) : 0;
-  const hp = ctx.adapter.handoff && join(ctx.R, ctx.adapter.handoff);
+  // an older fw.json adapter has no handoff key: the hub still watches docs/HANDOFF.md if it exists
+  const hfile = ctx.adapter.handoff || (existsSync(join(ctx.R, 'docs/HANDOFF.md')) ? 'docs/HANDOFF.md' : null);
+  const hp = hfile && join(ctx.R, hfile);
   const s = {
     name: basename(ctx.R), path: norm(ctx.R), open: a ? a.id : null, next: n ? `${n.t.id} (${n.t.title})` : null, functions: counts,
     budget: b?.budget ? { task: b.id, spent, budget: b.budget } : null, spendWeek: L.filter((r) => r.at >= week).reduce((x, r) => x + (r.cost || 0), 0),
-    audit: auditProblem(ctx, now) || 'current', excusesWeek: excuses.length, excusesByCheck: excuseCounts(excuses), lastExcuse: excuses.at(-1) || null,
-    unreviewed, handoffDays: hp && existsSync(hp) ? Math.floor((now - statSync(hp).mtimeMs) / 86400000) : null,
-    deploy: ctx.state.deploy || null, watch: ctx.state.watch || null,
+    audit: auditProblem(ctx, now) || 'current', excusesWeek: excuses.length, excusesByCheck: excuseCounts(excuses), excusesByCheck30: excuseCounts(excuses30), lastExcuse: excuses.at(-1) || null,
+    unreviewed, handoffFile: hfile, handoffDays: hp && existsSync(hp) ? Math.floor((now - statSync(hp).mtimeMs) / 86400000) : null,
+    deploy: ctx.state.deploy || null, watch: ctx.state.watch || null, leftOld: leftFindings(ctx, now),
   };
   const act = [];
   if (s.budget && s.spent > 0.8 * s.budget.budget) act.push({ severity: 'high', title: `task ${s.budget.task} spent ${spent} of ${s.budget.budget} tokens` });
@@ -885,8 +952,18 @@ export function projectStatus(ctx, now = Date.now()) {
   if (s.audit !== 'current' && (s.deploy || ctx.adapter.deployMatch)) act.push({ severity: 'normal', title: `security audit: ${s.audit}` });
   if (unreviewed) act.push({ severity: 'normal', title: unreviewed < 0 ? 'no review recorded yet' : `${unreviewed} commit(s) not reviewed` });
   if (s.handoffDays === null && ctx.adapter.handoff) act.push({ severity: 'normal', title: `${ctx.adapter.handoff} is missing` });
+  // v0.8.0: a stale handoff misleads the next session as much as a missing one
+  else if (s.handoffDays > (ctx.adapter.handoffDays || 7)) act.push({ severity: 'normal', title: `${s.handoffFile} is ${s.handoffDays} days old; bring it up to date` });
+  if (s.leftOld.length) act.push({ severity: 'normal', title: `${s.leftOld.length} review finding(s) left over 30 days ago, e.g. "${s.leftOld[0].slice(0, 80)}": fix them, or keep them with gate left ok why="<reason>"` });
   // flagged per check, not repo-wide, so the check that keeps getting overridden names itself (v0.7.3)
-  for (const [k, c] of Object.entries(s.excusesByCheck)) if (c >= 3 && k !== 'none') act.push({ severity: 'normal', title: `${k} overridden ${c} times this week; fix the check or its test` });
+  // v0.8.0: also over a rolling 30 days, so a check overridden twice every week still names itself, and per task
+  // "unknown" is a GATE_OK line from before 0.7.3 (no refused=): there is no check to name, so it raises no flag
+  for (const [k, c30] of Object.entries(s.excusesByCheck30)) { if (k === 'none' || k === 'unknown') continue; const c = s.excusesByCheck[k] || 0;
+    const n = c >= 3 ? c : c30 >= 4 ? c30 : 0; if (!n) continue; const when = c >= 3 ? 'this week' : 'in 30 days';
+    act.push({ severity: 'normal', title: k === 'adhoc' ? `${n} ad hoc tasks ${when}; plan recurring work as real tasks with a budget`
+      : `${k} overridden ${n} times ${when}; fix the check or its test` }); }
+  if (a) { const n = excuses30.filter((l) => / gate /.test(l.slice(16, 22)) && l.includes(` task=${a.id} `)).length;
+    if (n >= 3) act.push({ severity: 'high', title: `task ${a.id} has needed ${n} overrides; re-plan it or fix what keeps refusing it` }); }
   s.action = act.concat(connectorItems(ctx.adapter.hub?.connectors, ctx.R));
   return s;
 }
@@ -1046,11 +1123,19 @@ export function main(argv) {
     }
     case 'review': {
       const o = kv(args); const head = gitOut(ctx.R, 'rev-parse', 'HEAD');
-      if (!head || !o.tool || !(Number(o.findings) >= 0) || !(Number(o.fixed) >= 0)) { console.log('gate review tool=<what reviewed it> findings=<n> fixed=<n> [left="<why the rest stay>"]'); return 1; }
+      if (!head || !o.tool || !(Number(o.findings) >= 0) || !(Number(o.fixed) >= 0)) { console.log('gate review tool=<what reviewed it> findings=<n> fixed=<n> decay="<answer>" [left="<why the rest stay>"]'); return 1; }
       if (Number(o.fixed) < Number(o.findings) && String(o.left || '').length < 8) { console.log(`${Number(o.findings) - Number(o.fixed)} finding(s) not fixed: fix them, or say why they stay: left="<why>"`); return 1; }
-      ctx.state.review = { head, at: new Date().toISOString().slice(0, 16), tool: o.tool, findings: Number(o.findings), fixed: Number(o.fixed), left: o.left || null }; writeJson(ctx.statePath, ctx.state);
+      if (String(o.decay || '').trim().length < 8) { console.log(`answer the decay question: ${DECAY_Q}\n  decay="<answer>" ("nothing: <why>" is an answer)`); return 1; }
+      // v0.8.0: what this review covers: since the last reviewed HEAD, else the last commit
+      const prev = ctx.state.review?.head && ctx.state.review.head !== head && spawnSync('git', ['merge-base', '--is-ancestor', ctx.state.review.head, 'HEAD'], { cwd: ctx.R }).status === 0 ? ctx.state.review.head : gitOut(ctx.R, 'rev-parse', 'HEAD~1');
+      const added = prev ? (gitOut(ctx.R, 'diff', '--name-only', '--diff-filter=A', prev, 'HEAD') || '').split('\n').filter(Boolean) : [];
+      const size = prev ? (gitOut(ctx.R, 'diff', '--shortstat', prev, 'HEAD') || '').replace(/ files? changed|insertions?|deletions?|[(),]/g, '').trim().replace(/\s+/g, ' ') : '';
+      // a "nothing" answer to a change that adds files must name what it checked among them, so the answer cannot be a stock line
+      if (added.length && /^\s*(nothing|none|no\b|n\/a)/i.test(o.decay) && !added.some((f) => String(o.decay).includes(basename(f)))) {
+        console.log(`decay="${o.decay}" but this change adds ${added.length} file(s): ${added.slice(0, 5).map((f) => basename(f)).join(', ')}${added.length > 5 ? ' ...' : ''}\n  name what each adds over time, or why it adds nothing (mention the file)`); return 1; }
+      ctx.state.review = { head, at: new Date().toISOString().slice(0, 16), tool: o.tool, findings: Number(o.findings), fixed: Number(o.fixed), left: o.left || null, decay: String(o.decay).replace(/\s+/g, ' ').slice(0, 300) }; writeJson(ctx.statePath, ctx.state);
       const p = join(ctx.R, LO(ctx).docs, 'reviews.log'); mkdirSync(dirname(p), { recursive: true });
-      appendFileSync(p, `${ctx.state.review.at} ${head.slice(0, 7)} ${o.tool}: ${o.findings} found, ${o.fixed} fixed${o.left ? '; left: ' + String(o.left).replace(/\s+/g, ' ') : ''}\n`);
+      appendFileSync(p, `${ctx.state.review.at} ${head.slice(0, 7)}${size ? ` [${size}]` : ''} ${o.tool}: ${o.findings} found, ${o.fixed} fixed${o.left ? '; left: ' + String(o.left).replace(/\s+/g, ' ') : ''}; decay: ${ctx.state.review.decay}\n`);
       console.log(`review recorded for ${head.slice(0, 7)}`); return 0;
     }
     case 'watch': {
@@ -1173,6 +1258,17 @@ export function main(argv) {
       if (!ctx.packs[args[0]]) { console.log('gate tests <pack> [since=<rev>]'); return 1; }
       list.forEach((f) => console.log(f)); return 0;
     }
+    case 'left': {
+      const o = kv(args.slice(1)); if (args[0] !== 'ok' || String(o.why || '').trim().length < 8) { console.log('gate left ok why="<why the findings kept over 30 days still stay>"'); return 1; }
+      ctx.state.leftSeen = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 16); writeJson(ctx.statePath, ctx.state); excuse(ctx, 'left', `"${o.why}"`);
+      console.log('kept: findings left before 30 days ago are acknowledged; newer ones come back when they pass 30 days'); return 0;
+    }
+    case 'renew': {
+      const a = ctx.state.active; if (!a) { console.log('no open task'); return 1; }
+      const o = kv(args); if (String(o.why || '').trim().length < 8) { console.log('gate renew why="<what is left of this task>"'); return 1; }
+      a.renewed = new Date().toISOString(); writeJson(ctx.statePath, ctx.state); excuse(ctx, 'renew', `${a.id} "${o.why}"`);
+      console.log(`renewed ${a.id}; the clock restarts (budget unchanged: gate budget ${a.id} <tokens> to change it)`); return 0;
+    }
     case 'done': {
       const a = ctx.state.active; if (!a) { console.log('no open task'); return 1; }
       const sp = summaryPath(ctx, a); const bad = summaryCheck(existsSync(sp) ? readFileSync(sp, 'utf8') : '');
@@ -1193,7 +1289,7 @@ export function main(argv) {
       return 0;
     }
     default:
-      console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 28).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+      console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1).filter((l, i, a) => a.slice(0, i + 1).every((x) => x.startsWith('//'))).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
       return cmd ? 1 : 0;
   }
 }

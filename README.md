@@ -39,7 +39,7 @@ output, the review of the exact commit, and a current security audit. You check 
 | 2 | **Study** | The agent has written down what the change touches and what depends on it | Before the first code edit |
 | 3 | **Build** | Edits stay inside the open task and the files it studied; screens wait for an approved design | On every edit |
 | 4 | **Prove** | A function is "proven" only from real test output, never by hand | Before commit and push |
-| 5 | **Review** | The exact commit being pushed has a recorded review | Before push |
+| 5 | **Review** | The exact commit being pushed has a recorded review, which answers the decay question: after months of use, what does this change pile up, let go stale, or let quietly become permanent? | Before push |
 | 6 | **Ship** | A current security audit covers all five checks; no secrets or `.env` are staged | Before commit and deploy |
 | 7 | **Watch** | Production is checked right after a deploy | After deploy |
 
@@ -77,10 +77,15 @@ gate start <task>            # open it (needs a token plan: gate plan <group> bu
 gate study <task> files="src/cart/**" notes="who calls it, what data it moves, what could break"
 # ... the agent writes tests and code ...
 gate prove --pack node-web --run       # run the tests; statuses move only on what they print
-gate review tool=code-review findings=2 fixed=2
+gate review tool=code-review findings=2 fixed=2 decay="nothing new is stored"
+gate renew why="deny test still to write"   # a task open over 7 days, or idle 48 hours, must be renewed or closed
 git push                     # allowed now
 gate watch                   # after a deploy: run your production checks
 ```
+
+The review's `decay` answer says what the change piles up, lets go stale, or lets quietly become permanent over months,
+and who notices. If the change adds files, an answer starting with "nothing" must name the files it checked. The review
+log also records the diff size.
 
 You mostly do not type these yourself. The agent sees each refusal, and the refusal says which command comes next.
 
@@ -122,7 +127,21 @@ Each logged skip names an owner: `GATE_OWNER="<name>"` in the command, otherwise
 
 Each `GATE_OK` line also records which checks it overrode (`refused=review,proof`; `none` if the skip was not needed).
 
-`gate hub` counts excuses per check, not across the repo. A check skipped 3 or more times in a week is flagged by name: that check or its test needs fixing.
+`gate hub` counts excuses per check, not across the repo. A check skipped 3 or more times in a week, or 4 or more times
+in 30 days, is flagged by name: that check or its test needs fixing. A task that needed 3 or more skips is flagged too.
+
+## What else the hub flags over time
+
+- **A stale task.** A task open over 7 days, or idle over 48 hours, refuses edits until `gate renew why="..."` (logged)
+  or `gate done`, so its budget and ledger do not quietly collect unrelated work.
+- **A stale audit.** The audit goes stale when security-relevant files change after its last commit (lockfiles,
+  manifests, `.env`, Dockerfiles, rules files, and paths with auth, session, token, payment and the like), or when its
+  newest date is older than `maxDays`. Saving the audit file without changing it no longer renews it.
+- **A stale handoff.** The handoff file older than 7 days (`handoffDays`).
+- **Findings left too long.** Review findings kept with `left=` over 30 days ago. Fix them, or acknowledge them with
+  `gate left ok why="..."` (logged).
+- **A long ledger.** Past 2,000 lines, rows older than 30 days are folded into one total per task, and the raw rows move
+  to `ledger.old.jsonl`. Totals stay the same. A torn line from a crash is skipped instead of breaking every hook.
 
 ## Settings
 
@@ -137,6 +156,8 @@ Each `GATE_OK` line also records which checks it overrode (`refused=review,proof
 | `screenCode` | Globs for screen code; a screen cannot be edited until its functions are marked designed | `[]` |
 | `watch` | `[{ "cmd": "curl -fsS https://your.site/health", "msg": "site up" }]`: production checks for `gate watch` | `[]` |
 | `audit` | Security audit file and age, e.g. `{ "doc": "docs/SECURITY_AUDIT.md", "maxDays": 30 }` | as shown |
+| `staleTask` | When an open task needs renewing, e.g. `{ "openDays": 7, "idleHours": 48 }`; `openDays: 0` turns it off | as shown |
+| `handoffDays` | Age at which the hub flags the handoff | `7` |
 | `hub.connectors` | Commands that feed `gate hub` | `[]` |
 
 ## Stacks

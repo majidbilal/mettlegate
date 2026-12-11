@@ -1,7 +1,7 @@
 // node --test test/*.test.mjs : the framework proves itself on a throwaway project.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, renameSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, renameSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -103,8 +103,8 @@ test('every excuse names an owner: GATE_OWNER in the command, else git user.name
   assert.equal(fw.preBash(ctx, { tool_input: { command: 'GATE_OWNER="release lead" GATE_OK="pilot registry fix" git commit -m x' } }), null);
   assert.equal(fw.preBash(ctx, { tool_input: { command: 'GATE_OK="second fix here" git commit -m x' } }), null);
   const lines = readFileSync(join(R, 'docs/gate/excuses.log'), 'utf8').trim().split('\n');
-  assert.match(lines[0], /gate "pilot registry fix" refused=registry owner=release lead$/);
-  assert.match(lines[1], /gate "second fix here" refused=\S+ owner=\S/);
+  assert.match(lines[0], /gate "pilot registry fix" task=\S+ refused=registry owner=release lead$/);
+  assert.match(lines[1], /gate "second fix here" task=\S+ refused=\S+ owner=\S/);
   assert.match(fw.preBash(ctx, { tool_input: { command: 'git commit -m x' } }), /refused/, 'the override does not carry to the next command');
 });
 
@@ -233,9 +233,9 @@ test('a task whose functions all shipped counts as done for next and after', () 
 test('budget: live spend refuses once over budget, hard-stops past 1.5x, reads stay allowed', () => {
   const R = project(); const ctx = setup(R);
   ctx.reg.features[0].groups[0].tasks[0].budget = 1000;
-  ctx.state.active = { id: 't1', group: 'g1', at: '2026-12-01T00:00' };
+  const recent = new Date(Date.now() - 3600000).toISOString().slice(0, 16); ctx.state.active = { id: 't1', group: 'g1', at: recent };
   const led = join(R, '.claude/gate/ledger.jsonl'); mkdirSync(join(R, '.claude/gate'), { recursive: true });
-  const spend = (n) => { writeFileSync(led, JSON.stringify({ at: '2026-12-01T01:00', task: 't1', cost: n }) + '\n'); delete ctx.state.live; };
+  const spend = (n) => { writeFileSync(led, JSON.stringify({ at: recent, task: 't1', cost: n }) + '\n'); delete ctx.state.live; };
   const edit = { tool_input: { file_path: join(R, 'app/app/api.py') }, cwd: R };
   const bash = (c) => ({ tool_input: { command: c }, cwd: R });
   spend(900); assert.equal(fw.preEdit(ctx, edit), null, 'under budget');
@@ -485,9 +485,10 @@ test('step 6: a push needs a recorded review of HEAD', () => {
   const { R, git, cli } = gitProject();
   assert.match(fw.reviewProblem(fw.load(R)), /no recorded review/);
   assert.match(cli('review', 'tool=code-review', 'findings=2', 'fixed=1').stdout, /not fixed/);
-  assert.equal(cli('review', 'tool=code-review', 'findings=2', 'fixed=1', 'left=style nit, kept on purpose').status, 0);
+  assert.match(cli('review', 'tool=code-review', 'findings=2', 'fixed=1', 'left=style nit, kept on purpose').stdout, /decay question/, 'a review must answer the decay question');
+  assert.equal(cli('review', 'tool=code-review', 'findings=2', 'fixed=1', 'left=style nit, kept on purpose', 'decay=logs grow; hub counts them weekly').status, 0);
   assert.equal(fw.reviewProblem(fw.load(R)), null);
-  assert.match(readFileSync(join(R, 'docs/gate/reviews.log'), 'utf8'), /code-review: 2 found, 1 fixed; left: style nit/);
+  assert.match(readFileSync(join(R, 'docs/gate/reviews.log'), 'utf8'), /code-review: 2 found, 1 fixed; left: style nit[^\n]*; decay: logs grow; hub counts them weekly/);
   writeFileSync(join(R, 'notes.txt'), 'x'); git('add', 'notes.txt'); git('commit', '-qm', 'two');
   assert.match(fw.reviewProblem(fw.load(R)), /no recorded review/, 'a new commit needs its own review');
   assert.match(fw.preBash(fw.load(R), { tool_input: { command: 'git push' }, cwd: R }) || '', /review: HEAD/);
@@ -525,4 +526,80 @@ test('gate hub: what needs action from gate records, plus connectors', () => {
   const out = cli('hub'); assert.equal(out.status, 0); assert.match(out.stdout, /needs action:[\s\S]*! production check failing[\s\S]*\[crashes\] https:\/\/example\.invalid\/c\/1/);
   const j = JSON.parse(cli('hub', '--json').stdout); assert.equal(j.projects[0].name, s.name);
   fw.remember(R); assert.ok(Object.keys(JSON.parse(readFileSync(join(HOME, 'gate/projects.json'), 'utf8'))).length >= 1);
+});
+
+test('v0.8.0: a bad ledger line is skipped, and an over-long ledger folds old rows into totals that still add up', () => {
+  const R = project(); const ctx = setup(R); const lp = join(R, '.claude/gate/ledger.jsonl'); mkdirSync(join(R, '.claude/gate'), { recursive: true });
+  const old = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 16);
+  const rows = []; for (let i = 0; i < fw.LEDGER_KEEP + 10; i++) rows.push(JSON.stringify({ at: old, task: i % 2 ? 't1' : 't2', group: 'g1', cost: 1 }));
+  writeFileSync(lp, rows.join('\n') + '\n{"at":"2026-12-1\n');
+  assert.equal(fw.ledger(ctx).length, fw.LEDGER_KEEP + 10, 'the torn last line is skipped, not fatal');
+  assert.equal(fw.rollLedger(ctx), fw.LEDGER_KEEP + 11, 'the torn line is archived with the old rows');
+  const after = fw.ledger(ctx); assert.equal(after.length, 2);
+  assert.equal(after.reduce((s, r) => s + r.cost, 0), fw.LEDGER_KEEP + 10, 'totals survive the fold');
+  assert.ok(existsSync(join(R, '.claude/gate/ledger.old.jsonl')));
+});
+
+test('v0.8.0: an audit goes stale when security-relevant files change after it, not when it is merely saved', () => {
+  const { R, git, ctx } = gitProject(); ctx.adapter.audit = ctx.adapter.audit || {};
+  writeFileSync(join(R, 'docs/SECURITY_AUDIT.md'), `# Audit ${new Date().toISOString().slice(0, 10)}\n`); git('add', '-A'); git('commit', '-qm', 'audit');
+  assert.deepEqual(fw.auditDrift(ctx, 'docs/SECURITY_AUDIT.md'), []);
+  writeFileSync(join(R, 'notes.txt'), 'x'); git('add', '-A'); git('commit', '-qm', 'notes');
+  assert.deepEqual(fw.auditDrift(ctx, 'docs/SECURITY_AUDIT.md'), [], 'a non-security commit does not age it');
+  writeFileSync(join(R, 'web/package.json'), '{"dependencies":{"vue":"3","left-pad":"1"}}'); git('add', '-A'); git('commit', '-qm', 'dep');
+  assert.deepEqual(fw.auditDrift(ctx, 'docs/SECURITY_AUDIT.md'), ['web/package.json']);
+});
+
+test('v0.8.0: a task open for days asks to be renewed or closed; gate renew restarts its clock', () => {
+  const { R, cli } = gitProject(); const c = fw.load(R);
+  c.state.active = { id: 't1', group: 'g1', at: new Date(Date.now() - 9 * 86400000).toISOString() }; mkdirSync(join(c.statePath, '..'), { recursive: true }); writeFileSync(c.statePath, JSON.stringify(c.state));
+  assert.match(fw.staleTask(fw.load(R)) || '', /task t1 has been[\s\S]*gate renew/);
+  assert.match(cli('renew', 'why=short').stdout, /why=/);
+  assert.equal(cli('renew', 'why=roles page still needs the deny test').status, 0);
+  assert.equal(fw.staleTask(fw.load(R)), null);
+  assert.match(readFileSync(join(R, 'docs/gate/excuses.log'), 'utf8'), / renew t1 "roles page still needs the deny test"/);
+});
+
+test('v0.8.0: overrides are also counted over 30 days and per task', () => {
+  const R = project(); setup(R); const p = join(R, 'docs/gate/excuses.log'); mkdirSync(join(R, 'docs/gate'), { recursive: true });
+  const d = (days) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 16);
+  writeFileSync(p, [2, 9, 16, 23].map((n, i) => `${d(n)} gate "reason number ${i}" task=none refused=review owner=x`).join('\n') + '\n');
+  let titles = fw.projectStatus(fw.load(R)).action.map((i) => i.title).join('\n');
+  assert.match(titles, /review overridden 4 times in 30 days/, 'once a week for a month still names the check');
+  const c = fw.load(R); c.state.active = { id: 't9', group: 'g1', at: new Date().toISOString() }; mkdirSync(join(c.statePath, '..'), { recursive: true }); writeFileSync(c.statePath, JSON.stringify(c.state));
+  writeFileSync(p, ['proof', 'review', 'handoff'].map((k, i) => `${d(0)} gate "reason number ${i}" task=t9 refused=${k} owner=x`).join('\n') + '\n');
+  titles = fw.projectStatus(fw.load(R)).action.map((i) => i.title).join('\n');
+  assert.match(titles, /task t9 has needed 3 overrides/);
+});
+
+test('v0.8.0: a "nothing" decay answer to a change that adds files must name what it checked', () => {
+  const { R, git, cli } = gitProject();
+  writeFileSync(join(R, 'cache.mjs'), 'export const c = new Map();\n'); git('add', '-A'); git('commit', '-qm', 'cache');
+  assert.match(cli('review', 'tool=code-review', 'findings=0', 'fixed=0', 'decay=nothing, small change').stdout, /adds 1 file\(s\): cache\.mjs/);
+  assert.equal(cli('review', 'tool=code-review', 'findings=0', 'fixed=0', 'decay=cache.mjs Map grows per key and is never evicted; fine for 20 keys').status, 0);
+  assert.match(readFileSync(join(R, 'docs/gate/reviews.log'), 'utf8'), /\[1 1 \+?\]|\[\d[^\]]*\] code-review/, 'the review logs the diff size');
+  writeFileSync(join(R, 'a.txt'), 'x'); writeFileSync(join(R, 'notes.txt'), 'y'); git('add', '-A'); git('commit', '-qm', 'more');
+  assert.equal(cli('review', 'tool=code-review', 'findings=0', 'fixed=0', 'decay=nothing: a.txt and notes.txt are fixed text').status, 0);
+});
+
+test('v0.8.0: the hub flags a stale handoff and review findings left over 30 days ago', () => {
+  const { R, cli } = gitProject(); const c = fw.load(R); const h = join(R, c.adapter.handoff || 'docs/HANDOFF.md');
+  mkdirSync(join(R, 'docs'), { recursive: true }); writeFileSync(h, '# Handoff\nold\n'); const t20 = new Date(Date.now() - 20 * 86400000); utimesSync(h, t20, t20);
+  const old = new Date(Date.now() - 40 * 86400000).toISOString().slice(0, 16);
+  mkdirSync(join(R, 'docs/gate'), { recursive: true }); writeFileSync(join(R, 'docs/gate/reviews.log'), `${old} abc1234 code-review: 2 found, 1 fixed; left: retry loop has no cap; decay: logs grow\n`);
+  let titles = fw.projectStatus(fw.load(R)).action.map((i) => i.title).join('\n');
+  assert.match(titles, /days old; bring it up to date/);
+  assert.match(titles, /1 review finding\(s\) left over 30 days ago, e\.g\. "retry loop has no cap"/);
+  assert.equal(cli('left', 'ok', 'why=cap lands with the queue rewrite in t4').status, 0);
+  titles = fw.projectStatus(fw.load(R)).action.map((i) => i.title).join('\n');
+  assert.doesNotMatch(titles, /left over 30 days/);
+});
+
+test('v0.8.0 on a real project: pre-0.7.3 lines raise no "unknown" flag, ad hoc tasks are named as such, stylesheets are not security changes', () => {
+  const R = project(); setup(R); const p = join(R, 'docs/gate/excuses.log'); const now = new Date().toISOString().slice(0, 16);
+  writeFileSync(p, [0, 1, 2, 3].map((i) => `${now} gate "old line ${i} no refused"`).concat([0, 1, 2].map((i) => `${now} adhoc quick fix number ${i}`)).join('\n') + '\n');
+  const titles = fw.projectStatus(fw.load(R)).action.map((i) => i.title).join('\n');
+  assert.doesNotMatch(titles, /unknown overridden/);
+  assert.match(titles, /3 ad hoc tasks this week; plan recurring work/);
+  assert.ok(fw.SEC_FILE.test('www/login.html') && fw.STYLE_FILE.test('src/styles/login.css') && !fw.STYLE_FILE.test('auth_pages.py'));
 });
