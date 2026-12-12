@@ -1,0 +1,2 @@
+1. What: Version set to 0.9.0 in gate.mjs and package.json. Why: the teams work changes what is committed and adds commands, a minor release. Where: VERSION and package.json. How: both strings changed together; the init --ci workflow pins this version.
+2. What: The README gained a Working in a team section, the team and protect settings, the init --ci, team, status, ci and compact commands, and the claims and spend files. Why: none of the teams work was documented. Where: README.md. How: written from the code; evidence.jsonl and the test count (97) corrected.

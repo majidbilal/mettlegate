@@ -1,0 +1,3 @@
+1. What: Adhoc summaries are now named adhoc-<date>-<who>.md. Why: two people doing adhoc work on one day wrote the same file, which a merge would mix up. Where: summaryPath in gate.mjs. How: who is the git user name made safe for a file name, saved when the adhoc task starts.
+2. What: An old adhoc-<date>.md still counts. Why: projects that used gate before 0.9.0 have summaries under that name. Where: summaryPath. How: when the new file is missing and the old one exists, gate done reads the old one.
+3. What: The "close it now" hint names the real summary file. Why: it said docs/gate/gate/summaries, a folder that does not exist. Where: the stop hook message in gate.mjs. How: it now prints the same path gate done reads.

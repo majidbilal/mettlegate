@@ -1,0 +1,2 @@
+1. What: gate --version (also -v, version) prints the release. Why: the README now names 0.9.0 and points readers to a way to check their copy. Where: gate.mjs main, README install and commands. How: test "version: gate --version prints the package version" (teams.version c2), 98 tests, 0 failures.
+2. What: review of the 0.9.0 diff before commit. Why: the owner asked for a review first. Where: gate.mjs. How: read every changed hunk; no correctness bug; one nit kept: gate ci still writes the pack's test report file (.ci, gitignored).

@@ -1,0 +1,3 @@
+1. What: A second adhoc task on the same day gets its own summary file (adhoc-<date>-<who>-2.md, ...). Why: gate done closed an adhoc with the morning summary, because the old file name existed. Where: adhocFile and summaryPath in gate.mjs. How: the file name is picked when the adhoc starts and kept in the state.
+2. What: The old adhoc-<date>.md name counts only when written after the task started. Why: an old file from earlier that day must not close a new task. Where: summaryPath. How: its time is compared with the task's start.
+3. What: Two registry messages no longer print "undefined". Why: gate next said "someone without undefined is refused". Where: checkFn. How: a missing perm says set "perm" first, and a missing feature says to name one.

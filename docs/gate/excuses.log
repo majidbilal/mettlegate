@@ -1,2 +1,7 @@
 2026-12-11T16:33 adhoc release 0.8.2: version bump in gate.mjs and package.json task=adhoc owner=majidbilal
 2026-12-11T16:47 adhoc bump version to 0.8.3 for release task=adhoc owner=majidbilal
+2026-12-12T04:08 adhoc transcript read: resume from last byte offset instead of reading 100 MB each stop task=adhoc owner=majidbilal
+2026-12-12T06:08 adhoc deny message said someone without undefined when perm is missing task=adhoc owner=majidbilal
+2026-12-12T06:09 adhoc second adhoc on a day reused the first one's summary; also covers the undefined messages fix task=adhoc owner=majidbilal
+2026-12-12T06:22 adhoc 0.9.0 release prep: version bump, README team docs task=adhoc owner=majidbilal
+2026-12-12T06:27 adhoc add gate --version; README names the release task=adhoc owner=majidbilal

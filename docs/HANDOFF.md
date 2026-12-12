@@ -41,3 +41,22 @@ Removed .claude/gate.json, .claude/gate/, docs/gate/ and docs/ACTORS.md, then wo
 - 2026-12-11 third fresh install (abswrite build): auto-setup on first session; 11 of 11 probes right, including absolute-path writes from another folder and edits allowed once an adhoc task opens.
 - Open nits from the 0.8.2 review: junit-xml does not decode hex entities (&#x27;); the deny-criterion hint says "someone without undefined" when perm is unset.
 - 2026-12-11 ledgerfix: tokens are charged to the repo a session works in (the ledger was 0 for sessions started outside the repo); a push is refused while a task is open; the stop hook asks once to close a finished task. 73/73 tests, installed globally, not yet committed or released.
+- Open from the 0.8.3 review: a turn that works in two repos charges all its tokens to the repo it touched last.
+- 2026-12-12 adhoc: transcriptTokens reads from the last saved byte offset (tcache.json); 100 MB transcript 225 ms first read, 2 ms after. Not released yet (would be 0.8.4).
+- 2026-12-12 teams plan: decisions final in PLAN-teams.md (gitignored draft), tested with two-clone sims + git layout test, reviewed with Gemini (2 rounds). Not built yet; would ship as 0.9.0. 0.8.4 (transcript tail read) still unreleased.
+- 2026-12-12 teams build (via gate, feature teams, groups teams-files/teams-mode/teams-ci, 10 tasks): teamfacts DONE (merged teamevidence + critedit): evidence.jsonl facts, union .gitattributes, readLog/readFacts, gate compact (default branch only), gate criterion fn cN edit/drop; 80/80 tests. Decision 2 narrowed: excuses.log/reviews.log stay text (union merge), only evidence is jsonl. Known limit: same function moved to different statuses in two clones conflicts in registry.json. Next: teamadhoc, then teams-mode. Installed ~/.claude/gate copy is older until release (0.9.0, needs yes).
+
+## 2026-12-12: teams support built (0.9.0, not committed, not released)
+
+All 10 decisions in PLAN-teams.md built as gate tasks (teamfacts, teammode, teamadhoc, teamclaims, teamspend, teamci
+with teamversion merged in, teame2e), each studied, scaffolded, proven by the full suite and closed with a summary in
+`docs/gate/summaries/`. README has a "Working in a team" section. VERSION and package.json say 0.9.0. Tests: 97 pass.
+
+Gate flaws found while building and fixed: a second adhoc on the same day reused the first one's summary (now
+`adhoc-<day>-<who>[-N].md`, picked at start); "undefined" in two checkFn messages; `prove --run` inside a node test
+run wrote no JUnit file (NODE_TEST_CONTEXT is now dropped); `gate ci` cut pack errors to one line.
+Not fixed (known limit): a script file that writes app code bypasses the edit hook.
+
+Next, all on the owner's yes: a review of the change and `gate review`, commit (sole author majidbilal), push, tag
+v0.9.0, the npm release, then `gate install` so the older global copy matches. The transcriptTokens tail read meant
+for 0.8.4 is in this tree and goes out with 0.9.0.

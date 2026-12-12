@@ -1,0 +1,3 @@
+1. What: In team mode gate done appends the task's tokens to docs/gate/spend.jsonl. Why: each clone's ledger is local, so nobody saw what teammates spent. Where: gate done in gate.mjs. How: one JSON row with task, group, who, tokens and date; the file merges by union like the evidence.
+2. What: Task and group budgets, the hard stop, gate status and gate report add what teammates committed. Why: a group budget should count the whole team. Where: teamSpent, used by liveSpend, the budget check, projectStatus and report. How: rows by someone else are added; my own rows are skipped, my ledger has them.
+3. What: Solo mode writes no spend file and ignores one. Why: one person needs nothing new committed. Where: teamSpent and gate done. How: both check team mode first.

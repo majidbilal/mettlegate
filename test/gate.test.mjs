@@ -1,9 +1,9 @@
 // node --test test/*.test.mjs : the framework proves itself on a throwaway project.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, renameSync, utimesSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, renameSync, utimesSync, appendFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const HOME = mkdtempSync(join(tmpdir(), 'fwhome-'));
@@ -60,6 +60,8 @@ test('security baseline: a non-public function needs a deny criterion; money nee
   const p = fw.checkFn(ctx, 'admin.roles', ctx.reg.functions['admin.roles']);
   assert.ok(p.some((x) => x.includes('"deny"')));
   assert.ok(p.some((x) => x.includes('"audit"')));
+  const q = fw.checkFn(ctx, 'x.y', { criteria: [], status: 'specced' }); // no perm yet: the message names the fix, not "undefined"
+  assert.ok(q.some((x) => x.includes('set "perm" first'))); assert.ok(!q.some((x) => x.includes('undefined')));
 });
 
 test('edits to app code need an open task, and specced functions', () => {
@@ -834,4 +836,328 @@ test('closetask: a finished task open at stop is flagged once', () => {
   const R = project(); const ctx = setup(R, fn({ status: 'proven' })); ctx.state.active = { id: 't1', group: 'g1' };
   const stop = () => fw.stopHook(ctx, { session_id: 'c1', transcript_path: join(R, 'none.jsonl') });
   assert.match(stop() || '', /Task t1: all its functions are proven/); assert.doesNotMatch(stop() || '', /Task t1/);
+});
+
+test('tailread: a growing transcript is read from the last offset and counts the same as a full read', () => {
+  const R = project(), p = join(R, 't.jsonl'); const row = (id, n) => JSON.stringify({ type: 'assistant', message: { id, usage: { input_tokens: n, output_tokens: 1 } } }) + '\n';
+  writeFileSync(p, row('a', 1) + row('b', 2) + 'not json\n');
+  const one = fw.transcriptTokens(p, 0); assert.equal(one.lines, 3); assert.equal(one.t.input, 3);
+  writeFileSync(p, readFileSync(p, 'utf8') + row('c', 4) + row('é', 8));
+  const two = fw.transcriptTokens(p, one.lines); assert.equal(two.lines, 5); assert.equal(two.t.input, 12);
+  assert.equal(fw.transcriptTokens(p, 1, 4).t.input, 6); // a range before the saved offset falls back to a full read
+  writeFileSync(p, row('z', 16)); // a rewritten, shorter file is read from the start
+  const three = fw.transcriptTokens(p, 0); assert.equal(three.lines, 1); assert.equal(three.t.input, 16);
+});
+
+// v0.9.0 teams: a real git repo with an initial commit, for merge tests
+function gitRepo() {
+  const R = mkdtempSync(join(tmpdir(), 'fwgit-')); const git = (...a) => spawnSync('git', a, { cwd: R, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't'); git('config', 'core.autocrlf', 'false');
+  writeFileSync(join(R, 'package.json'), '{"name":"cart","type":"module","scripts":{"test":"node --test"}}'); writeFileSync(join(R, 'cart.js'), 'export const add = (a, b) => a + b;\n'); mkdirSync(join(R, 'test'));
+  writeFileSync(join(R, 'test/cart.test.mjs'), "test('adds', () => {});\ntest('refuses', () => {});\n");
+  const ctx = setup(R, fn({ status: 'built', code: ['cart.js'], packs: ['node-test'], perm: 'public', criteria: [
+    { id: 'c1', kind: 'happy', text: 'Given a cart When it adds Then sums', test: 'node-test:test/cart.test.mjs::adds' },
+    { id: 'c2', kind: 'validation', text: 'Given a cart When bad Then refused', test: 'node-test:test/cart.test.mjs::refuses' }] }));
+  git('add', '-A'); git('commit', '-qm', 'init');
+  return { R, git, ctx };
+}
+// a repo with both criteria proven, review required, ready to push
+function pushRepo() { const g = gitRepo(); proveWith(g.R, tap('adds', 'refuses')); const p = join(g.R, '.claude/gate.json');
+  writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf8')), review: true }, null, 2)); return g; }
+const pushSays = (R, cmd) => fw.preBash(fw.load(R), { tool_input: { command: cmd } }) || '';
+const tap = (...ok) => ok.map((n) => '<testcase name="' + n + '" classname="cart"/>').join('\n');
+function proveWith(R, out) { const ctx = fw.load(R); mkdirSync(join(R, '.ci'), { recursive: true }); writeFileSync(join(R, '.ci/t.xml'), out); fw.prove(ctx, 'node-test', '.ci/t.xml'); return ctx; }
+
+test('facts: two clones append facts and merge with no conflict', () => {
+  const { R, git } = gitRepo();
+  git('checkout', '-qb', 'bob'); writeFileSync(join(R, 'cart.js'), 'export const add = (a, b) => a + b; // bob\n'); proveWith(R, tap('adds', 'refuses'));
+  appendFileSync(join(R, 'docs/gate/excuses.log'), '2026-12-12T10:00 gate "bob reason" task=t1 owner=bob\n'); git('add', '-A'); git('commit', '-qm', 'bob');
+  git('checkout', '-q', 'main'); proveWith(R, tap('adds', 'refuses'));
+  appendFileSync(join(R, 'docs/gate/excuses.log'), '2026-12-12T09:00 gate "alice reason" task=t1 owner=alice\n'); git('add', '-A'); git('commit', '-qm', 'alice');
+  const m = git('merge', '-q', '--no-edit', 'bob'); assert.equal(m.status, 0, m.stdout + m.stderr);
+  const f = fw.readFacts(join(R, 'docs/gate/evidence.jsonl')); assert.equal(f.length, 4, 'both proofs of both criteria are kept');
+  assert.equal(fw.proofState(fw.load(R), 'admin.roles').missing.length, 0, 'the merged code is proven by bob\'s facts');
+  assert.deepEqual(fw.readLog(join(R, 'docs/gate/excuses.log')).map((l) => l.slice(0, 16)), ['2026-12-12T09:00', '2026-12-12T10:00']);
+});
+
+test('facts: old evidence.json migrates once to evidence.jsonl', () => {
+  const { R } = gitRepo(); const ctx = fw.load(R); const h = fw.fnHash(ctx, ctx.reg.functions['admin.roles']);
+  writeFileSync(join(R, 'docs/gate/evidence.json'), JSON.stringify({ 'admin.roles': { c1: { ok: true, hash: h, at: 'x', pack: 'node-test' }, c9: { ok: true } } }));
+  rmSync(join(R, '.gitattributes'), { force: true });
+  const c2 = fw.load(R); assert.ok(!existsSync(join(R, 'docs/gate/evidence.json'))); assert.equal(fw.readFacts(c2.evPath).length, 1, 'a criterion no longer in the registry is not carried');
+  assert.deepEqual(fw.proofState(c2, 'admin.roles').missing.map((c) => c.id), ['c2']);
+  assert.match(readFileSync(join(R, '.gitattributes'), 'utf8'), /docs\/gate\/\*\.jsonl merge=union/);
+  fw.load(R); assert.equal(fw.readFacts(c2.evPath).length, 1, 'the second load does not migrate again');
+});
+
+test('facts: readers dedupe repeated lines, skip a bad line and sort logs by time', () => {
+  const D = mkdtempSync(join(tmpdir(), 'fwfacts-')); const p = join(D, 'f.jsonl');
+  writeFileSync(p, '{"fn":"a","c":"c1"}\n{"fn":"a","c":"c1"}\nnot json\n[1]\n\n{"fn":"b","c":"c1"}\n'); assert.equal(fw.readFacts(p).length, 2);
+  const l = join(D, 'x.log'); writeFileSync(l, '2026-12-12T10:00 b\n2026-12-12T09:00 a\n2026-12-12T10:00 b\n'); assert.deepEqual(fw.readLog(l), ['2026-12-12T09:00 a', '2026-12-12T10:00 b']);
+});
+
+test('evidence: a fact is keyed by code, criteria, test file and pack with no time', () => {
+  const { R } = gitRepo(); proveWith(R, tap('adds')); proveWith(R, tap('adds'));
+  const f = fw.readFacts(join(R, 'docs/gate/evidence.jsonl')); assert.equal(f.length, 2, 'proving again adds nothing');
+  assert.deepEqual(Object.keys(f[0]).sort(), ['c', 'ch', 'fn', 'h', 'ok', 'pack']);
+  writeFileSync(join(R, 'test/cart.test.mjs'), "test('adds', () => {});\ntest('refuses', () => {}); // changed\n");
+  const ctx = fw.load(R); assert.equal(fw.proofState(ctx, 'admin.roles').missing.length, 2, 'a changed test file needs a new proof');
+});
+
+test('evidence: gate compact drops superseded facts only on the default branch', () => {
+  const { R, git } = gitRepo(); proveWith(R, tap('adds', 'refuses'));
+  writeFileSync(join(R, 'cart.js'), 'export const add = (a, b) => b + a;\n'); proveWith(R, tap('adds', 'refuses'));
+  assert.equal(fw.readFacts(join(R, 'docs/gate/evidence.jsonl')).length, 4);
+  git('checkout', '-qb', 'feat'); let c = fw.compact(fw.load(R)); assert.match(c.error, /run it on main only/);
+  git('checkout', '-q', 'main'); c = fw.compact(fw.load(R)); assert.deepEqual([c.before, c.after], [4, 2]);
+  assert.equal(fw.proofState(fw.load(R), 'admin.roles').missing.length, 0, 'the current proof is kept');
+});
+
+test('criterion: an existing criterion can be edited or dropped', () => {
+  const { R } = gitRepo(); proveWith(R, tap('adds', 'refuses'));
+  let r = cliIn(R, 'criterion', 'admin.roles', 'c1', 'text=Given a cart When it adds two Then it sums them'); assert.equal(r.status, 0, r.stdout);
+  let ctx = fw.load(R); assert.match(ctx.reg.functions['admin.roles'].criteria[0].text, /adds two/);
+  assert.deepEqual(fw.proofState(ctx, 'admin.roles').missing.map((c) => c.id), ['c1'], 'a changed criterion is proven again');
+  r = cliIn(R, 'criterion', 'admin.roles', 'c1', 'text=no form'); assert.equal(r.status, 1); assert.match(r.stdout, /Given/);
+  r = cliIn(R, 'criterion', 'admin.roles', 'c2', 'drop'); assert.equal(r.status, 0);
+  ctx = fw.load(R); assert.deepEqual(ctx.reg.functions['admin.roles'].criteria.map((c) => c.id), ['c1']);
+});
+
+test('adhocname: adhoc summary is named with the date and who and the old name still counts', () => {
+  // happy: Given an adhoc task When gate done looks for its summary Then it wants adhoc-<date>-<who>.md and accepts the old name
+  const { R, git } = gitRepo(); git('config', 'user.name', 'Ana Lee'); const day = new Date().toISOString().slice(0, 10);
+  const line = '1. What: fixed a typo. Why: it misled readers. Where: cart.js. How: one word changed.\n';
+  assert.equal(cliIn(R, 'start', 'adhoc', 'small fix outside the plan').status, 0);
+  assert.equal(fw.load(R).state.active.who, 'ana-lee');
+  const d1 = cliIn(R, 'done'); assert.equal(d1.status, 1); assert.match(d1.stdout, new RegExp('summaries/adhoc-' + day + '-ana-lee\\.md'));
+  mkdirSync(join(R, 'docs/gate/summaries'), { recursive: true }); writeFileSync(join(R, 'docs/gate/summaries/adhoc-' + day + '-ana-lee.md'), line);
+  const d2 = cliIn(R, 'done'); assert.equal(d2.status, 0, d2.stdout); assert.match(d2.stdout, /closed adhoc/);
+  // a second person the same day gets a file of their own
+  git('config', 'user.name', 'Bo'); assert.equal(cliIn(R, 'start', 'adhoc', 'another small fix here').status, 0);
+  assert.match(cliIn(R, 'done').stdout, new RegExp('adhoc-' + day + '-bo\\.md'));
+  // the old name counts for a task opened before 0.9.0, but only when written after it started
+  const st = fw.load(R).statePath; const S = JSON.parse(readFileSync(st, 'utf8')); delete S.active.file; S.active.at = new Date(Date.now() + 60000).toISOString(); writeFileSync(st, JSON.stringify(S));
+  writeFileSync(join(R, 'docs/gate/summaries/adhoc-' + day + '.md'), line);
+  assert.equal(cliIn(R, 'done').status, 1, 'an old-name file from before the task started is not its summary');
+  S.active.at = new Date(Date.now() - 60000).toISOString(); writeFileSync(st, JSON.stringify(S));
+  const d3 = cliIn(R, 'done'); assert.equal(d3.status, 0, d3.stdout);
+  // the same person twice in one day gets a second file instead of reusing the first
+  git('config', 'user.name', 'Ana Lee'); assert.equal(cliIn(R, 'start', 'adhoc', 'a second fix the same day').status, 0);
+  assert.equal(fw.load(R).state.active.file, 'adhoc-' + day + '-ana-lee-2.md');
+  const d4 = cliIn(R, 'done'); assert.equal(d4.status, 1); assert.match(d4.stdout, /ana-lee-2\.md/);
+  assert.equal(fw.whoSlug('  José  O\'Neil '), 'jos-o-neil'); assert.equal(fw.whoSlug(''), 'unknown');
+});
+
+test('mode: solo by default and gate team on switches and status shows it', () => {
+  // happy: Given a new project When gate team on runs Then the mode is team and gate status shows it
+  const { R } = gitRepo();
+  assert.match(cliIn(R, 'status').stdout, /^mode: solo/m); assert.equal(fw.teamMode(fw.load(R)), false);
+  const on = cliIn(R, 'team', 'on'); assert.equal(on.status, 0); assert.match(on.stdout, /mode: team; protected: main/);
+  assert.equal(JSON.parse(readFileSync(join(R, '.claude/gate.json'), 'utf8')).team, true);
+  const st = cliIn(R, 'status').stdout; assert.match(st, /^mode: team$/m); assert.match(st, /branch: main \(protected: main\)/);
+  assert.equal(fw.projectStatus(fw.load(R)).mode, 'team');
+  assert.match(cliIn(R, 'team', 'off').stdout, /mode: solo/); assert.equal(JSON.parse(readFileSync(join(R, '.claude/gate.json'), 'utf8')).team, undefined);
+  assert.equal(cliIn(R, 'team', 'maybe').status, 1);
+});
+
+test('mode: gate init says nothing about team mode', () => {
+  // validation: Given a new repo When gate init runs Then nothing about team mode is printed or written
+  const R = mkdtempSync(join(tmpdir(), 'fwinit-')); spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: R });
+  writeFileSync(join(R, 'package.json'), '{"name":"x","scripts":{"test":"node --test"}}');
+  const i = cliIn(R, 'init'); assert.equal(i.status, 0, i.stdout + i.stderr); assert.doesNotMatch(i.stdout, /\bteam\b/i);
+  const a = JSON.parse(readFileSync(join(R, '.claude/gate.json'), 'utf8')); assert.equal('team' in a, false); assert.equal('protect' in a, false);
+});
+
+test('push: team mode refuses a push to a protected branch', () => {
+  // happy: Given team mode When a push targets main Then it is refused
+  const { R, ctx } = pushRepo(); assert.equal(cliIn(R, 'team', 'on').status, 0);
+  for (const c of ['git push', 'git push origin main', 'git push origin +HEAD:refs/heads/main', 'git push --all origin', 'git -C . push origin :main'])
+    assert.match(pushSays(R, c), /team mode: main is protected/, c);
+  const p = join(R, '.claude/gate.json'); writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf8')), protect: ['release'] }));
+  assert.deepEqual(fw.protectedBranches(fw.load(R)), ['release']); assert.match(pushSays(R, 'git push origin release'), /release is protected/);
+  assert.doesNotMatch(pushSays(R, 'git push origin main'), /protected/);
+});
+
+test('push: team mode needs no review on a feature branch and solo keeps the rule', () => {
+  // validation: Given team mode on a feature branch When it is pushed without a review Then it is allowed, while solo still needs the review
+  const { R, git } = pushRepo(); git('checkout', '-q', '-b', 'feat');
+  assert.match(pushSays(R, 'git push -u origin feat'), /no recorded review/);
+  assert.equal(cliIn(R, 'team', 'on').status, 0);
+  assert.equal(pushSays(R, 'git push -u origin feat'), ''); assert.equal(pushSays(R, 'git push'), '');
+  assert.match(pushSays(R, 'git push origin feat:main'), /main is protected/);
+});
+
+test('push: git push inside quoted text is not a push but sh -c still is', () => {
+  // validation: Given a command that only mentions git push inside quotes When the gate reads it Then it is not a push, but sh -c with it still is
+  const { R } = pushRepo();
+  for (const c of ['grep -n "git push" gate.mjs', "echo 'run git push later' > notes.txt", 'git log --grep="git push"'])
+    assert.equal(pushSays(R, c), '', c);
+  for (const c of ['git push origin main', 'bash -c "git push origin main"', "pwsh -Command 'git push'", 'node -e "require(\'child_process\').execSync(\'git push\')"', 'eval "git push"'])
+    assert.match(pushSays(R, c), /no recorded review/, c);
+  assert.match(pushSays(R, 'git commit -m "say git push" && git push'), /no recorded review/);
+});
+
+const LINE = '1. What: did the task. Why: it was planned. Where: cart.js. How: one change and its test.\n';
+function teamRepo() { const g = gitRepo(); assert.equal(cliIn(g.R, 'team', 'on').status, 0); assert.equal(cliIn(g.R, 'budget', 't1', '5000').status, 0); return g; }
+
+test('claims: team start writes a claim and done removes it', () => {
+  // happy: Given team mode When a task starts and is done Then its claim file is written and then removed
+  const { R } = teamRepo(); const cp = join(R, 'docs/gate/claims/t1');
+  const s1 = cliIn(R, 'start', 't1'); assert.equal(s1.status, 0, s1.stdout); assert.match(s1.stdout, /claimed t1 as t: commit docs\/gate\/claims\/t1/);
+  const c = JSON.parse(readFileSync(cp, 'utf8')); assert.equal(c.who, 't'); assert.equal(c.branch, 'main');
+  assert.deepEqual(fw.claims(fw.load(R)).map((x) => [x.task, x.who]), [['t1', 't']]);
+  proveWith(R, tap('adds', 'refuses')); mkdirSync(join(R, 'docs/gate/summaries'), { recursive: true }); writeFileSync(join(R, 'docs/gate/summaries/t1.md'), LINE);
+  const d = cliIn(R, 'done'); assert.equal(d.status, 0, d.stdout); assert.equal(existsSync(cp), false, 'done removes the claim');
+});
+
+test('claims: a task claimed by someone else needs take=yes and why', () => {
+  // deny: Given a task claimed by someone else When gate start runs without take=yes why= Then it is refused
+  const { R, git } = teamRepo(); git('add', '-A'); git('commit', '-qm', 'team');
+  git('checkout', '-qb', 'ana'); git('config', 'user.name', 'Ana Lee'); assert.equal(cliIn(R, 'start', 't1').status, 0); git('add', '-A'); git('commit', '-qm', 'claim');
+  git('checkout', '-q', 'main'); git('config', 'user.name', 'Bo'); rmSync(fw.load(R).statePath, { force: true });
+  const r = cliIn(R, 'start', 't1'); assert.equal(r.status, 1); assert.match(r.stdout, /claimed by ana-lee \(ana, /);
+  assert.equal(cliIn(R, 'start', 't1', 'take=yes', 'why=short').status, 1, 'a why under 8 characters is refused');
+  const t = cliIn(R, 'start', 't1', 'take=yes', 'why=Ana handed it over'); assert.equal(t.status, 0, t.stdout);
+  assert.match(readFileSync(join(R, 'docs/gate/excuses.log'), 'utf8'), /take.*t1 from ana-lee "Ana handed it over"/);
+  assert.equal(JSON.parse(readFileSync(join(R, 'docs/gate/claims/t1'), 'utf8')).who, 'bo');
+});
+
+test('claims: hub lists claims from branches and skips done tasks', () => {
+  // state: Given claims on fetched branches and a done task When gate hub runs Then open claims are listed and the done one is not
+  const { R, git } = teamRepo(); git('add', '-A'); git('commit', '-qm', 'team');
+  git('checkout', '-qb', 'ana'); git('config', 'user.name', 'Ana'); assert.equal(cliIn(R, 'start', 't1').status, 0); git('add', '-A'); git('commit', '-qm', 'claim');
+  git('checkout', '-q', 'main');
+  const p = fw.projectStatus(fw.load(R)); assert.deepEqual(p.claims.map((c) => [c.task, c.who, c.branch]), [['t1', 'ana', 'ana']]);
+  assert.match(fw.hubText({ at: 'now', projects: [p], shared: [] }), /claims: t1 by ana \(ana, \d{4}-/);
+  const reg = fw.load(R).regPath; writeFileSync(reg, readFileSync(reg, 'utf8').replace(/("id":\s*"t1"[^}]*?"status":\s*)"open"/, '$1"done"'));
+  assert.equal(fw.load(R).reg.features.flatMap((f) => (f.groups || []).flatMap((g) => g.tasks || [])).find((t) => t.id === 't1')?.status, 'done');
+  assert.deepEqual(fw.claims(fw.load(R)), [], 'a done task\'s claim is not listed');
+  git('config', 'user.name', 't'); assert.deepEqual(fw.projectStatus(fw.load(R)).claims, []);
+});
+
+function ledgerRow(R, row) { const p = join(dirname(fw.load(R).statePath), 'ledger.jsonl'); mkdirSync(dirname(p), { recursive: true }); appendFileSync(p, JSON.stringify(row) + '\n'); }
+function closeT1(R) { proveWith(R, tap('adds', 'refuses')); mkdirSync(join(R, 'docs/gate/summaries'), { recursive: true }); writeFileSync(join(R, 'docs/gate/summaries/t1.md'), LINE);
+  const d = cliIn(R, 'done'); assert.equal(d.status, 0, d.stdout); }
+
+test('spend: team done appends spend and budgets add committed spend', () => {
+  // happy: Given team mode and a teammate's committed spend When a budget is checked Then their spend counts
+  const { R } = teamRepo(); assert.equal(cliIn(R, 'start', 't1').status, 0); ledgerRow(R, { task: 't1', group: 'g1', cost: 700 }); closeT1(R);
+  const sp = join(R, 'docs/gate/spend.jsonl'); assert.deepEqual(fw.readFacts(sp).map((r) => [r.task, r.group, r.who, r.tokens]), [['t1', 'g1', 't', 700]]);
+  appendFileSync(sp, JSON.stringify({ task: 't1', group: 'g1', who: 'ana', tokens: 3000, at: '2026-12-12' }) + '\n');
+  const ctx = fw.load(R); assert.equal(fw.teamSpent(ctx, (r) => r.group === 'g1'), 3000, 'a teammate counts');
+  ctx.state.active = { id: 't1', group: 'g1', at: new Date().toISOString() }; assert.equal(fw.liveSpend(ctx), 3700, 'my ledger plus their committed spend');
+  assert.match(cliIn(R, 'report').stdout, /group g1: spent 3700 of/);
+});
+
+test('spend: solo writes no spend file and my own rows do not count twice', () => {
+  // validation: Given solo mode or my own committed spend When a budget is checked Then nothing is written and nothing counts twice
+  const { R } = gitRepo(); assert.equal(cliIn(R, 'budget', 't1', '5000').status, 0); assert.equal(cliIn(R, 'start', 't1').status, 0);
+  ledgerRow(R, { task: 't1', group: 'g1', cost: 700 }); closeT1(R);
+  const sp = join(R, 'docs/gate/spend.jsonl'); assert.equal(existsSync(sp), false, 'solo writes no spend file');
+  writeFileSync(sp, JSON.stringify({ task: 't1', group: 'g1', who: 'ana', tokens: 3000 }) + '\n' + JSON.stringify({ task: 't1', group: 'g1', who: 't', tokens: 700 }) + '\n');
+  assert.equal(fw.teamSpent(fw.load(R), () => true), 0, 'solo ignores the file');
+  assert.equal(cliIn(R, 'team', 'on').status, 0); assert.equal(fw.teamSpent(fw.load(R), () => true), 3000, 'my own row is already in my ledger');
+  assert.match(cliIn(R, 'report').stdout, /group g1: spent 3700 of/);
+});
+
+test('ci: gate ci runs the pack tests itself and exits 1 on a failing criterion', () => {
+  // happy: Given a failing criterion When gate ci runs Then it runs the tests itself and exits 1
+  const { R } = gitRepo(); writeFileSync(join(R, 'test/cart.test.mjs'), "import { test } from 'node:test';\ntest('adds', () => {});\ntest('refuses', () => { throw new Error('no'); });\n");
+  const bad = cliIn(R, 'ci'); assert.equal(bad.status, 1, bad.stdout + bad.stderr);
+  assert.match(bad.stdout, /admin\.roles: c2 not passing in this run/); assert.match(bad.stdout, /0 of 1 built functions pass in this run; FAILED/);
+  writeFileSync(join(R, 'test/cart.test.mjs'), "import { test } from 'node:test';\ntest('adds', () => {});\ntest('refuses', () => {  });\n");
+  const good = cliIn(R, 'ci'); assert.equal(good.status, 0, good.stdout + good.stderr); assert.match(good.stdout, /1 of 1 built functions pass in this run$/m);
+});
+
+test('ci: gate ci ignores committed evidence and prints json', () => {
+  // validation: Given committed evidence that claims a pass When gate ci --json runs Then it ignores it and prints json
+  const { R } = gitRepo(); const ctx = proveWith(R, tap('adds', 'refuses'));
+  writeFileSync(join(R, 'test/cart.test.mjs'), "import { test } from 'node:test';\ntest('adds', () => {});\ntest('refuses', () => { throw new Error('no'); });\n");
+  const evp = join(R, 'docs/gate/evidence.jsonl'); const ev0 = readFileSync(evp, 'utf8'); const reg0 = readFileSync(ctx.regPath, 'utf8');
+  const r = cliIn(R, 'ci', '--json'); assert.equal(r.status, 1, r.stderr); const j = JSON.parse(r.stdout);
+  assert.equal(j.ok, false); assert.equal(j.version, fw.VERSION); assert.equal(j.packs['node-test'], 'ran');
+  assert.deepEqual(j.functions['admin.roles'], { ok: false, missing: ['c2'] });
+  assert.equal(readFileSync(evp, 'utf8'), ev0, 'evidence untouched'); assert.equal(readFileSync(ctx.regPath, 'utf8'), reg0, 'registry untouched');
+});
+
+test('ci: gate init --ci writes a pinned workflow', () => {
+  // happy: Given a repo When gate init --ci runs Then a workflow pinned to this version is written
+  const { R } = gitRepo(); const r = cliIn(R, 'init', '--ci'); assert.equal(r.status, 0, r.stderr);
+  const w = join(R, '.github/workflows/gate.yml'); const y = readFileSync(w, 'utf8');
+  assert.ok(y.includes('mettlegate@' + fw.VERSION + ' ci'), y); assert.match(y, /setup-node/);
+  writeFileSync(w, y + '# mine\n'); const again = cliIn(R, 'init', '--ci');
+  assert.match(again.stdout, /already exists; left as it is/); assert.ok(readFileSync(w, 'utf8').endsWith('# mine\n'));
+});
+
+test('version: a newer schemaVersion is refused and a higher minVersion warns', () => {
+  // validation: Given a registry with a newer schemaVersion or a higher minVersion When gate loads it Then the first is refused and the second warns
+  const { R, ctx } = gitRepo(); const reg = JSON.parse(readFileSync(ctx.regPath, 'utf8'));
+  assert.equal(fw.load(R).reg.schemaVersion, fw.SCHEMA, 'a missing schemaVersion reads as the current one');
+  writeFileSync(ctx.regPath, JSON.stringify({ ...reg, schemaVersion: fw.SCHEMA + 1 }));
+  const r = cliIn(R, 'status'); assert.equal(r.status, 1); assert.match(r.stdout, /gate refused: the registry is schemaVersion/);
+  writeFileSync(ctx.regPath, JSON.stringify({ ...reg, minVersion: '99.0.0' }));
+  const w = cliIn(R, 'status'); assert.equal(w.status, 0, w.stdout + w.stderr); assert.match(w.stdout, /warning: this project asks for mettlegate 99\.0\.0 or newer/);
+  assert.equal(fw.cmpVer('0.10.0', '0.9.9'), 1); assert.equal(fw.cmpVer('1.0', '1.0.0'), 0); assert.equal(fw.cmpVer('0.8.3', '0.9.0'), -1);
+});
+
+// e2e: a second task t2 (admin.users) next to t1, budgets set, committed; then clones or branches close one task each
+function twoTaskRepo(team) {
+  const g = gitRepo(); const { R, git } = g; const rp = join(R, 'docs/gate/registry.json'); const reg = JSON.parse(readFileSync(rp, 'utf8'));
+  const f1 = reg.functions['admin.roles'];
+  reg.functions['admin.users'] = { ...f1, title: 'Users', code: ['users.js'], criteria: [
+    { id: 'c1', kind: 'happy', text: 'Given users When listed Then shown', test: 'node-test:test/users.test.mjs::lists' },
+    { id: 'c2', kind: 'validation', text: 'Given a bad user When added Then refused', test: 'node-test:test/users.test.mjs::blocks' }] };
+  reg.features[0].groups[0].tasks.push({ id: 't2', title: 'Users', functions: ['admin.users'], status: 'open', study: { files: ['**'], notes: 'test setup: whole tree studied' } });
+  writeFileSync(rp, JSON.stringify(reg)); writeFileSync(join(R, 'users.js'), 'export const list = () => [];\n');
+  writeFileSync(join(R, 'test/users.test.mjs'), "test('lists', () => {});\ntest('blocks', () => {});\n");
+  if (team) assert.equal(cliIn(R, 'team', 'on').status, 0);
+  for (const t of ['t1', 't2']) assert.equal(cliIn(R, 'budget', t, '5000').status, 0);
+  git('add', '-A'); git('commit', '-qm', 'two tasks'); return g;
+}
+function closeTask(R, t) {
+  const s = cliIn(R, 'start', t); assert.equal(s.status, 0, s.stdout + s.stderr);
+  proveWith(R, t === 't1' ? tap('adds', 'refuses') : tap('lists', 'blocks').replace(/classname="cart"/g, 'classname="users"'));
+  mkdirSync(join(R, 'docs/gate/summaries'), { recursive: true }); writeFileSync(join(R, 'docs/gate/summaries/' + t + '.md'), LINE);
+  const d = cliIn(R, 'done'); assert.equal(d.status, 0, d.stdout + d.stderr);
+}
+const taskStatus = (R, t) => JSON.parse(readFileSync(join(R, 'docs/gate/registry.json'), 'utf8')).features[0].groups[0].tasks.find((x) => x.id === t).status;
+const fnStatus = (R, f) => JSON.parse(readFileSync(join(R, 'docs/gate/registry.json'), 'utf8')).functions[f].status;
+
+test('e2e: two clones in team mode build and merge with no conflict', () => {
+  // happy: Given two clones in team mode When both build tasks and merge Then there is no conflict and both claims and facts are kept
+  const { R } = twoTaskRepo(true); const O = mkdtempSync(join(tmpdir(), 'fwo-'));
+  assert.equal(spawnSync('git', ['clone', '-q', '--bare', R, O]).status, 0);
+  const clone = (who) => { const C = mkdtempSync(join(tmpdir(), 'fwc-')); assert.equal(spawnSync('git', ['clone', '-q', O, C]).status, 0);
+    const git = (...a) => spawnSync('git', a, { cwd: C, encoding: 'utf8' }); git('config', 'user.email', who + '@t'); git('config', 'user.name', who); git('config', 'core.autocrlf', 'false');
+    git('checkout', '-qb', who); return { C, git }; };
+  const A = clone('ana'), B = clone('bo');
+  // both start before either pushes: each claim is on its own branch
+  closeTask(A.C, 't1'); A.git('add', '-A'); A.git('commit', '-qm', 't1'); assert.equal(A.git('push', '-q', 'origin', 'ana').status, 0);
+  closeTask(B.C, 't2'); B.git('add', '-A'); B.git('commit', '-qm', 't2');
+  B.git('fetch', '-q', 'origin'); const m = B.git('merge', '--no-edit', 'origin/ana'); assert.equal(m.status, 0, 'merge conflict: ' + m.stdout + m.stderr);
+  for (const t of ['t1', 't2']) assert.equal(taskStatus(B.C, t), 'done', t + ' done after the merge');
+  for (const f of ['admin.roles', 'admin.users']) assert.equal(fnStatus(B.C, f), 'proven', f + ' proven after the merge');
+  const spend = fw.readFacts(join(B.C, 'docs/gate/spend.jsonl')).map((r) => r.task + ':' + r.who).sort(); assert.deepEqual(spend, ['t1:ana', 't2:bo']);
+  const ev = readFileSync(join(B.C, 'docs/gate/evidence.jsonl'), 'utf8'); assert.match(ev, /admin\.roles/); assert.match(ev, /admin\.users/);
+  assert.ok(!existsSync(join(B.C, 'docs/gate/claims/t1')) && !existsSync(join(B.C, 'docs/gate/claims/t2')), 'no claim left once both are done');
+  const st = cliIn(B.C, 'status'); assert.equal(st.status, 0, st.stdout); assert.match(st.stdout, /team/);
+});
+
+test('e2e: solo on two branches merges with no conflict', () => {
+  // state: Given solo mode on two branches When they merge Then there is no conflict
+  const { R, git } = twoTaskRepo(false);
+  git('checkout', '-qb', 'a'); closeTask(R, 't1'); git('add', '-A'); git('commit', '-qm', 't1');
+  git('checkout', '-q', 'main'); git('checkout', '-qb', 'b'); closeTask(R, 't2'); git('add', '-A'); git('commit', '-qm', 't2');
+  const m = git('merge', '--no-edit', 'a'); assert.equal(m.status, 0, 'merge conflict: ' + m.stdout + m.stderr);
+  for (const t of ['t1', 't2']) assert.equal(taskStatus(R, t), 'done', t + ' done after the merge');
+  for (const f of ['admin.roles', 'admin.users']) assert.equal(fnStatus(R, f), 'proven', f + ' proven after the merge');
+  assert.ok(!existsSync(join(R, 'docs/gate/spend.jsonl')) && !existsSync(join(R, 'docs/gate/claims')), 'solo writes no spend or claims');
+});
+
+test('version: gate --version prints the package version', () => {
+  const pkg = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'));
+  for (const flag of ['--version', '-v', 'version']) {
+    const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'gate.mjs'), flag], { encoding: 'utf8' });
+    assert.equal(r.status, 0); assert.equal(r.stdout.trim(), pkg.version); assert.equal(r.stdout.trim(), fw.VERSION);
+  }
 });

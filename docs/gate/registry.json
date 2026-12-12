@@ -322,6 +322,177 @@
           ]
         }
       ]
+    },
+    {
+      "id": "teams",
+      "title": "teams",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "teams-files",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "teamfacts",
+              "title": "Append-only JSONL facts with union merge + Content-addressed evidence and gate compact + Edit or drop a criterion",
+              "functions": [
+                "teams.facts",
+                "teams.evidence",
+                "plan.critedit"
+              ],
+              "budget": 850000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/gate.test.mjs"
+                ],
+                "notes": "Evidence lives in evidence.json as fn->c->{ok,hash,at}; prove writes it whole, so two clones conflict. Move to evidence.jsonl facts {fn,c,ch,h,pack,ok}, no time; append only when the latest fact for the key differs; proofState looks up the fact for the current hash. excuses.log and reviews.log stay line logs (10 tests and readers use the text) but get merge=union with evidence.jsonl via .gitattributes from init and from the one-time migration. Gap found: no CLI to edit or drop a criterion.",
+                "at": "2026-12-12T04:32"
+              }
+            },
+            {
+              "id": "teamadhoc",
+              "title": "Adhoc summary names carry who",
+              "functions": [
+                "teams.adhocname"
+              ],
+              "budget": 150000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/gate.test.mjs"
+                ],
+                "notes": "summaryPath names adhoc summaries; gate done reads it. Two people doing adhoc work the same day would write one file and union-merge it into nonsense, so the name gets who; old name must still count.",
+                "at": "2026-12-12T05:33"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 1000000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "gistline"
+            ]
+          }
+        },
+        {
+          "id": "teams-mode",
+          "order": 2,
+          "tasks": [
+            {
+              "id": "teammode",
+              "title": "gate team on/off and status + Protected branches and review rule",
+              "functions": [
+                "teams.mode",
+                "teams.push"
+              ],
+              "budget": 500000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/gate.test.mjs"
+                ],
+                "notes": "preBash decides commit/push via GIT(); reviewProblem gates pushes; init writes .claude/gate.json; projectStatus feeds hub. Team mode lives in the committed adapter so all clones agree. Risk: breaking solo push rules, and GIT() matching git push inside quoted grep text (seen live).",
+                "at": "2026-12-12T05:36"
+              }
+            },
+            {
+              "id": "teamclaims",
+              "title": "Task claims, take-over and hub",
+              "functions": [
+                "teams.claims"
+              ],
+              "budget": 450000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/gate.test.mjs"
+                ],
+                "notes": "gate start opens a task and sets the registry status; gate done closes it; projectStatus feeds the hub. Claims are files in docs/gate/claims read from every branch via git for-each-ref/ls-tree/show. Risk: stale claims on old branches, slow hub with many branches, solo must not change.",
+                "at": "2026-12-12T05:40"
+              }
+            },
+            {
+              "id": "teamspend",
+              "title": "Shared spend in team budgets",
+              "functions": [
+                "teams.spend"
+              ],
+              "budget": 250000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs"
+                ],
+                "notes": "ledger is local per clone; done appends a committed spend row in team mode; liveSpend, the group check, projectStatus and report add teammates rows",
+                "at": "2026-12-12T06:05"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 1200000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "gistline"
+            ]
+          }
+        },
+        {
+          "id": "teams-ci",
+          "order": 3,
+          "tasks": [
+            {
+              "id": "teamci",
+              "title": "gate ci and init --ci + schemaVersion and minVersion",
+              "functions": [
+                "teams.ci",
+                "teams.version"
+              ],
+              "budget": 550000,
+              "study": {
+                "files": [
+                  "gate.mjs"
+                ],
+                "notes": "gate ci reuses prove with write off on a cloned registry and empty facts; init --ci writes a workflow; load checks schemaVersion and minVersion; CLI refuses a newer schema",
+                "at": "2026-12-12T06:12"
+              },
+              "status": "done"
+            },
+            {
+              "id": "teame2e",
+              "title": "Two-clone solo and team scenarios",
+              "functions": [
+                "teams.e2e"
+              ],
+              "budget": 350000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "test/gate.test.mjs",
+                  "gate.mjs",
+                  ".gitattributes"
+                ],
+                "notes": "End to end: bare origin, two clones (ana, bo) in team mode each close a task, push, pull, merge; check .gitattributes union merges evidence.jsonl, spend.jsonl, excuses.log, reviews.log with no conflict; solo on two branches likewise.",
+                "at": "2026-12-12T06:18"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 900000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "gistline"
+            ]
+          }
+        }
+      ]
     }
   ],
   "functions": {
@@ -1320,6 +1491,382 @@
           "test": "node-test:test/gate.test.mjs::closetask: a finished task open at stop is flagged once"
         }
       ]
+    },
+    "teams.facts": {
+      "feature": "teams",
+      "title": "Shared facts as append-only JSONL",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "evidence, spend, reviews and excuses are append-only jsonl with merge=union in .gitattributes; readers dedupe and sort; old files migrate once",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given two clones that each prove and log When their branches merge Then git reports no conflict and every fact is kept",
+          "test": "node-test:test/gate.test.mjs::facts: two clones append facts and merge with no conflict"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given a repo with evidence.json When gate loads it Then it is migrated once to evidence.jsonl and .gitattributes gets the union lines",
+          "test": "node-test:test/gate.test.mjs::facts: old evidence.json migrates once to evidence.jsonl"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given a jsonl file with a repeated line and a broken line When it is read Then the repeat is dropped and the broken line skipped",
+          "test": "node-test:test/gate.test.mjs::facts: readers dedupe repeated lines, skip a bad line and sort logs by time"
+        }
+      ]
+    },
+    "teams.evidence": {
+      "feature": "teams",
+      "title": "Evidence as content-addressed facts",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "a proof fact is keyed by function, code hash, criteria hash, test-file hash and pack with no timestamp; gate compact drops superseded facts on the default branch only",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a function proven twice with no change When the facts are read Then one fact stands and its key has no time",
+          "test": "node-test:test/gate.test.mjs::evidence: a fact is keyed by code, criteria, test file and pack with no time"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given superseded facts When gate compact runs on a feature branch Then it refuses, and on the default branch it drops them",
+          "test": "node-test:test/gate.test.mjs::evidence: gate compact drops superseded facts only on the default branch"
+        }
+      ]
+    },
+    "teams.adhocname": {
+      "feature": "teams",
+      "title": "Adhoc summary names carry who",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "adhoc summaries are named adhoc-<date>-<who>.md; the old adhoc-<date>.md still counts",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given an adhoc task When gate done looks for its summary Then it wants adhoc-<date>-<who>.md and accepts the old name",
+          "test": "node-test:test/gate.test.mjs::adhocname: adhoc summary is named with the date and who and the old name still counts"
+        }
+      ]
+    },
+    "teams.mode": {
+      "feature": "teams",
+      "title": "Solo by default, team mode on request",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "solo is the default; gate team on|off sets mode in .claude/gate.json; gate status shows it; init never mentions it",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a new project When gate team on runs Then the mode is team and gate status shows it",
+          "test": "node-test:test/gate.test.mjs::mode: solo by default and gate team on switches and status shows it"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a new repo When gate init runs Then nothing about team mode is printed or written",
+          "test": "node-test:test/gate.test.mjs::mode: gate init says nothing about team mode"
+        }
+      ]
+    },
+    "teams.claims": {
+      "feature": "teams",
+      "title": "Task claims in team mode",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "in team mode gate start writes docs/gate/claims/<task> and gate done deletes it; a task claimed by someone else needs take=yes why=; gate hub lists claims from local and fetched branches",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given team mode When a task starts and is done Then its claim file is written and then removed",
+          "test": "node-test:test/gate.test.mjs::claims: team start writes a claim and done removes it"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given a task claimed by someone else When gate start runs without take=yes why= Then it is refused",
+          "test": "node-test:test/gate.test.mjs::claims: a task claimed by someone else needs take=yes and why"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given claims on fetched branches and a done task When gate hub runs Then open claims are listed and the done one is not",
+          "test": "node-test:test/gate.test.mjs::claims: hub lists claims from branches and skips done tasks"
+        }
+      ]
+    },
+    "teams.spend": {
+      "feature": "teams",
+      "title": "Shared spend in team mode",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "in team mode gate done appends the task spend to spend.jsonl; budgets add everyone's committed spend to the local ledger",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given team mode and a teammate's committed spend When a budget is checked Then their spend counts",
+          "test": "node-test:test/gate.test.mjs::spend: team done appends spend and budgets add committed spend"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given solo mode or my own committed spend When a budget is checked Then nothing is written and nothing counts twice",
+          "test": "node-test:test/gate.test.mjs::spend: solo writes no spend file and my own rows do not count twice"
+        }
+      ]
+    },
+    "teams.push": {
+      "feature": "teams",
+      "title": "Protected branches in team mode",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "a protect list in gate.json, else origin/HEAD, else main/master; team mode refuses pushes to protected branches and needs no review elsewhere; solo keeps the review rule",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given team mode When a push targets main Then it is refused",
+          "test": "node-test:test/gate.test.mjs::push: team mode refuses a push to a protected branch"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given team mode on a feature branch When it is pushed without a review Then it is allowed, while solo still needs the review",
+          "test": "node-test:test/gate.test.mjs::push: team mode needs no review on a feature branch and solo keeps the rule"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given a command that only mentions git push inside quotes When the gate reads it Then it is not a push, but sh -c with it still is",
+          "test": "node-test:test/gate.test.mjs::push: git push inside quoted text is not a push but sh -c still is"
+        }
+      ]
+    },
+    "teams.ci": {
+      "feature": "teams",
+      "title": "gate ci for pipelines",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "gate ci runs the pack tests itself, never trusts committed evidence, checks registered functions only, exits non-zero on a gap and prints --json; gate init --ci writes a pinned GitHub workflow",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a failing criterion When gate ci runs Then it runs the tests itself and exits 1",
+          "test": "node-test:test/gate.test.mjs::ci: gate ci runs the pack tests itself and exits 1 on a failing criterion"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given committed evidence that claims a pass When gate ci --json runs Then it ignores it and prints json",
+          "test": "node-test:test/gate.test.mjs::ci: gate ci ignores committed evidence and prints json"
+        },
+        {
+          "id": "c3",
+          "kind": "happy",
+          "text": "Given a repo When gate init --ci runs Then a workflow pinned to this version is written",
+          "test": "node-test:test/gate.test.mjs::ci: gate init --ci writes a pinned workflow"
+        }
+      ]
+    },
+    "teams.version": {
+      "feature": "teams",
+      "title": "Registry schema version",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "the registry carries schemaVersion; a newer one is refused; a minVersion above this gate warns with the update command",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "validation",
+          "text": "Given a registry with a newer schemaVersion or a higher minVersion When gate loads it Then the first is refused and the second warns",
+          "test": "node-test:test/gate.test.mjs::version: a newer schemaVersion is refused and a higher minVersion warns"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given the gate command When it runs with --version, -v or version Then it prints the package version and exits 0",
+          "test": "node-test:test/gate.test.mjs::version: gate --version prints the package version"
+        }
+      ]
+    },
+    "teams.e2e": {
+      "feature": "teams",
+      "title": "Both modes end to end",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "a two-clone team scenario and a solo two-branch scenario build, merge and push with no conflict",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given two clones in team mode When both build tasks and merge Then there is no conflict and both claims and facts are kept",
+          "test": "node-test:test/gate.test.mjs::e2e: two clones in team mode build and merge with no conflict"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given solo mode on two branches When they merge Then there is no conflict",
+          "test": "node-test:test/gate.test.mjs::e2e: solo on two branches merges with no conflict"
+        }
+      ]
+    },
+    "plan.critedit": {
+      "feature": "plan",
+      "title": "Edit or drop a criterion from the CLI",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "gate criterion <fn> <cN> text= test= kind= changes a criterion; gate criterion <fn> <cN> drop removes it; the change resets that criterion's proof",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a criterion c1 When gate criterion fn c1 text= runs Then its text changes and gate criterion fn c1 drop removes it",
+          "test": "node-test:test/gate.test.mjs::criterion: an existing criterion can be edited or dropped"
+        }
+      ]
     }
-  }
+  },
+  "schemaVersion": 1
 }

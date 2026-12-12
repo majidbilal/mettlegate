@@ -51,7 +51,8 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer.
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.9.0 (`gate --version`); 0.9.0 adds team mode, `gate ci` and union-merged proof facts
+(see [Working in a team](#working-in-a-team)).
 
 ```bash
 npm install -g mettlegate
@@ -206,6 +207,26 @@ in 30 days, is flagged by name: that check or its test needs fixing. A task that
 - **A long ledger.** Past 2,000 lines, rows older than 30 days are folded into one total per task, and the raw rows move
   to `ledger.old.jsonl`. Totals stay the same. A torn line from a crash is skipped instead of breaking every hook.
 
+## Working in a team
+
+Solo is the default and needs nothing new. For a repo several people (or agents) share, run `gate team on` once and
+commit `.claude/gate.json`; `gate status` shows the mode. Team mode adds:
+
+- **Protected branches.** A push to the default branch (or the `protect` list) is refused; work on a branch and merge by
+  pull request.
+- **Claims.** `gate start` writes `docs/gate/claims/<task>`, naming who took it, and `gate done` removes it. Starting a
+  task someone else claimed, on any branch, is refused unless you add `take=yes why="..."` (logged).
+- **Shared spend.** `gate done` adds the task's tokens to `docs/gate/spend.jsonl`, so task and group budgets, `gate
+  status` and `gate report` count what teammates spent.
+- **Clean merges.** Evidence, spend, reviews and excuses are append-only lines that git's union driver merges (`gate
+  init` writes `.gitattributes`). Ad hoc summaries are named `adhoc-<date>-<who>.md`. `gate compact` drops superseded
+  proofs, on the default branch only.
+
+**CI.** `gate ci` runs every pack's tests itself, ignores committed evidence, writes nothing and exits 1 when a built
+function has a failing criterion (`--json` for machines). `gate init --ci` writes `.github/workflows/gate.yml`, pinned
+to the installed version. The registry carries `schemaVersion`: an older gate refuses a newer registry instead of
+misreading it, and a `minVersion` key makes older gates warn with the update command.
+
 ## Settings
 
 `gate init` writes `.claude/gate.json`. The parts you are most likely to change:
@@ -225,6 +246,8 @@ in 30 days, is flagged by name: that check or its test needs fixing. A task that
 | `actors` | Where the actors table is, e.g. `{ "file": "docs/ACTORS.md" }`; add `workspaces` to check workspace names | as shown |
 | `preflight` | `[{ "cmd": "...", "msg": "..." }]`: checks `gate preflight` runs before building | `[]` |
 | `traps` | Known mistakes for this project, shown when a task opens | `[]` |
+| `team` | Team mode (set by `gate team on`) | off |
+| `protect` | Branches a push may not go to in team mode | the default branch |
 | `registry`, `evidence`, `excuses` | Where those files live | under `docs/gate/` |
 
 ## Stacks
@@ -243,7 +266,11 @@ file that writes code is not seen.
 
 | Command | What it does |
 |---------|--------------|
-| `gate init` | Detect the stack, write `.claude/gate.json` and an empty registry |
+| `gate --version` | Print the installed version |
+| `gate init [--ci]` | Detect the stack, write `.claude/gate.json` and an empty registry (`--ci`: a GitHub workflow too) |
+| `gate team on\|off` / `gate status` | Switch team mode / show mode, branch, open task and function counts |
+| `gate ci [--json]` | Run every pack's tests, ignore committed evidence, exit 1 on a gap |
+| `gate compact` | Drop superseded proof facts (default branch only) |
 | `gate guide` | Print every step from an empty repo to a finished task; shown after init and at session start in a repo not set up yet |
 | `gate install` | Copy gate to `~/.claude/gate` and register its hooks |
 | `gate next` | The most valuable open task, and what each of its functions still needs |
@@ -282,8 +309,9 @@ file that writes code is not seen.
 | `.claude/gate.json` | Project settings | Yes |
 | `docs/ACTORS.md` | Who uses the app | Yes |
 | `docs/gate/registry.json` | Features, tasks, functions, criteria | Yes |
-| `docs/gate/evidence.json` | Test results behind each `proven` status | Yes |
+| `docs/gate/evidence.jsonl` | Test results behind each `proven` status | Yes |
 | `docs/gate/reviews.log`, `excuses.log`, `summaries/` | Reviews, skips and task summaries | Yes |
+| `docs/gate/claims/`, `spend.jsonl` | Team mode: who holds which task, tokens each task cost | Yes |
 | `.claude/gate/` | The open task and the token ledger (local state) | No (`gate init` adds it to `.gitignore`) |
 | `~/.claude/gate/` | The installed copy and packs | Not in a project |
 
@@ -295,7 +323,7 @@ Remove the four hook entries whose command contains `gate.mjs" hook` from `~/.cl
 
 ## Status
 
-Early. Its predecessor gates the author's own projects every day. 46 tests: `npm test`.
+Version 0.9.0. Early. Its predecessor gates the author's own projects every day. 98 tests: `npm test`.
 
 ## License
 
