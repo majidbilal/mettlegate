@@ -4,3 +4,4 @@
 2026-12-12T11:23 3f12f57 [18 3518 + 70 -] self review of the 0.10.0 diff (layers, rules, add-ons, schema, open-flaw block, budget closing, studyShapes): 0 found, 0 fixed; decay: openFlaws reads one-line entries only; all 26 are one line today
 2026-12-12T12:03 3f12f57 [18 3518 + 70 -] self-review: 2 found, 2 fixed; decay: repo rules could pick rewrite with no fix (now refused); old tests assumed 2 PreToolUse hooks and no rewrite action (updated)
 2026-12-12T12:07 dad993a [18 2228 + 27 -] self-review: 2 found, 2 fixed; decay: repo rules could pick rewrite with no fix (now refused); gate setup --yes reset earlier answers (now kept)
+2026-12-12T12:30 453de2b [14 1165 + 19 -] self-review: 2 found, 2 fixed; decay: Spend lags one turn since it counts logged rows only; gate rules does not yet show floored items.
