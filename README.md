@@ -210,6 +210,29 @@ five sessions `gate learn` sums it up and prints the one command to turn them on
 per rule and any refusal the agent never got past. `node bench/run.mjs` replays fixed outputs through the rules
 (92% fewer tokens on its synthetic cases, every error line kept).
 
+## Budgets and governance
+
+Set a budget in tokens or dollars for a day, a week, a session, a project, one model or one agent. Gate warns at each
+mark once and, past the stop mark, refuses edits and writes until you close what is shipped or raise the budget.
+Read-only commands and `gate` itself still run.
+
+```bash
+gate budget set day 3M warn=50,80 stop=150%    # tokens across every gated project today
+gate budget set week $100                       # dollars, priced per model from the "prices" table
+gate budget set agent:reviewer 500k             # one subagent type, on its own
+gate budget set context 70%                     # past 70% of the window: write the handoff, start fresh
+gate budget show                                # each budget with its spend, then today by agent and model
+```
+
+Every turn and every subagent adds a row to `~/.claude/gate/spend.jsonl` with its model, agent, tokens and dollars.
+The prices are list prices per million tokens; put your own in a `prices` key in any layer. The rule is `spend`:
+`light` only warns, `ci` turns it off, and `GATE_OK="spend: why"` lifts it for one call.
+
+An organisation's managed layer is a floor. A repo or a user can make a rule stricter, pick a stricter profile or set a
+lower budget, but never loosen one; `gate status` lists what the floor kept. Moving from Claude Guard? `gate import
+guard` reads `.claude/guard.json` and the `CLAUDE_*_GUARD=off` switches, prints what maps to gate rules and what does
+not, and `--write` adds the rules to `.claude/gate.json`.
+
 ## When you really need to skip a gate
 
 Sometimes a gate is wrong for the moment. You can skip it once, with a reason, and the reason is written to
@@ -381,6 +404,8 @@ file that writes code is not seen.
 | `gate task <task> group=<g> fn=<fn,fn> title="..."` | Add a task to a group (made if missing) without editing the registry by hand; refused if a function is in another open task |
 | `gate set <fn> <status> [code=a,b]` | Move a function, and record the files that implement it; refused without the evidence |
 | `gate plan <group> budget=... model=... effort=... tools=...` | The token plan a group needs before its first task opens |
+| `gate budget set <scope> <amount>` / `gate budget show` | Spend budgets in tokens, dollars or context percent |
+| `gate import guard [--write]` | Map a Claude Guard config to gate rules |
 | `gate budget <task> <tokens>` | A budget for one task; the stop hook flags overruns |
 | `gate start <task>` / `gate start adhoc "<reason>"` | Open a task (ad hoc work is logged) |
 | `gate study <task> files=<globs> notes="..."` | Record what the task touches and what depends on it; prints the definition of each name the notes mention |

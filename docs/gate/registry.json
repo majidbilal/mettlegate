@@ -785,6 +785,93 @@
           }
         }
       ]
+    },
+    {
+      "id": "budgets",
+      "title": "budgets",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "budgets-core",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "budcore",
+              "title": "P2 budgets-core",
+              "functions": [
+                "spend.log",
+                "budget.set",
+                "spend.gate",
+                "budget.context"
+              ],
+              "budget": 1500000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "tokens.mjs",
+                  "budgets.mjs",
+                  "test/tokens.test.mjs",
+                  "test/budgets.test.mjs",
+                  "README.md",
+                  "docs/HANDOFF.md",
+                  "package.json"
+                ],
+                "notes": "New budgets.mjs module for scope maths, prices, floor and guard import; gate.mjs wires hooks, CLI and load floor; tests in test/budgets.test.mjs.",
+                "at": "2026-12-12T12:12"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 1500000,
+            "model": "opus",
+            "effort": "high",
+            "tools": [
+              "gistline"
+            ]
+          }
+        },
+        {
+          "id": "budgets-gov",
+          "order": 2,
+          "tasks": [
+            {
+              "id": "budgov",
+              "title": "P2 budgets-gov",
+              "functions": [
+                "managed.floor",
+                "import.guard",
+                "budget.agents"
+              ],
+              "budget": 1500000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "budgets.mjs",
+                  "test/budgets.test.mjs",
+                  "test/gate.test.mjs",
+                  "test/tokens.test.mjs",
+                  "README.md",
+                  "docs/HANDOFF.md",
+                  "package.json",
+                  "schema/gate.schema.json"
+                ],
+                "notes": "Managed floor in load via budgets.applyFloor, gate import guard maps guard.json, agent and model caps in budgetLines and spendCheck.",
+                "at": "2026-12-12T12:25"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 1500000,
+            "model": "opus",
+            "effort": "high",
+            "tools": [
+              "gistline"
+            ]
+          }
+        }
+      ]
     }
   ],
   "functions": {
@@ -3290,6 +3377,238 @@
           "kind": "happy",
           "text": "Given a profile, a budget and logged savings When gate status runs Then all show",
           "test": "node-test:test/tokens.test.mjs::status: shows profile, token rules, budget and savings"
+        }
+      ]
+    },
+    "spend.log": {
+      "feature": "budgets",
+      "title": "every turn's spend is logged with its model, agent and price",
+      "status": "proven",
+      "spec": "the Stop hook appends a row to ~/.claude/gate/spend.jsonl (project, session, model, agent, tokens, cost, usd from the price table); a SubagentStop hook logs a subagent's own transcript under its agent type; rows older than 40 days go at gate done",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "budgets.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a transcript with opus and haiku calls When the stop hook runs Then a spend row names the main model, agent main, its tokens and a dollar cost",
+          "test": "node-test:test/budgets.test.mjs::spend: a stop logs model, agent, tokens and dollars"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given a subagent transcript When the SubagentStop hook runs twice Then its tokens are logged once under its agent type",
+          "test": "node-test:test/budgets.test.mjs::spend: a subagent is logged once under its type"
+        }
+      ]
+    },
+    "budget.set": {
+      "feature": "budgets",
+      "title": "gate budget set writes a budget in tokens or dollars for any scope",
+      "status": "proven",
+      "spec": "gate budget set <day|week|session|project|context|model:<id>|agent:<name>> <2M|300k|$5|70%> [warn=50,80] [stop=150%] [layer=user|repo|local]; gate budget show lists each budget with its spend; a bad scope or amount is refused",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "budgets.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given gate budget set day 2M warn=50,80 stop=150% and set agent:reviewer $5 When the user config is read Then budgets.day is 2000000, the marks are kept and agents.reviewer.usd is 5",
+          "test": "node-test:test/budgets.test.mjs::budget: set writes tokens, dollars and marks"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given gate budget set fortnight 2M or day lots When it runs Then it is refused naming the scopes or the units",
+          "test": "node-test:test/budgets.test.mjs::budget: a bad scope or amount is refused"
+        }
+      ]
+    },
+    "spend.gate": {
+      "feature": "budgets",
+      "title": "budgets warn at their marks and stop calls at the stop mark",
+      "status": "proven",
+      "spec": "on each edit and shell call the day, week, session and project spend (logged plus this turn) is compared with each budget: one note per mark crossed, and past stop% a refusal (rule spend: light warns, ci off); read-only commands and gate itself still pass; GATE_OK=\"spend: why\" lifts it once",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "budgets.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a day budget of 1000 with 600 spent When an edit runs Then it passes with one note naming the 50% mark, and the next edit adds no note",
+          "test": "node-test:test/budgets.test.mjs::spend: a crossed mark is told once"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given a day budget of 1000 with 1600 spent When a shell write runs Then it is refused naming day and 150%, while git status still passes",
+          "test": "node-test:test/budgets.test.mjs::spend: past the stop mark calls are refused"
+        }
+      ]
+    },
+    "budget.context": {
+      "feature": "budgets",
+      "title": "a context budget in percent suggests a fresh session",
+      "status": "proven",
+      "spec": "budgets.context N% of the window (budgets.window, 200k by default): past it the context rule notes once per 25k that a fresh session is due, with the handoff written first",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "budgets.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given budgets.context 50 and a 120k context When an edit runs Then the note says the context is over 50% and to write the handoff then start fresh",
+          "test": "node-test:test/budgets.test.mjs::context: a percent budget suggests a fresh session"
+        }
+      ]
+    },
+    "managed.floor": {
+      "feature": "budgets",
+      "title": "the managed layer is a floor the other layers cannot loosen",
+      "status": "proven",
+      "spec": "a rule in the managed layer cannot be set weaker (off < observe < warn < rewrite < block), its profile cannot be swapped for a looser one, and its budgets cannot be raised; each override is undone and listed by gate status and gate rules",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "budgets.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given managed rules commit.handoff block and budgets.day 1M When the repo sets commit.handoff off and the user sets day 5M Then the rule stays block, the day budget stays 1M and both are listed as floored",
+          "test": "node-test:test/budgets.test.mjs::floor: lower layers cannot loosen the managed layer"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given managed profile solo When the repo picks strict Then strict stands, and when it picks light Then solo stands",
+          "test": "node-test:test/budgets.test.mjs::floor: a stricter profile stands and a looser one is undone"
+        }
+      ]
+    },
+    "import.guard": {
+      "feature": "budgets",
+      "title": "gate import guard maps a Claude Guard config to gate rules",
+      "status": "proven",
+      "spec": "reads .claude/guard.json and the CLAUDE_*_GUARD=off switches: token off turns tokens.* off, bigFileLines sets tokens.read.size fileTokensOver, project blocks become repo rules, handoff off turns commit.handoff off; prints what it maps and what it cannot; --write merges into .claude/gate.json",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "budgets.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a guard.json with bigFileLines 300, one block with unless and handoff off When gate import guard --write runs Then gate.json has fileTokensOver 3000, a repo rule with commandNot and commit.handoff off",
+          "test": "node-test:test/budgets.test.mjs::import: a guard config becomes gate rules"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given no guard.json and no switches When gate import guard runs Then it says there is nothing to import and writes nothing",
+          "test": "node-test:test/budgets.test.mjs::import: nothing to import says so"
+        }
+      ]
+    },
+    "budget.agents": {
+      "feature": "budgets",
+      "title": "each agent and model gets its own token and dollar cap",
+      "status": "proven",
+      "spec": "budgets.agents.<name> and budgets.models.<id> hold day, week, tokens or usd caps; spend for an agent counts only its rows (GATE_AGENT, the hook's agent_type, else main); gate budget show breaks spend down per agent and model",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "budgets.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given agents.reviewer day 1000 with 2000 spent by reviewer and nothing by main When reviewer edits Then it is refused, and main still edits",
+          "test": "node-test:test/budgets.test.mjs::agents: an agent over its own cap is stopped alone"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given spend by two agents and two models When gate budget show runs Then each agent and model has its own line",
+          "test": "node-test:test/budgets.test.mjs::agents: show breaks spend down by agent and model"
         }
       ]
     }

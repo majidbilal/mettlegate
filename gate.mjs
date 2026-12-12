@@ -46,6 +46,7 @@ import { dirname, join, relative, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import * as T from './tokens.mjs';
+import * as B from './budgets.mjs';
 
 const FW = dirname(fileURLToPath(import.meta.url));
 export const HOME_GATE = join(process.env.GATE_HOME || process.env.FW_HOME || join(homedir(), '.claude'), 'gate');
@@ -56,7 +57,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.11.0';
+export const VERSION = '0.12.0';
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
 export const SCHEMA = 1;
@@ -171,6 +172,8 @@ export function load(R) {
   const opt = (p) => { try { return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null; } catch (e) { throw new Error(`${norm(p)} is not valid JSON: ${e.message}`); } };
   const { adapter, sources } = mergeLayers([['defaults', DEFAULTS], ['managed', opt(lp.managed)], ['user', opt(lp.user)], ['repo', repo], ['local', opt(lp.local)]]);
   applyAddons(adapter, sources);
+  // v0.12.0: the managed layer is a floor; what a later layer loosened is undone and listed in ctx.floored
+  const floored = B.applyFloor(adapter, sources, opt(lp.managed));
   const avail = allPacks();
   const packs = {};
   for (const name of adapter.packs) {
@@ -190,7 +193,7 @@ export function load(R) {
   const evBase = join(R, adapter.evidence || `${L.docs}/evidence.json`);
   const evPath = evBase.endsWith('.jsonl') ? evBase : evBase.replace(/\.json$/, '') + '.jsonl';
   const statePath = join(R, '.claude', L.state, 'state.json');
-  const ctx = { R, L, adapter, sources, packs, regPath, evPath, statePath,
+  const ctx = { R, L, adapter, sources, floored, packs, regPath, evPath, statePath,
     reg: readJson(regPath, { version: 1, features: [], functions: {} }), state: readJson(statePath, {}) };
   if (!ctx.reg.schemaVersion && !versionProblems(ctx.reg).refuse) ctx.reg.schemaVersion = SCHEMA;
   migrateEvidence(ctx, evPath.replace(/\.jsonl$/, '.json')); loadFacts(ctx); return ctx;
@@ -514,16 +517,19 @@ export function transcriptTokens(path, fromLine = 0, toLine = Infinity) {
   if (nl >= 0) { cache[key] = { line: base + lines.length - 1, byte: c.byte + nl + 1, size, at: new Date().toISOString().slice(0, 16) };
     const ks = Object.keys(cache).sort((x, y) => (cache[x].at < cache[y].at ? 1 : -1)); for (const old of ks.slice(50)) delete cache[old];
     try { writeJson(TCACHE(), cache); } catch { /* read-only home */ } }
-  const t = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
+  const t = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }; const models = {};
   for (let k = Math.max(Math.min(fromLine, base + lines.length) - base, 0); k < Math.min(toLine, base + lines.length) - base; k++) {
     if (!lines[k]) continue; let o; try { o = JSON.parse(lines[k]); } catch { continue; }
     const m = o.message; if (o.type !== 'assistant' || !m || !m.usage) continue;
     if (m.id) { if (seen.has(m.id)) continue; seen.add(m.id); }
     t.input += m.usage.input_tokens || 0; t.cacheRead += m.usage.cache_read_input_tokens || 0;
     t.cacheWrite += m.usage.cache_creation_input_tokens || 0; t.output += m.usage.output_tokens || 0;
+    // v0.12.0: tokens per model, so a turn is priced model by model
+    const id = String(m.model || 'unknown'); const x = models[id] = models[id] || { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
+    x.input += m.usage.input_tokens || 0; x.cacheRead += m.usage.cache_read_input_tokens || 0; x.cacheWrite += m.usage.cache_creation_input_tokens || 0; x.output += m.usage.output_tokens || 0;
   }
   // a file ending in a newline splits into a trailing '': do not count it, or the next read skips a line
-  return { lines: base + lines.length - (lines[lines.length - 1] === '' ? 1 : 0), t };
+  return { lines: base + lines.length - (lines[lines.length - 1] === '' ? 1 : 0), t, models };
 }
 // what the work costs: fresh input, cache writes and output in full, cache reads at a tenth (their price)
 export const cost = (t) => Math.round(t.input + t.cacheWrite + t.output + t.cacheRead / 10);
@@ -657,9 +663,42 @@ export function contextGate(ctx, input) {
   const b = taskBudget(ctx); if (!b || !b.budget) return null;
   const s = ctx.state; s.asked = s.asked || {};
   const c = lastContext(input.transcript_path), ck = `ctx:${b.id}:${Math.floor(c / 25000)}`;
-  if (c > CTX_STOP && !s.asked[ck]) { s.asked[ck] = true; writeJson(ctx.statePath, s);
+  // v0.12.0: budgets.context is a percent of budgets.window; past it a fresh session is due, handoff first
+  const pc = Number(ctx.adapter.budgets?.context) || 0, win = Number(ctx.adapter.budgets?.window) || 200000;
+  if (pc > 0 && c > (pc / 100) * win && !s.asked[ck]) { s.asked[ck] = true; writeJson(ctx.statePath, s);
+    return `Context ${Math.round(c / 1000)}k is over your ${pc}% budget of a ${Math.round(win / 1000)}k window. Write the handoff (docs/HANDOFF.md), close what is shipped, then start a fresh session. (Again every 25k.)`; }
+  if (!pc && c > CTX_STOP && !s.asked[ck]) { s.asked[ck] = true; writeJson(ctx.statePath, s);
     return `Context ${Math.round(c / 1000)}k, so each call costs about ${Math.round(c / 10000)}k. Finish the current piece and close it (gate done); suggest /compact to the owner at that natural break, not mid-piece. (Again every 25k.)`; }
   return null;
+}
+// v0.12.0: the spend budgets (budgets.mjs). Notes for marks crossed; past stop% the call is refused, except read-only
+// commands and gate itself. Spend is what the Stop hooks logged, so it lags the turn in progress.
+export function spendGate(ctx, input, cmd = null) {
+  const bud = ctx.adapter.budgets; if (!bud || typeof bud !== 'object') return null;
+  const s = ctx.state; s.asked = s.asked || {};
+  const who = { project: ctx.R, session: String(input.session_id || ''), agent: B.agentOf(input) };
+  const r = B.spendCheck(bud, B.budgetLines(bud, B.readSpend(), who), s.asked, who);
+  if (r.notes.length) { (ctx.notes = ctx.notes || []).push(...r.notes); try { writeJson(ctx.statePath, s); } catch { /* read-only */ } }
+  if (!r.stop || (cmd !== null && (readOnly(cmd) || closing(cmd) !== cmd))) return null;
+  return r.stop;
+}
+// gate budget set <scope> <amount> [per=] [warn=] [stop=] [layer=user|repo|local]; gate budget show
+const BUDGET_USAGE = `usage: gate budget set <${B.SCOPE_HELP}> <2M|300k|$5|70%|off> [per=day|week|session|project] [warn=50,80] [stop=150%] [layer=user|repo|local]
+       gate budget show`;
+export function budgetCmd(args) {
+  const R = findRoot(); const managed = (() => { try { return JSON.parse(readFileSync(managedPath(), 'utf8')); } catch { return null; } })();
+  const merged = T.tokenAdapter(); const floored = B.applyFloor(merged.adapter, merged.sources, managed);
+  if (args[0] === 'show') { console.log(B.showText(merged.adapter.budgets, B.readSpend(), { project: R, session: '', agent: B.agentOf() }));
+    if (floored.length) console.log(`managed floor kept: ${floored.join(', ')}`); return 0; }
+  const o = kv(args.slice(3)); const layer = o.layer || 'user';
+  const p = layer === 'user' ? join(HOME_GATE, 'config.json') : R && layer === 'repo' ? join(R, '.claude', 'gate.json') : R && layer === 'local' ? join(R, '.claude', 'gate.local.json') : null;
+  if (!p || !args[1]) { console.log(p ? BUDGET_USAGE : `layer=${layer} needs a gated repo (or use layer=user)`); return 1; }
+  const c = readJson(p, {}); const r = B.setBudget(c.budgets, args[1], args[2], o);
+  if (r.bad) { console.log(r.bad); console.log(BUDGET_USAGE); return 1; }
+  c.budgets = r.budgets; writeJson(p, c);
+  console.log(`budget ${args[1]} ${args[2]} written to the ${layer} layer (${norm(p)})`);
+  if (managed?.budgets) { const chk = { budgets: c.budgets }; const f = B.applyFloor(chk, {}, { budgets: managed.budgets }); if (f.length) console.log(`note: the managed layer caps this: ${f.join(', ')}`); }
+  return 0;
 }
 // what recent tasks really cost: the median of the last 10 closed tasks' ledger totals
 export function medianSpend(ctx) {
@@ -973,6 +1012,7 @@ export function paramsProblem(id, params) {
 export const ACTIONS = ['off', 'observe', 'warn', 'rewrite', 'block']; // rewrite: the token rules that can fix a call (tokens.mjs)
 export const RULES = [
   ['budget', 'edit, shell and tool calls stop at the task token budget (gate budget why= lifts it, GATE_OK does not)'],
+  ['spend', 'day, week, session, project, agent and model budgets warn at their marks and stop calls at the stop mark'],
   ['context', 'a long context is flagged once per 25k (warn by default)'],
   ['edit.task', 'app code needs an open task'], ['edit.stale', 'a task open 7 days or idle 48 hours is renewed or closed'],
   ['edit.spec', 'the open task\'s functions are specced before code'], ['edit.study', 'a task is studied before its first code edit'],
@@ -994,8 +1034,8 @@ export const PROFILES = {
   team: { about: 'solo plus team mode: protected branches, claims, shared spend', rules: {}, team: true },
   strict: { about: 'solo, and GATE_OK must name the rule it lifts', rules: {}, namedExcuse: true },
   light: { about: 'proof, secrets and security block; workflow gates only warn',
-    rules: { 'edit.task': 'warn', 'edit.stale': 'warn', 'edit.spec': 'warn', 'edit.study': 'warn', 'edit.design': 'warn', 'commit.handoff': 'warn', 'push.review': 'warn', 'ship.standards': 'warn', 'stop.*': 'warn' } },
-  ci: { about: 'no edit or stop gates (no agent at the keyboard); commit, push and deploy gates block', rules: { 'edit.*': 'off', 'stop.*': 'off', budget: 'off', 'tokens.*': 'off' } },
+    rules: { 'edit.task': 'warn', 'edit.stale': 'warn', 'edit.spec': 'warn', 'edit.study': 'warn', 'edit.design': 'warn', 'commit.handoff': 'warn', 'push.review': 'warn', 'ship.standards': 'warn', 'stop.*': 'warn', spend: 'warn' } },
+  ci: { about: 'no edit or stop gates (no agent at the keyboard); commit, push and deploy gates block', rules: { 'edit.*': 'off', 'stop.*': 'off', budget: 'off', spend: 'off', 'tokens.*': 'off' } },
   observe: { about: 'nothing blocks except secrets; every gate logs what it would have done', rules: { '*': 'observe', 'commit.secrets': 'block' } },
 };
 export const profileOf = (ctx) => (PROFILES[ctx.adapter.profile] ? ctx.adapter.profile : 'solo');
@@ -1035,7 +1075,7 @@ export function ruleProblem(id, v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return `unknown rule (gate rules lists the built-in ones); a repo rule is an object with when and message`;
   if (v.on !== undefined && !RULE_TOOLS.includes(v.on)) return `on must be one of ${RULE_TOOLS.join(', ')}`;
   const w = v.when; if (!w || typeof w !== 'object' || (!w.command && !w.path)) return 'needs when.command (shell) or when.path (edits)';
-  for (const k of ['command', 'path', 'pathNot']) if (w[k] !== undefined && (typeof w[k] !== 'string' || !reOk(w[k]))) return `when.${k} is not a valid regular expression`;
+  for (const k of ['command', 'commandNot', 'path', 'pathNot']) if (w[k] !== undefined && (typeof w[k] !== 'string' || !reOk(w[k]))) return `when.${k} is not a valid regular expression`;
   if (w.exists !== undefined && (typeof w.exists !== 'string' || !w.exists || w.exists.startsWith('/') || w.exists.includes('..'))) return 'when.exists is a file path inside the repo';
   // a repo rule has no fix to apply, so rewrite is not one of its actions
   if (v.action !== undefined && (!ACTIONS.includes(v.action) || v.action === 'rewrite')) return `action must be one of ${ACTIONS.filter((x) => x !== 'rewrite').join(', ')}`;
@@ -1063,7 +1103,7 @@ export function rulesProblems(ctx) {
 export function ruleHits(r, tool, text, R = null) {
   const on = r.on || '*'; if (on !== '*' && on !== tool) return false; const w = r.when || {};
   if (R && w.exists && !existsSync(join(R, w.exists))) return false;
-  if (tool === 'Bash') return !!w.command && new RegExp(w.command).test(text);
+  if (tool === 'Bash') return !!w.command && new RegExp(w.command).test(text) && !(w.commandNot && new RegExp(w.commandNot).test(text));
   return !!w.path && new RegExp(w.path).test(text) && !(w.pathNot && new RegExp(w.pathNot).test(text));
 }
 // the first repo rule a call meets, through the same door as every gate
@@ -1091,7 +1131,7 @@ export function buildSchema() {
   for (const r of RULES) builtin[r.id] = { description: r.title, oneOf: [act, { type: 'object', properties: { action: act }, required: ['action'] }] };
   for (const id of Object.values(addons).flatMap((a) => Object.keys(a.rules || {}))) builtin[id] = { oneOf: [act, { type: 'object' }] };
   const repo = { type: 'object', required: ['when', 'message'], properties: { on: { enum: RULE_TOOLS },
-    when: { type: 'object', properties: { command: { type: 'string' }, path: { type: 'string' }, pathNot: { type: 'string' }, exists: { type: 'string', description: 'the rule applies only in repos that have this file' } } },
+    when: { type: 'object', properties: { command: { type: 'string' }, commandNot: { type: 'string', description: 'v0.12.0: a command that also matches this is let through' }, path: { type: 'string' }, pathNot: { type: 'string' }, exists: { type: 'string', description: 'the rule applies only in repos that have this file' } } },
     action: act, message: { type: 'string', minLength: 8 },
     fixtures: { type: 'object', properties: { block: { type: 'array', items: { type: 'string' } }, pass: { type: 'array', items: { type: 'string' } } } } } };
   return { $schema: 'https://json-schema.org/draft/2020-12/schema', $id: SCHEMA_URL,
@@ -1161,7 +1201,7 @@ export function addonProblems(ctx) {
 // the keys the code reads; gate config set refuses anything else, so a typo is caught where it is made
 export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'bases', 'override', 'registry', 'evidence', 'excuses', 'deployMatch', 'scanOnCommit', 'screenCode',
   'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'handoff', 'handoffDays', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch',
-  'budgets', 'stack', 'outMaxMB'];
+  'budgets', 'prices', 'stack', 'outMaxMB'];
 export const SCHEMA_URL = 'https://unpkg.com/mettlegate/schema/gate.schema.json';
 // a command writes one layer's own file, read fresh, so values from other layers never leak into it
 export function writeLayer(R, layer, change) {
@@ -1225,6 +1265,7 @@ export function preEdit(ctx, input) {
   const rel = norm(relative(ctx.R, resolve(input.cwd || ctx.R, file))); if (rel.startsWith('..')) return null;
   const over = rule(ctx, 'budget', budgetGate(ctx, input, rel)); if (over) return over;
   const cx = rule(ctx, 'context', contextGate(ctx, input)); if (cx) return cx;
+  const sg = rule(ctx, 'spend', spendGate(ctx, input)); if (sg) return sg;
   const rr = repoRules(ctx, 'Edit', rel); if (rr) return rr;
   if (!Object.values(ctx.packs).some((p) => matches(rel, p.codeGlobs) && !matches(rel, p.ignoreGlobs))) return null;
   const a = ctx.state.active;
@@ -1314,6 +1355,7 @@ export function preBash(ctx, input) {
   const ok = /\b(?:GATE|FW)_OK=("[^"]{8,}"|'[^']{8,}')/.exec(cmd);
   const over = rule(ctx, 'budget', budgetGate(ctx, input, null)); if (over) return over;
   if (!readOnly(String(input.tool_input?.command || ''))) { const cx = rule(ctx, 'context', contextGate(ctx, input)); if (cx) return cx; }
+  { const sp = rule(ctx, 'spend', spendGate(ctx, input, String(input.tool_input?.command || ''))); if (sp) return sp; }
   // a repo rule may be lifted by naming it: GATE_OK="<rule>: why"
   const named = ok && namedExcuse(ok[1].slice(1, -1), allRuleIds(ctx));
   if (named?.id && !RULE_IDS.includes(named.id)) { ctx.excused = new Set([named.id]); excuse(ctx, 'gate', ok[1], cmd, [named.id]); }
@@ -1360,6 +1402,7 @@ export function stopHook(ctx, input) {
   // a task opened mid-turn is charged only from its start line; the part before goes to no task
   const parts = st > from ? [[from, st, null], [st, Infinity, a]] : [[from, Infinity, a]]; let lines = from;
   for (const [f, to, who] of parts) { const r = transcriptTokens(input.transcript_path, f, to); if (to === Infinity) lines = r.lines; const t = r.t;
+    if (t && cost(t) > 0) try { B.logSpend(B.spendRow({ t, models: r.models, project: ctx.R, session: input.session_id, agent: B.agentOf(input), prices: ctx.adapter.prices })); } catch { /* read-only home */ }
     if (t && cost(t) > 0) { mkdirSync(dirname(ledgerPath(ctx)), { recursive: true });
       appendFileSync(ledgerPath(ctx), JSON.stringify({ at: new Date().toISOString().slice(0, 16), session: String(key).slice(0, 8), task: who?.id || null, group: who?.group || null, ...t, cost: cost(t) }) + '\n'); } }
   try { rollLedger(ctx); } catch { /* never block a stop on housekeeping */ }
@@ -1573,7 +1616,7 @@ export function install(settingsPath = join(dirname(HOME_GATE), 'settings.json')
   if (resolve(FW) !== resolve(HOME_GATE)) copyDir(FW, HOME_GATE);
   const node = `node "${norm(join(HOME_GATE, 'gate.mjs'))}" hook`;
   const s = readJson(settingsPath, {}); s.hooks = s.hooks || {};
-  const want = { PreToolUse: [['Write|Edit|MultiEdit|NotebookEdit', 'pre-edit'], ['Bash|PowerShell', 'pre-bash'], [TOKENS_MATCHER, 'tokens']], Stop: [[null, 'stop']], SessionStart: [[null, 'session']] };
+  const want = { PreToolUse: [['Write|Edit|MultiEdit|NotebookEdit', 'pre-edit'], ['Bash|PowerShell', 'pre-bash'], [TOKENS_MATCHER, 'tokens']], Stop: [[null, 'stop']], SubagentStop: [[null, 'subagent-stop']], SessionStart: [[null, 'session']] };
   for (const [ev, list] of Object.entries(want)) {
     s.hooks[ev] = (s.hooks[ev] || []).filter((h) => !(h.hooks || []).some((x) => /(?:fw|gate)\.mjs" hook /.test(String(x.command))));
     for (const [matcher, name] of list) s.hooks[ev].push({ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command: `${node} ${name}`, timeout: name === 'pre-bash' ? 900 : name === 'tokens' ? 10 : 30 }] });
@@ -1714,6 +1757,14 @@ export function main(argv) {
         let c; try { c = load(r); } catch { continue; }
         const why = preEdit(c, { ...input, cwd: r, tool_input: { file_path: abs } });
         if (why) { process.stderr.write(why + ' (written through the shell)\n'); return 2; } } }
+    // v0.12.0: a subagent's own tokens go to the spend log under its type, once per agent id
+    if (which === 'subagent-stop') { try {
+      const p = input.agent_transcript_path, id = String(input.agent_id || p || ''); if (!p || !id) return 0;
+      if (B.readSpend(B.since('week')).some((r) => r.sub === id)) return 0;
+      const r = transcriptTokens(p); if (!r.t || cost(r.t) <= 0) return 0; const root = findRoot(input.cwd || process.cwd());
+      let prices; try { prices = root ? load(root).adapter.prices : undefined; } catch { /* default prices */ }
+      B.logSpend({ ...B.spendRow({ t: r.t, models: r.models, project: root || input.cwd, session: input.session_id, agent: B.agentOf(input), prices }), sub: id });
+    } catch { /* never block a subagent on the log */ } return 0; }
     const fp = input.tool_input?.file_path || input.tool_input?.notebook_path;
     const dir = fp ? dirname(resolve(input.cwd || '.', fp)) : input.cwd || process.cwd();
     let R = findRoot(dir), setUp = '';
@@ -1765,6 +1816,9 @@ export function main(argv) {
   if (cmd === 'run') return T.runCmd(args);
   if (cmd === 'out') return T.outCmd(args);
   if (cmd === 'learn') { console.log(T.learnReport().text); return 0; }
+  // v0.12.0: spend budgets (any folder) and the Claude Guard import
+  if (cmd === 'budget' && (args[0] === 'set' || args[0] === 'show')) return budgetCmd(args);
+  if (cmd === 'import') { if (args[0] === 'guard') return B.importGuardCmd(args.slice(1)); console.log('usage: gate import guard [--write]'); return 1; }
   if (cmd === 'stats') { console.log(T.statsReport()); return 0; }
   if (cmd === 'setup') return setup(args, { install: false });
   if (cmd === 'hub') { try { T.pruneOut(); } catch { /* the store is tidied next time */ } const h = hub({ all: args.includes('--all') }); console.log(args.includes('--json') ? JSON.stringify(h, null, 2) : hubText(h)); return 0; }
@@ -1878,8 +1932,8 @@ export function main(argv) {
       // v0.11.0: the token rules, the daily budget and what the token rules saved today
       const tsrc = (id) => ctx.sources?.[`rules.${id}`] || ctx.sources?.['rules.tokens.*'] || (PROFILES[profileOf(ctx)].rules['tokens.*'] ? 'profile' : 'default');
       console.log(`token rules: ${TOKEN_RULES.map(([id]) => `${id.slice(7)} ${ruleAction(ctx, id)} [${tsrc(id)}]`).join(', ')}`);
-      const day = ctx.adapter.budgets?.day; const st = T.savedToday();
-      console.log(`daily budget: ${day ? Number(day).toLocaleString('en-US') + ' tokens' : 'none (gate setup --budget day=3M)'}\nsaved today: ~${st.saved.toLocaleString('en-US')} tokens in ${st.events} token rule event(s) (gate stats for more)`); return 0;
+      const st = T.savedToday(); if (ctx.floored?.length) console.log(`managed floor kept: ${ctx.floored.join(', ')}`);
+      console.log(`${B.statusLine(ctx.adapter.budgets, B.readSpend(), { project: ctx.R, session: '', agent: B.agentOf() })}\nsaved today: ~${st.saved.toLocaleString('en-US')} tokens in ${st.events} token rule event(s) (gate stats for more)`); return 0;
     }
     case 'compact': { const c = compact(ctx); if (c.error) { console.log(c.error); return 1; } console.log(`gate compact: ${c.before} -> ${c.after} proof facts`); return 0; }
     case 'check': { const p = check(ctx, args[0] || ''); p.forEach((x) => console.log('  ' + x)); console.log(`gate check${args[0] ? ' ' + args[0] : ''}: ${p.length} problem(s), ${Object.keys(ctx.reg.functions).length} function(s)`); return p.length ? 1 : 0; }
@@ -2077,7 +2131,7 @@ export function main(argv) {
     }
     case 'done': {
       const a = ctx.state.active; if (!a) { console.log('no open task'); return 1; }
-      try { T.pruneOut(); } catch { /* the saved output is tidied next time */ }
+      try { T.pruneOut(); B.pruneSpend(); } catch { /* the saved output is tidied next time */ }
       const sp = summaryPath(ctx, a); const bad = summaryCheck(existsSync(sp) ? readFileSync(sp, 'utf8') : '');
       if (bad) { console.log(`gate done needs the owner's summary in ${relative(ctx.R, sp).replace(/\\/g, '/')}: ${bad}\n${SUMMARY_FORMAT}`); return 1; }
       if (a.id !== 'adhoc') { const x = groupOf(ctx.reg, a.id); const short = x.t.functions.filter((n) => rank(ctx.reg.functions[n].status) < rank('proven'));

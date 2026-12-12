@@ -1175,7 +1175,7 @@ test('rules: config layers merge in order and name their source', () => {
   const R = project(); setup(R);
   const mp = join(mkdtempSync(join(tmpdir(), 'fwman-')), 'config.json'); process.env.GATE_MANAGED = mp;
   try {
-    writeFileSync(mp, JSON.stringify({ profile: 'strict', rules: { 'stop.retro': 'off', 'edit.task': 'block' } }));
+    writeFileSync(mp, JSON.stringify({ profile: 'observe', rules: { 'stop.retro': 'off', 'edit.task': 'off' } }));
     mkdirSync(join(HOME, 'gate'), { recursive: true }); writeFileSync(join(HOME, 'gate/config.json'), JSON.stringify({ profile: 'light', rules: { 'edit.task': 'observe' } }));
     const p = join(R, '.claude/gate.json'); writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf8')), rules: { 'edit.task': 'warn' } }));
     let ctx = fw.load(R);
@@ -1186,7 +1186,7 @@ test('rules: config layers merge in order and name their source', () => {
     writeFileSync(join(R, '.claude/gate.local.json'), JSON.stringify({ profile: 'ci' }));
     ctx = fw.load(R); assert.equal(ctx.adapter.profile, 'ci'); assert.equal(ctx.sources.profile, 'local');
     rmSync(join(R, '.claude/gate.local.json')); rmSync(join(HOME, 'gate/config.json'));
-    ctx = fw.load(R); assert.equal(ctx.adapter.profile, 'strict'); assert.equal(ctx.sources.profile, 'managed');
+    ctx = fw.load(R); assert.equal(ctx.adapter.profile, 'observe'); assert.equal(ctx.sources.profile, 'managed');
     writeFileSync(join(R, '.claude/gate.local.json'), '{ broken');
     assert.throws(() => fw.load(R), /gate.local.json is not valid JSON/);
   } finally { delete process.env.GATE_MANAGED; rmSync(join(HOME, 'gate/config.json'), { force: true }); }

@@ -255,5 +255,5 @@ test('status: shows profile, token rules, budget and savings', () => {
   writeRuns(h, { d1: [{ rule: 'tokens.read.size', action: 'rewrite', before: 30000, after: 1000 }] });
   const r = cli(R, h, 'status'); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /profile: solo \(user\)/); assert.match(r.stdout, /token rules: shell\.heavy rewrite \[default\]/);
-  assert.match(r.stdout, /daily budget: 3,000,000 tokens/); assert.match(r.stdout, /saved today: ~29,000 tokens in 1/);
+  assert.match(r.stdout, /spend budgets: day \d+% of 3,000,000/); assert.match(r.stdout, /saved today: ~29,000 tokens in 1/);
 });
