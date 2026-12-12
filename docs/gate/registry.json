@@ -625,6 +625,166 @@
           }
         }
       ]
+    },
+    {
+      "id": "tokens",
+      "title": "tokens",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "tokens-out",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "tokout",
+              "title": "P1 tokens-out",
+              "functions": [
+                "out.redact",
+                "out.squeeze",
+                "out.dedup",
+                "out.read",
+                "out.prune",
+                "out.run"
+              ],
+              "budget": 1500000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "tokens.mjs",
+                  "test/gate.test.mjs",
+                  "test/tokens.test.mjs",
+                  "bench/run.mjs"
+                ],
+                "notes": "tokens.mjs is a new module beside gate.mjs (copyDir installs the whole folder); it imports HOME_GATE, SECRET_RULES, mergeLayers, findRoot and ruleAction from gate.mjs in a cycle that only touches bindings at call time; tests in a new test/tokens.test.mjs",
+                "at": "2026-12-12T11:47"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 1500000,
+            "model": "opus",
+            "effort": "high",
+            "tools": [
+              "gistline"
+            ]
+          }
+        },
+        {
+          "id": "tokens-rules",
+          "order": 2,
+          "tasks": [
+            {
+              "id": "tokrules",
+              "title": "P1 tokens-rules",
+              "functions": [
+                "tok.engine",
+                "tok.shell",
+                "tok.read",
+                "tok.outline",
+                "tok.browser",
+                "tok.image",
+                "tok.webagents",
+                "tok.hook"
+              ],
+              "budget": 2500000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "tokens.mjs",
+                  "test/gate.test.mjs",
+                  "test/tokens.test.mjs",
+                  "bench/run.mjs"
+                ],
+                "notes": "Built together with tokout; this task records the proven functions and their summary.",
+                "at": "2026-12-12T12:01"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 2500000,
+            "model": "opus",
+            "effort": "high",
+            "tools": [
+              "gistline"
+            ]
+          }
+        },
+        {
+          "id": "tokens-learn",
+          "order": 3,
+          "tasks": [
+            {
+              "id": "toklearn",
+              "title": "P1 tokens-learn",
+              "functions": [
+                "runs.log",
+                "learn.report",
+                "stats.report",
+                "bench.set"
+              ],
+              "budget": 1200000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "tokens.mjs",
+                  "test/gate.test.mjs",
+                  "test/tokens.test.mjs",
+                  "bench/run.mjs"
+                ],
+                "notes": "Built together with tokout; this task records the proven functions and their summary.",
+                "at": "2026-12-12T12:01"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 1200000,
+            "model": "opus",
+            "effort": "high",
+            "tools": [
+              "gistline"
+            ]
+          }
+        },
+        {
+          "id": "tokens-setup",
+          "order": 4,
+          "tasks": [
+            {
+              "id": "toksetup",
+              "title": "P1 tokens-setup",
+              "functions": [
+                "setup.wizard",
+                "setup.rerun",
+                "status.view"
+              ],
+              "budget": 1200000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "tokens.mjs",
+                  "test/gate.test.mjs",
+                  "test/tokens.test.mjs",
+                  "bench/run.mjs"
+                ],
+                "notes": "Built together with tokout; this task records the proven functions and their summary.",
+                "at": "2026-12-12T12:01"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 1200000,
+            "model": "opus",
+            "effort": "high",
+            "tools": [
+              "gistline"
+            ]
+          }
+        }
+      ]
     }
   ],
   "functions": {
@@ -2494,6 +2654,642 @@
           "kind": "validation",
           "text": "Given an unknown function, one already in a task, or a taken id When gate task runs Then it is refused and the registry is unchanged",
           "test": "node-test:test/gate.test.mjs::flaws: gate task refuses bad input"
+        }
+      ]
+    },
+    "out.redact": {
+      "feature": "tokens",
+      "title": "secrets are redacted before command output is written or shown",
+      "status": "proven",
+      "spec": "gate squeeze and gate run replace secret values (the commit-scan patterns and key=value secrets) with [redacted] before the saved copy is written",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given output holding an API key and a password=value line When it is squeezed Then neither value is in the saved copy nor on screen",
+          "test": "node-test:test/tokens.test.mjs::out: secrets are redacted before saving"
+        }
+      ]
+    },
+    "out.squeeze": {
+      "feature": "tokens",
+      "title": "gate squeeze shortens long output and keeps every error line",
+      "status": "proven",
+      "spec": "stdin over the size limit keeps its head, its tail and every error-like line with a line of context, collapses repeated lines, saves the full redacted copy under ~/.claude/gate/out and ends with a footer naming gate out <id>; short output passes unchanged",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given 3000 lines with 2 error lines in the middle When squeezed Then the output is under the limit, both errors are kept and the footer names the saved id",
+          "test": "node-test:test/tokens.test.mjs::out: squeeze keeps errors and names the saved copy"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given 20 lines When squeezed Then they pass unchanged and nothing is saved",
+          "test": "node-test:test/tokens.test.mjs::out: short output passes unchanged"
+        }
+      ]
+    },
+    "out.dedup": {
+      "feature": "tokens",
+      "title": "a repeat of the same output says so instead of printing it again",
+      "status": "proven",
+      "spec": "the same label and the same redacted output as an earlier run prints one line naming that run, plus its last lines",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given the same long output squeezed twice with one label When the second runs Then it says identical to run <id>",
+          "test": "node-test:test/tokens.test.mjs::out: an identical rerun names the earlier run"
+        }
+      ]
+    },
+    "out.read": {
+      "feature": "tokens",
+      "title": "gate out reads a saved copy by id",
+      "status": "proven",
+      "spec": "gate out <id> prints the saved copy shortened, gate out <id> grep <re> the matching lines with numbers, gate out <id> slice a:b those lines; an unknown id is refused",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a saved run When gate out grep and slice run Then they print the matching lines and the range",
+          "test": "node-test:test/tokens.test.mjs::out: gate out greps and slices a saved run"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given an unknown id When gate out runs Then it says so and exits 1",
+          "test": "node-test:test/tokens.test.mjs::out: an unknown id is refused"
+        }
+      ]
+    },
+    "out.prune": {
+      "feature": "tokens",
+      "title": "the output store stays under its size cap",
+      "status": "proven",
+      "spec": "over 200 MB (outMaxMB) the oldest saved copies are deleted at gate done, gate hub and gate out prune, never inside a hook",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "state",
+          "text": "Given a store over its cap When pruneOut runs Then the oldest copies go first until it is under the cap",
+          "test": "node-test:test/tokens.test.mjs::out: prune drops the oldest copies first"
+        }
+      ]
+    },
+    "out.run": {
+      "feature": "tokens",
+      "title": "gate run runs a command and keeps its exit code",
+      "status": "proven",
+      "spec": "gate run [--label L] -- <cmd> runs the command, squeezes its output and exits with the command's own code; --ps <base64> runs a PowerShell command the same way",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a command that prints a lot and exits 3 When gate run runs it Then the output is squeezed and gate run exits 3",
+          "test": "node-test:test/tokens.test.mjs::out: gate run keeps the exit code"
+        }
+      ]
+    },
+    "tok.engine": {
+      "feature": "tokens",
+      "title": "token rules can rewrite a call, with parameters and profile defaults",
+      "status": "proven",
+      "spec": "actions gain rewrite (only for rules that have a fix); token rules default to rewrite, tokens.web and tokens.agents to off, ci turns tokens off, observe logs; a rule object can set its params (gate rule <id> <action> key=value)",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "validation",
+          "text": "Given rewrite on a rule with no fix, or an unknown param When gate check runs Then it is reported",
+          "test": "node-test:test/tokens.test.mjs::tok: rewrite and params are checked"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given the ci profile, or tokens.read.size with fileTokensOver 500 When the token rule is resolved Then ci gives off and the param is 500",
+          "test": "node-test:test/tokens.test.mjs::tok: profiles and params resolve"
+        }
+      ]
+    },
+    "tok.shell": {
+      "feature": "tokens",
+      "title": "heavy shell commands are wrapped so their output is squeezed",
+      "status": "proven",
+      "spec": "tests, builds, installs, git diff/log/show, logcat, gh api and curl are rewritten to pipe through gate squeeze with the exit code kept; never structured output (--json, --porcelain, jq) or a command already cut by head, tail, grep, wc, a file or a squeezer",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given npm test When the token hook runs Then the command is rewritten through gate squeeze and keeps the exit code",
+          "test": "node-test:test/tokens.test.mjs::tok: a test run is wrapped"
+        },
+        {
+          "id": "c2",
+          "kind": "scope",
+          "text": "Given git status --porcelain, npm test | tail -5 or gh api x --jq .a When the hook runs Then nothing changes",
+          "test": "node-test:test/tokens.test.mjs::tok: structured or cut commands are left alone"
+        }
+      ]
+    },
+    "tok.read": {
+      "feature": "tokens",
+      "title": "a large file read gets an outline or a slice instead of the whole file",
+      "status": "proven",
+      "spec": "a Read with no offset or limit of a file over fileTokensOver: code is refused once per session with an outline; logs get their last lines, lockfiles, minified and data files their first lines; cat of such a file is swapped for head or tail",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given a 30k-token .mjs file When Read runs with no range Then it is refused with an outline, and the same read again in that session passes",
+          "test": "node-test:test/tokens.test.mjs::tok: a big code read gets an outline once"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given a big .log When Read runs Then the input is rewritten to its last 400 lines",
+          "test": "node-test:test/tokens.test.mjs::tok: a big log read is sliced to its tail"
+        }
+      ]
+    },
+    "tok.outline": {
+      "feature": "tokens",
+      "title": "outline lists top-level symbols with line ranges",
+      "status": "proven",
+      "spec": "regex only, stops at 20 ms or 80 symbols, falls back to a line count",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a file with 3 functions and a class When outlined Then each is listed with its line range",
+          "test": "node-test:test/tokens.test.mjs::tok: outline lists symbols with ranges"
+        }
+      ]
+    },
+    "tok.browser": {
+      "feature": "tokens",
+      "title": "browser page reads and screenshots are clamped",
+      "status": "proven",
+      "spec": "get_page_text and read_page calls get max_chars at most maxChars (4000); screenshot and zoom calls get scale at most maxScale (0.5), inside a browser batch too",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given read_page with no max_chars and a batch with a full-size screenshot When the hook runs Then max_chars is 4000 and the scale is 0.5",
+          "test": "node-test:test/tokens.test.mjs::tok: browser reads and screenshots are clamped"
+        }
+      ]
+    },
+    "tok.image": {
+      "feature": "tokens",
+      "title": "an oversized image read is refused with its size",
+      "status": "proven",
+      "spec": "PNG, JPEG, GIF and WebP widths are read from the file header; over maxWidth (1600) the Read is refused with a hint to make a smaller copy",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given a 3000 px wide PNG When Read runs Then it is refused naming 3000 px",
+          "test": "node-test:test/tokens.test.mjs::tok: a wide image is refused"
+        }
+      ]
+    },
+    "tok.webagents": {
+      "feature": "tokens",
+      "title": "web fetches and subagents can be steered, off by default",
+      "status": "proven",
+      "spec": "tokens.web (WebFetch, WebSearch) points to curl | gate squeeze, tokens.agents (Agent, Task) asks for the work in this session; both are off unless turned on",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "scope",
+          "text": "Given the default profile When WebFetch runs Then nothing happens; with tokens.web block Then it is refused naming curl | gate squeeze",
+          "test": "node-test:test/tokens.test.mjs::tok: web and agent rules are off by default"
+        }
+      ]
+    },
+    "tok.hook": {
+      "feature": "tokens",
+      "title": "gate hook tokens fixes or refuses a call and names the rule",
+      "status": "proven",
+      "spec": "rewrites return updatedInput with no permission decision (the user's permission rules still apply) and a note naming the rule and the command to change it; refusals exit 2 with the same; install registers it for the tools it handles",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a heavy command When the tokens hook runs Then it prints updatedInput with no permissionDecision and a note naming tokens.shell.heavy and gate rule",
+          "test": "node-test:test/tokens.test.mjs::tok: the hook rewrites without approving"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given gate install When settings are read Then a PreToolUse tokens hook is registered for Read, Bash, PowerShell and the browser tools",
+          "test": "node-test:test/tokens.test.mjs::tok: install registers the tokens hook"
+        }
+      ]
+    },
+    "runs.log": {
+      "feature": "tokens",
+      "title": "every token rule decision is logged per session",
+      "status": "proven",
+      "spec": "runs/<session>.jsonl under ~/.claude/gate holds rule, action, tool, tokens before and after",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "audit",
+          "text": "Given a rewritten call in session s1 When the hook runs Then runs/s1.jsonl has a line with the rule and both token counts",
+          "test": "node-test:test/tokens.test.mjs::runs: decisions are logged per session"
+        }
+      ]
+    },
+    "learn.report": {
+      "feature": "tokens",
+      "title": "gate learn reports what watch mode saw and recommends a profile",
+      "status": "proven",
+      "spec": "counts observed hits and tokens that rules would have saved per rule; under 5 sessions it says how many more; then recommends token fixes on (solo) or light",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given 5 sessions of observed hits When gate learn runs Then it lists each rule's saving and recommends a profile",
+          "test": "node-test:test/tokens.test.mjs::learn: recommends after five sessions"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given 2 sessions When gate learn runs Then it says 3 more are needed",
+          "test": "node-test:test/tokens.test.mjs::learn: too few sessions says how many more"
+        }
+      ]
+    },
+    "stats.report": {
+      "feature": "tokens",
+      "title": "gate stats shows savings and friction",
+      "status": "proven",
+      "spec": "tokens saved per rule, rewrites, refusals, refusals repeated for the same target in a session (not recovered), and a Task Friction Index: sessions with an unrecovered refusal over sessions with a token rule hit",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given logged rewrites and a refusal repeated in one session When gate stats runs Then it shows the savings and one unrecovered refusal",
+          "test": "node-test:test/tokens.test.mjs::stats: savings and unrecovered refusals"
+        }
+      ]
+    },
+    "bench.set": {
+      "feature": "tokens",
+      "title": "a fixed benchmark shows the token rules save at least 25% and lose no errors",
+      "status": "proven",
+      "spec": "bench/cases hold recorded tool calls and outputs; bench/run.mjs replays them with and without the rules",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "tokens.mjs",
+        "bench/run.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given the bench cases When the bench runs Then tokens drop at least 25% and every error line is still there",
+          "test": "node-test:test/tokens.test.mjs::bench: rules save at least a quarter and keep errors"
+        }
+      ]
+    },
+    "setup.wizard": {
+      "feature": "tokens",
+      "title": "gate install asks a few questions, or takes flags",
+      "status": "proven",
+      "spec": "who you are (solo, team, admin), stack, daily budget, token rules on or watch; flags --profile --budget day=2M --tokens on|watch --stack --yes skip them; with no terminal the defaults are used; answers go to the user layer (admin: managed)",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given gate install --yes --profile team --budget day=3M --tokens watch When it runs Then the user config has profile team, budgets.day 3000000 and tokens.* observe",
+          "test": "node-test:test/tokens.test.mjs::setup: install takes flags"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given --profile nope When gate install runs Then it is refused with the list",
+          "test": "node-test:test/tokens.test.mjs::setup: a bad answer is refused"
+        }
+      ]
+    },
+    "setup.rerun": {
+      "feature": "tokens",
+      "title": "gate setup changes the answers later",
+      "status": "proven",
+      "spec": "the same questions and flags as install, without copying files or touching hooks",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given gate setup --yes --tokens on When it runs Then tokens.* is no longer observe and settings.json is untouched",
+          "test": "node-test:test/tokens.test.mjs::setup: gate setup reruns the questions"
+        }
+      ]
+    },
+    "status.view": {
+      "feature": "tokens",
+      "title": "gate status shows profile, token rules, budget and savings on one screen",
+      "status": "proven",
+      "spec": "adds the profile, each token rule's action and layer, the daily budget, and today's runs and tokens saved",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "tokens.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a profile, a budget and logged savings When gate status runs Then all show",
+          "test": "node-test:test/tokens.test.mjs::status: shows profile, token rules, budget and savings"
         }
       ]
     }

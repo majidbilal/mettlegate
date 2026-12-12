@@ -45,6 +45,7 @@ import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, rea
 import { dirname, join, relative, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
+import * as T from './tokens.mjs';
 
 const FW = dirname(fileURLToPath(import.meta.url));
 export const HOME_GATE = join(process.env.GATE_HOME || process.env.FW_HOME || join(homedir(), '.claude'), 'gate');
@@ -55,7 +56,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.10.0';
+export const VERSION = '0.11.0';
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
 export const SCHEMA = 1;
@@ -835,7 +836,7 @@ export const AUDIT_CHECKS = [
   [/\bauth|payment|input/i, '4 auth, payments, input (ownership, reset tokens, JWT, server-side prices, webhooks, SQL, XSS, uploads)'],
   [/attacker|abuse/i, '5 attacker review (IDOR, auth bypass, privilege escalation, abuse, injection, exposed internals, business logic)'],
 ];
-const SECRET_RULES = [
+export const SECRET_RULES = [
   [/\b(AKIA|ASIA)[0-9A-Z]{16}\b/, 'AWS access key'],
   [/-----BEGIN ([A-Z]+ )?PRIVATE KEY( BLOCK)?-----/, 'private key'],
   [/\b(sk|rk)_live_[0-9a-zA-Z]{20,}/, 'Stripe live secret key'],
@@ -939,11 +940,37 @@ function excuse(ctx, kind, text, cmd = '', refused = null) {
 const INIT = 'node "' + norm(join(HOME_GATE, 'gate.mjs')) + '" init';
 const GATE = 'node "' + norm(join(HOME_GATE, 'gate.mjs')) + '"';
 
+// ---------- token rules (v0.11.0; the checks live in tokens.mjs) ----------
+export const TOKEN_RULES = [
+  ['tokens.shell.heavy', 'test, build, install, git log/diff/show, logcat, gh api and curl output is squeezed (errors kept, full copy saved)'],
+  ['tokens.read.size', 'a file read over 20k tokens gets an outline (code) or a slice (logs, data); cat of it becomes head or tail'],
+  ['tokens.image.size', 'an image over 1600 px wide is refused with its size'],
+  ['tokens.browser.read', 'browser page text and page trees are capped at 4000 characters'],
+  ['tokens.browser.shot', 'browser screenshots are taken at scale 0.5 or less'],
+  ['tokens.web', 'WebFetch and WebSearch point to curl | gate squeeze (off by default)'],
+  ['tokens.agents', 'subagents are refused: do the work in this session (off by default)'],
+];
+// rules whose fix changes the call; the others can only warn or refuse
+export const REWRITABLE = new Set(['tokens.shell.heavy', 'tokens.read.size', 'tokens.browser.read', 'tokens.browser.shot']);
+export const TOKEN_DEFAULTS = { 'tokens.shell.heavy': 'rewrite', 'tokens.read.size': 'rewrite', 'tokens.image.size': 'block',
+  'tokens.browser.read': 'rewrite', 'tokens.browser.shot': 'rewrite', 'tokens.web': 'off', 'tokens.agents': 'off' };
+export const TOKEN_PARAMS = { 'tokens.shell.heavy': { budget: 2000 }, 'tokens.read.size': { fileTokensOver: 20000, sliceLines: 400 },
+  'tokens.image.size': { maxWidth: 1600 }, 'tokens.browser.read': { maxChars: 4000 }, 'tokens.browser.shot': { maxScale: 0.5 } };
+export function paramsProblem(id, params) {
+  if (params === undefined) return null;
+  if (!params || typeof params !== 'object' || Array.isArray(params)) return 'params is an object';
+  const known = TOKEN_PARAMS[id] || {};
+  for (const [k, v] of Object.entries(params)) {
+    if (!(k in known)) return `unknown param ${k}${Object.keys(known).length ? ` (${Object.keys(known).join(', ')})` : ' (this rule has none)'}`;
+    if (typeof v !== 'number' || !(v > 0)) return `param ${k} is a number above 0`;
+  }
+  return null;
+}
 // ---------- rules (v0.10.0) ----------
 // Every gate has a rule id and an action. block is the gate as it always was; warn lets the call through and hands the
 // agent the gate's message as a note; observe lets it through and logs one line; off skips it. A profile sets every
 // action at once and a rule named in config wins over the profile. Only the actions are configurable: the checks are code.
-export const ACTIONS = ['off', 'observe', 'warn', 'block'];
+export const ACTIONS = ['off', 'observe', 'warn', 'rewrite', 'block']; // rewrite: the token rules that can fix a call (tokens.mjs)
 export const RULES = [
   ['budget', 'edit, shell and tool calls stop at the task token budget (gate budget why= lifts it, GATE_OK does not)'],
   ['context', 'a long context is flagged once per 25k (warn by default)'],
@@ -957,9 +984,10 @@ export const RULES = [
   ['deploy.audit', 'the five security checks are current before a deploy (SECURITY_OK only)'],
   ['stop.watch', 'after a deploy, check production'], ['stop.budget80', 'a task at 80% of its budget is told once'], ['stop.task-over', 'a task over budget logs why'],
   ['stop.group-over', 'a group over budget logs why'], ['stop.retro', 'a shipped feature gets a retro'], ['stop.close', 'a finished task is closed'],
+  ...TOKEN_RULES,
 ].map(([id, title]) => ({ id, title }));
 export const RULE_IDS = RULES.map((r) => r.id);
-const RULE_DEFAULT = { context: 'warn' }; // a rule whose own default is not block
+const RULE_DEFAULT = { context: 'warn', ...TOKEN_DEFAULTS }; // a rule whose own default is not block
 const NO_EXCUSE = new Set(['budget', 'commit.secrets', 'deploy.audit']); // GATE_OK never lifts these (their own excuse is above)
 export const PROFILES = {
   solo: { about: 'every gate blocks (the default)', rules: {} },
@@ -967,7 +995,7 @@ export const PROFILES = {
   strict: { about: 'solo, and GATE_OK must name the rule it lifts', rules: {}, namedExcuse: true },
   light: { about: 'proof, secrets and security block; workflow gates only warn',
     rules: { 'edit.task': 'warn', 'edit.stale': 'warn', 'edit.spec': 'warn', 'edit.study': 'warn', 'edit.design': 'warn', 'commit.handoff': 'warn', 'push.review': 'warn', 'ship.standards': 'warn', 'stop.*': 'warn' } },
-  ci: { about: 'no edit or stop gates (no agent at the keyboard); commit, push and deploy gates block', rules: { 'edit.*': 'off', 'stop.*': 'off', budget: 'off' } },
+  ci: { about: 'no edit or stop gates (no agent at the keyboard); commit, push and deploy gates block', rules: { 'edit.*': 'off', 'stop.*': 'off', budget: 'off', 'tokens.*': 'off' } },
   observe: { about: 'nothing blocks except secrets; every gate logs what it would have done', rules: { '*': 'observe', 'commit.secrets': 'block' } },
 };
 export const profileOf = (ctx) => (PROFILES[ctx.adapter.profile] ? ctx.adapter.profile : 'solo');
@@ -1009,7 +1037,8 @@ export function ruleProblem(id, v) {
   const w = v.when; if (!w || typeof w !== 'object' || (!w.command && !w.path)) return 'needs when.command (shell) or when.path (edits)';
   for (const k of ['command', 'path', 'pathNot']) if (w[k] !== undefined && (typeof w[k] !== 'string' || !reOk(w[k]))) return `when.${k} is not a valid regular expression`;
   if (w.exists !== undefined && (typeof w.exists !== 'string' || !w.exists || w.exists.startsWith('/') || w.exists.includes('..'))) return 'when.exists is a file path inside the repo';
-  if (v.action !== undefined && !ACTIONS.includes(v.action)) return `action must be one of ${ACTIONS.join(', ')}`;
+  // a repo rule has no fix to apply, so rewrite is not one of its actions
+  if (v.action !== undefined && (!ACTIONS.includes(v.action) || v.action === 'rewrite')) return `action must be one of ${ACTIONS.filter((x) => x !== 'rewrite').join(', ')}`;
   if (typeof v.message !== 'string' || v.message.trim().length < 8) return 'needs a message of 8+ characters (what to do instead)';
   const f = v.fixtures; if (f !== undefined && (typeof f !== 'object' || ['block', 'pass'].some((k) => f[k] !== undefined && !(Array.isArray(f[k]) && f[k].every((x) => typeof x === 'string'))))) return 'fixtures is { "block": [text], "pass": [text] }';
   return null;
@@ -1020,7 +1049,13 @@ export function rulesProblems(ctx) {
   const p = [];
   if (ctx.adapter.profile !== undefined && !PROFILES[ctx.adapter.profile]) p.push(`config: unknown profile ${ctx.adapter.profile} (${Object.keys(PROFILES).join(', ')})`);
   for (const [id, v] of Object.entries(ctx.adapter.rules || {})) {
-    if (isBuiltinKey(id)) { const a = v && typeof v === 'object' ? v.action : v; if (!ACTIONS.includes(a)) p.push(`config: rule ${id} has unknown action ${JSON.stringify(a)} (${ACTIONS.join(', ')})`); continue; }
+    if (isBuiltinKey(id)) {
+      const a = v && typeof v === 'object' ? v.action : v;
+      if (!ACTIONS.includes(a)) p.push(`config: rule ${id} has unknown action ${JSON.stringify(a)} (${ACTIONS.join(', ')})`);
+      else if (a === 'rewrite' && !(REWRITABLE.has(id) || id === 'tokens.*')) p.push(`config: rule ${id} cannot rewrite (only ${[...REWRITABLE].join(', ')} have a fix); use warn or block`);
+      const pp = v && typeof v === 'object' ? paramsProblem(id, v.params) : null; if (pp) p.push(`config: rule ${id}: ${pp}`);
+      continue;
+    }
     const b = ruleProblem(id, v); if (b) p.push(`config: repo rule ${id}: ${b}; it is not applied`);
   }
   return p;
@@ -1125,7 +1160,8 @@ export function addonProblems(ctx) {
 // ---------- settings commands (v0.10.0) ----------
 // the keys the code reads; gate config set refuses anything else, so a typo is caught where it is made
 export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'bases', 'override', 'registry', 'evidence', 'excuses', 'deployMatch', 'scanOnCommit', 'screenCode',
-  'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'handoff', 'handoffDays', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch'];
+  'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'handoff', 'handoffDays', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch',
+  'budgets', 'stack', 'outMaxMB'];
 export const SCHEMA_URL = 'https://unpkg.com/mettlegate/schema/gate.schema.json';
 // a command writes one layer's own file, read fresh, so values from other layers never leak into it
 export function writeLayer(R, layer, change) {
@@ -1537,16 +1573,55 @@ export function install(settingsPath = join(dirname(HOME_GATE), 'settings.json')
   if (resolve(FW) !== resolve(HOME_GATE)) copyDir(FW, HOME_GATE);
   const node = `node "${norm(join(HOME_GATE, 'gate.mjs'))}" hook`;
   const s = readJson(settingsPath, {}); s.hooks = s.hooks || {};
-  const want = { PreToolUse: [['Write|Edit|MultiEdit|NotebookEdit', 'pre-edit'], ['Bash|PowerShell', 'pre-bash']], Stop: [[null, 'stop']], SessionStart: [[null, 'session']] };
+  const want = { PreToolUse: [['Write|Edit|MultiEdit|NotebookEdit', 'pre-edit'], ['Bash|PowerShell', 'pre-bash'], [TOKENS_MATCHER, 'tokens']], Stop: [[null, 'stop']], SessionStart: [[null, 'session']] };
   for (const [ev, list] of Object.entries(want)) {
     s.hooks[ev] = (s.hooks[ev] || []).filter((h) => !(h.hooks || []).some((x) => /(?:fw|gate)\.mjs" hook /.test(String(x.command))));
-    for (const [matcher, name] of list) s.hooks[ev].push({ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command: `${node} ${name}`, timeout: name === 'pre-bash' ? 900 : 30 }] });
+    for (const [matcher, name] of list) s.hooks[ev].push({ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command: `${node} ${name}`, timeout: name === 'pre-bash' ? 900 : name === 'tokens' ? 10 : 30 }] });
   }
   // Claude Code compacts on its own once the context reaches this many tokens (docs: env-vars, CLAUDE_CODE_AUTO_COMPACT_WINDOW, min 100000)
   s.env = s.env || {}; if (!s.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || s.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW === '200000') s.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = String(AUTO_COMPACT);
   if (existsSync(settingsPath)) copyFileSync(settingsPath, settingsPath + '.bak-gate');
   writeJson(settingsPath, s);
   return settingsPath;
+}
+// v0.11.0: the token rules see reads, shell calls, web, subagents and browser reads and screenshots
+export const TOKENS_MATCHER = 'Read|Bash|PowerShell|WebFetch|WebSearch|Agent|Task|mcp__.*__(get_page_text|read_page|computer|browser_batch)';
+// v0.11.0 setup: a few questions (or flags) that write the user layer, or the managed layer for an admin. It never copies
+// files or touches settings.json: install does that. Questions are asked only at a terminal; anywhere else the defaults stand.
+export function parseBudget(v) {
+  const m = /^day=(\d+(?:\.\d+)?)([kKmM]?)$/.exec(String(v || '')); if (!m) return null;
+  return Math.round(Number(m[1]) * ({ k: 1e3, m: 1e6 }[m[2].toLowerCase()] || 1));
+}
+function askLine(q, def) {
+  process.stdout.write(`${q} [${def}] `); const b = Buffer.alloc(256); let line = '';
+  try { for (;;) { const n = readSync(0, b, 0, 1, null); if (!n) break; const ch = b.toString('utf8', 0, n); if (ch === '\n') break; line += ch; } } catch { return def; }
+  return line.trim() || def;
+}
+export function setup(args, { install: inst = false } = {}) {
+  const f = {}; for (let i = 0; i < args.length; i++) { const a = args[i]; if (a === '--yes' || a === '-y') f.yes = true; else if (a.startsWith('--')) { const [k, v] = a.slice(2).split('='); f[k] = v ?? args[++i]; } }
+  const ask = !f.yes && process.stdin.isTTY;
+  const q = (k, text, def) => (f[k] !== undefined ? String(f[k]) : ask ? askLine(text, def) : def);
+  const role = q('role', 'Who is this for: solo, team or admin (writes the organisation layer)?', 'solo');
+  if (!['solo', 'team', 'admin'].includes(role)) { console.log(`gate setup: role ${role} is not solo, team or admin`); return 1; }
+  // a rerun keeps earlier answers: the defaults come from the file it writes
+  const target = role === 'admin' ? managedPath() : join(HOME_GATE, 'config.json'); const c = readJson(target, {});
+  const profile = q('profile', `Profile (${Object.keys(PROFILES).join(', ')})?`, c.profile || (role === 'team' ? 'team' : 'solo'));
+  if (!PROFILES[profile]) { console.log(`gate setup: unknown profile ${profile}; pick one of ${Object.entries(PROFILES).map(([k, v]) => `${k} (${v.about})`).join('; ')}`); return 1; }
+  const tokens = q('tokens', 'Token rules: on (fix calls) or watch (log only, then gate learn)?', c.rules?.['tokens.*'] === 'observe' ? 'watch' : 'on');
+  if (!['on', 'watch'].includes(tokens)) { console.log(`gate setup: --tokens is on or watch, not ${tokens}`); return 1; }
+  const budgetRaw = q('budget', 'Daily token budget, e.g. day=3M (none to skip)?', c.budgets?.day ? `day=${c.budgets.day}` : 'none');
+  const day = budgetRaw === 'none' ? null : parseBudget(budgetRaw);
+  if (budgetRaw !== 'none' && !day) { console.log(`gate setup: budget is day=<number>[k|M], e.g. day=3M, not ${budgetRaw}`); return 1; }
+  const stack = f.stack !== undefined ? String(f.stack) : null;
+  c.profile = profile;
+  if (day) c.budgets = { ...(c.budgets || {}), day };
+  if (stack) c.stack = stack;
+  c.rules = { ...(c.rules || {}) };
+  if (tokens === 'watch') c.rules['tokens.*'] = 'observe'; else if (c.rules['tokens.*'] === 'observe') delete c.rules['tokens.*'];
+  if (!Object.keys(c.rules).length) delete c.rules;
+  try { mkdirSync(dirname(target), { recursive: true }); writeJson(target, c); } catch (e) { console.log(`gate setup: could not write ${norm(target)}: ${e.message}${role === 'admin' ? ' (the organisation layer needs an administrator)' : ''}`); return 1; }
+  console.log(`gate setup: profile ${profile}, token rules ${tokens === 'watch' ? 'watch (log only; gate learn after 5 sessions)' : 'on'}${day ? `, daily budget ${day.toLocaleString('en-US')} tokens` : ''}${stack ? `, stack ${stack}` : ''}; written to ${norm(target)}${inst ? '' : ' (hooks unchanged; gate install registers them)'}`);
+  return 0;
 }
 export function init(R) {
   const packs = detect(R);
@@ -1630,6 +1705,7 @@ export function main(argv) {
   if (cmd === '--version' || cmd === '-v' || cmd === 'version') { console.log(VERSION); return 0; }
   if (cmd === 'hook') {
     const input = readStdin(); const which = args[0];
+    if (which === 'tokens') { const r = T.tokensHook(input); if (r.out) process.stdout.write(r.out); if (r.err) process.stderr.write(r.err); return r.code; }
     if (which === 'pre-bash') { const moved = cmdCwd(input.cwd || process.cwd(), String(input.tool_input?.command || '')); if (moved) input.cwd = moved;
       // v0.8.2: a shell write by absolute path lands in the repo that owns the file, not the one the command runs from
       const base = input.cwd || process.cwd(), here = findRoot(base);
@@ -1668,7 +1744,11 @@ export function main(argv) {
     if (which === 'session') { process.stdout.write(sessionText(ctx) + '\n'); return 0; }
     return 0;
   }
-  if (cmd === 'install') { const p = install(); console.log(`installed mettlegate v${VERSION} to ${norm(HOME_GATE)}; hooks registered in ${norm(p)}`); return 0; }
+  if (cmd === 'install') {
+    // the questions come first, so a bad answer changes nothing
+    if (args.length || process.stdin.isTTY) { const code = setup(args.length ? args : [], { install: true }); if (code) return code; }
+    const p = install(); console.log(`installed mettlegate v${VERSION} to ${norm(HOME_GATE)}; hooks registered in ${norm(p)}`); return 0;
+  }
   if (cmd === 'init') {
     const R = gitRoot(process.cwd()) || process.cwd(); const r = init(R);
     console.log(r.exists ? '.claude/gate.json already exists' : `wrote .claude/gate.json: packs ${JSON.stringify(r.packs)}`);
@@ -1680,7 +1760,14 @@ export function main(argv) {
     return 0;
   }
   if (cmd === 'guide') { console.log(guide()); return 0; }
-  if (cmd === 'hub') { const h = hub({ all: args.includes('--all') }); console.log(args.includes('--json') ? JSON.stringify(h, null, 2) : hubText(h)); return 0; }
+  // v0.11.0 token commands: they work in any folder, gated or not
+  if (cmd === 'squeeze') return T.squeezeCmd(args);
+  if (cmd === 'run') return T.runCmd(args);
+  if (cmd === 'out') return T.outCmd(args);
+  if (cmd === 'learn') { console.log(T.learnReport().text); return 0; }
+  if (cmd === 'stats') { console.log(T.statsReport()); return 0; }
+  if (cmd === 'setup') return setup(args, { install: false });
+  if (cmd === 'hub') { try { T.pruneOut(); } catch { /* the store is tidied next time */ } const h = hub({ all: args.includes('--all') }); console.log(args.includes('--json') ? JSON.stringify(h, null, 2) : hubText(h)); return 0; }
   const R = findRoot(); if (!R) { console.log('no .claude/gate.json here; run gate init'); return 1; }
   const ctx = load(R); const save = () => writeJson(ctx.regPath, ctx.reg);
   const vp = versionProblems(ctx.reg); if (vp.refuse) { console.log('gate refused: ' + vp.refuse); return 1; } if (vp.warn) console.log('warning: ' + vp.warn);
@@ -1754,9 +1841,14 @@ export function main(argv) {
       const [id, act] = args; const ids = [...RULE_IDS, ...customRules(ctx).map((r) => r.id)];
       if (!ids.includes(id) && !isBuiltinKey(id)) { console.log(`unknown rule ${id}: gate rules lists them (a repo rule is declared in .claude/gate.json under "rules")`); return 1; }
       if (!ACTIONS.includes(act)) { console.log(`unknown action ${act}: one of ${ACTIONS.join(', ')}`); return 1; }
+      if (act === 'rewrite' && !REWRITABLE.has(id)) { console.log(`rule ${id} cannot rewrite: only ${[...REWRITABLE].join(', ')} have a fix`); return 1; }
+      // v0.11.0: key=value after the action sets the rule's params (numbers), e.g. gate rule tokens.read.size rewrite fileTokensOver=30000
+      const params = {}; for (const [k, v] of Object.entries(kv(args.slice(2)))) params[k] = Number(v);
+      const pp = Object.keys(params).length ? paramsProblem(id, params) : null; if (pp) { console.log(`rule ${id}: ${pp}`); return 1; }
       const layer = layerFlag(args);
-      const p = writeLayer(ctx.R, layer, (c) => { c.rules = c.rules || {}; const cur = c.rules[id]; c.rules[id] = cur && typeof cur === 'object' ? { ...cur, action: act } : act; });
-      console.log(`rule ${id}: ${act} (${layer}: ${norm(p)})`); return 0;
+      const p = writeLayer(ctx.R, layer, (c) => { c.rules = c.rules || {}; const cur = c.rules[id];
+        c.rules[id] = Object.keys(params).length || (cur && typeof cur === 'object') ? { ...(cur && typeof cur === 'object' ? cur : {}), action: act, ...(Object.keys(params).length ? { params: { ...(cur?.params || {}), ...params } } : {}) } : act; });
+      console.log(`rule ${id}: ${act}${Object.keys(params).length ? ' ' + JSON.stringify(params) : ''} (${layer}: ${norm(p)})`); return 0;
     }
     case 'profile': {
       const name = args[0]; if (!PROFILES[name]) { console.log(`unknown profile ${name}: one of\n${Object.entries(PROFILES).map(([k, v]) => `  ${k}: ${v.about}`).join('\n')}`); return 1; }
@@ -1782,7 +1874,12 @@ export function main(argv) {
       console.log(`mode: ${teamMode(ctx) ? 'team' : 'solo'}${teamMode(ctx) ? '' : ' (gate team on for a shared repo)'}\nbranch: ${br}${teamMode(ctx) ? ` (protected: ${protectedBranches(ctx).join(', ')})` : ''}\ntask: ${a ? a.id : 'none open'}\nfunctions: ${by.join(', ') || 'none'}`);
       // v0.10.0: which profile, from which layer, and every rule that does not simply block
       const eased = allRuleIds(ctx).filter((id) => ruleAction(ctx, id) !== 'block');
-      console.log(`profile: ${profileOf(ctx)} (${ctx.sources?.profile || 'default'})\nrules not blocking: ${eased.map((id) => `${id} ${ruleAction(ctx, id)}`).join(', ') || 'none'}`); return 0;
+      console.log(`profile: ${profileOf(ctx)} (${ctx.sources?.profile || 'default'})\nrules not blocking: ${eased.filter((id) => !id.startsWith('tokens.')).map((id) => `${id} ${ruleAction(ctx, id)}`).join(', ') || 'none'}`);
+      // v0.11.0: the token rules, the daily budget and what the token rules saved today
+      const tsrc = (id) => ctx.sources?.[`rules.${id}`] || ctx.sources?.['rules.tokens.*'] || (PROFILES[profileOf(ctx)].rules['tokens.*'] ? 'profile' : 'default');
+      console.log(`token rules: ${TOKEN_RULES.map(([id]) => `${id.slice(7)} ${ruleAction(ctx, id)} [${tsrc(id)}]`).join(', ')}`);
+      const day = ctx.adapter.budgets?.day; const st = T.savedToday();
+      console.log(`daily budget: ${day ? Number(day).toLocaleString('en-US') + ' tokens' : 'none (gate setup --budget day=3M)'}\nsaved today: ~${st.saved.toLocaleString('en-US')} tokens in ${st.events} token rule event(s) (gate stats for more)`); return 0;
     }
     case 'compact': { const c = compact(ctx); if (c.error) { console.log(c.error); return 1; } console.log(`gate compact: ${c.before} -> ${c.after} proof facts`); return 0; }
     case 'check': { const p = check(ctx, args[0] || ''); p.forEach((x) => console.log('  ' + x)); console.log(`gate check${args[0] ? ' ' + args[0] : ''}: ${p.length} problem(s), ${Object.keys(ctx.reg.functions).length} function(s)`); return p.length ? 1 : 0; }
@@ -1980,6 +2077,7 @@ export function main(argv) {
     }
     case 'done': {
       const a = ctx.state.active; if (!a) { console.log('no open task'); return 1; }
+      try { T.pruneOut(); } catch { /* the saved output is tidied next time */ }
       const sp = summaryPath(ctx, a); const bad = summaryCheck(existsSync(sp) ? readFileSync(sp, 'utf8') : '');
       if (bad) { console.log(`gate done needs the owner's summary in ${relative(ctx.R, sp).replace(/\\/g, '/')}: ${bad}\n${SUMMARY_FORMAT}`); return 1; }
       if (a.id !== 'adhoc') { const x = groupOf(ctx.reg, a.id); const short = x.t.functions.filter((n) => rank(ctx.reg.functions[n].status) < rank('proven'));

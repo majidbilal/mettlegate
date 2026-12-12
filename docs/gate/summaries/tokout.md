@@ -1,0 +1,4 @@
+1. What: gate squeeze and gate run shorten long command output. Why: a test run or build log can fill the agent's context with lines it never needs. Where: tokens.mjs, gate squeeze, gate run. How: errors and the head and tail are kept, the rest is cut, and a footer names the saved copy.
+2. What: every squeezed run is saved with secrets removed. Why: the agent must be able to look back without rerunning, and keys must never reach a file or the screen. Where: ~/.claude/gate/out. How: gate out <id> grep or slice reads it; an identical rerun names the earlier run.
+3. What: saved output is pruned. Why: the folder must not grow without end. Where: gate out prune, gate hub and gate done. How: the oldest copies go first once the folder passes outMaxMB (default 50 MB).
+4. What: gate run keeps the command's exit code. Why: a squeezed failing test must still fail. Where: gate run. How: the exit status of the command is returned unchanged.

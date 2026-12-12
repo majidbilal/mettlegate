@@ -9,3 +9,4 @@
 2026-12-12T09:27 adhoc gate spec must add a missing feature like gate map does task=adhoc owner=majidbilal
 2026-12-12T10:13 gate "<rule>: why" task=rulecustom refused=none owner=majidbilal
 2026-12-12T10:15 gate "no-rm-rf: build dir is generated" task=rulecustom refused=proof,registry owner=majidbilal
+2026-12-12T12:02 adhoc release 0.11.0: version bump and docs task=adhoc owner=majidbilal

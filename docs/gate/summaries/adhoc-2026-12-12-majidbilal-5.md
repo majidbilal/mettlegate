@@ -1,0 +1,2 @@
+1. What: version 0.11.0 with the token rules in the README. Why: P1 of the merge plan ships as its own release. Where: package.json, gate.mjs VERSION, README. How: the README lists the rules, squeeze, out, setup flags, learn and stats.
+2. What: gate setup keeps earlier answers. Why: a rerun with --yes must not reset a profile or budget. Where: gate setup. How: its defaults come from the config file it writes.

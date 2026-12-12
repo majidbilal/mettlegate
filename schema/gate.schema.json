@@ -30,6 +30,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -41,6 +42,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -59,6 +61,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -70,6 +73,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -88,6 +92,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -99,6 +104,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -117,6 +123,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -128,6 +135,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -146,6 +154,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -157,6 +166,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -175,6 +185,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -186,6 +197,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -204,6 +216,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -215,6 +228,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -233,6 +247,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -244,6 +259,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -262,6 +278,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -273,6 +290,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -291,6 +309,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -302,6 +321,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -320,6 +340,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -331,6 +352,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -349,6 +371,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -360,6 +383,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -378,6 +402,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -389,6 +414,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -407,6 +433,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -418,6 +445,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -436,6 +464,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -447,6 +476,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -465,6 +495,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -476,6 +507,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -494,6 +526,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -505,6 +538,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -523,6 +557,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -534,6 +569,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -552,6 +588,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -563,6 +600,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -581,6 +619,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -592,6 +631,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -610,6 +650,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -621,6 +662,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -639,6 +681,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -650,6 +693,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -668,6 +712,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -679,6 +724,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -697,6 +743,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -708,6 +755,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -726,6 +774,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -737,6 +786,224 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
+        "tokens.shell.heavy": {
+          "description": "test, build, install, git log/diff/show, logcat, gh api and curl output is squeezed (errors kept, full copy saved)",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
+        "tokens.read.size": {
+          "description": "a file read over 20k tokens gets an outline (code) or a slice (logs, data); cat of it becomes head or tail",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
+        "tokens.image.size": {
+          "description": "an image over 1600 px wide is refused with its size",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
+        "tokens.browser.read": {
+          "description": "browser page text and page trees are capped at 4000 characters",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
+        "tokens.browser.shot": {
+          "description": "browser screenshots are taken at scale 0.5 or less",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
+        "tokens.web": {
+          "description": "WebFetch and WebSearch point to curl | gate squeeze (off by default)",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
+        "tokens.agents": {
+          "description": "subagents are refused: do the work in this session (off by default)",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -754,6 +1021,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -769,6 +1037,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -786,6 +1055,7 @@
                 "off",
                 "observe",
                 "warn",
+                "rewrite",
                 "block"
               ]
             },
@@ -797,6 +1067,7 @@
                     "off",
                     "observe",
                     "warn",
+                    "rewrite",
                     "block"
                   ]
                 }
@@ -842,6 +1113,7 @@
               "off",
               "observe",
               "warn",
+              "rewrite",
               "block"
             ]
           },
@@ -912,6 +1184,9 @@
       "team",
       "traps",
       "watch",
+      "budgets",
+      "stack",
+      "outMaxMB",
       "$schema"
     ]
   }

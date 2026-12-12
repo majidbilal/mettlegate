@@ -51,13 +51,18 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.9.0 (`gate --version`); 0.9.0 adds team mode, `gate ci` and union-merged proof facts
-(see [Working in a team](#working-in-a-team)).
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.11.0 (`gate --version`); 0.11.0 adds the token rules
+(see [Spend fewer tokens](#spend-fewer-tokens)).
 
 ```bash
 npm install -g mettlegate
 gate install
 ```
+
+In a terminal, `install` first asks three short questions: your profile, whether the token rules should act now or only
+watch, and a daily token budget. Answer them as flags to skip the questions, for example
+`gate install --yes --profile team --tokens watch --budget day=3M`. `gate setup` asks them again later without touching
+the hooks.
 
 `install` copies gate to `~/.claude/gate` and adds its hooks to `~/.claude/settings.json` (the old file is kept as
 `settings.json.bak-gate`). It also sets `CLAUDE_CODE_AUTO_COMPACT_WINDOW` there if you have not set it, so long
@@ -174,6 +179,36 @@ command that prints JSON, `[{"title": "...", "severity": "high", "url": "...", "
 ```json
 { "hub": { "connectors": [ { "name": "crashes", "cmd": "node scripts/crash-feed.mjs" } ] } }
 ```
+
+## Spend fewer tokens
+
+Seven `tokens.*` rules cut what the agent reads without lowering what it learns. Most of them **rewrite** the tool call
+instead of refusing it, so the agent never has to retry:
+
+| Rule | Default | What it does |
+|------|---------|--------------|
+| `tokens.shell.heavy` | rewrite | A test run, build or install is piped through `gate squeeze`: errors, head and tail are kept, the rest is saved |
+| `tokens.read.size` | rewrite | A big log is read from its last 400 lines; a big code file is refused once with an outline of its symbols and line ranges |
+| `tokens.image.size` | block | An image over 1600 px wide is refused; read a smaller copy |
+| `tokens.browser.read` | rewrite | Browser page reads get `max_chars` 4000 |
+| `tokens.browser.shot` | rewrite | Browser screenshots get scale 0.5 |
+| `tokens.web` | off | WebFetch and WebSearch; on block it points to `curl -sL "<url>" \| gate squeeze` |
+| `tokens.agents` | off | Subagents, which start with an empty context and reread everything |
+
+Commands already cut by the agent (`| tail`, `--porcelain`, `--jq`, a redirect to a file) are left alone. Every rule
+takes the usual actions, and `gate rule` sets its numbers too: `gate rule tokens.read.size rewrite fileTokensOver=30000`.
+
+```bash
+npm test 2>&1 | gate squeeze --label test   # or: gate run --label test -- npm test (keeps the exit code)
+gate out <id> grep "Error"                  # look inside a saved run instead of running it again
+gate out <id> slice 120:180
+```
+
+Saved output has secrets removed before it is written, and the oldest copies are pruned once the folder passes
+`outMaxMB` (50 MB). Not sure yet? Install with `--tokens watch`: the rules only log what they would have saved. After
+five sessions `gate learn` sums it up and prints the one command to turn them on, and `gate stats` shows the savings
+per rule and any refusal the agent never got past. `node bench/run.mjs` replays fixed outputs through the rules
+(92% fewer tokens on its synthetic cases, every error line kept).
 
 ## When you really need to skip a gate
 
@@ -322,13 +357,17 @@ file that writes code is not seen.
 |---------|--------------|
 | `gate --version` | Print the installed version |
 | `gate rules [test]` | List every rule with its action and the layer that set it / test repo rules against their fixtures |
-| `gate rule <id> block\|warn\|observe\|off` | Set one rule's action |
+| `gate rule <id> block\|rewrite\|warn\|observe\|off [key=value]` | Set one rule's action, and its numbers |
+| `gate setup [--yes] [--profile p] [--tokens on\|watch] [--budget day=3M]` | Ask the setup questions again (hooks untouched) |
+| `<cmd> \| gate squeeze [--label l]` / `gate run [--label l] -- <cmd>` | Shorten long output and save the full copy |
+| `gate out [<id> [grep <re>\|slice a:b] \| prune]` | List, search or prune saved output |
+| `gate learn` / `gate stats` | What the token rules would save / did save |
 | `gate profile <name>` | Pick a profile |
 | `gate config set <key> <value>` | Set any other key (value is JSON or plain text) |
 | `gate addon [on\|off <name>]` | List the add-ons, or turn one on or off |
 | `gate schema` | Rewrite `schema/gate.schema.json` from the code |
 | `gate init [--ci]` | Detect the stack, write `.claude/gate.json` and an empty registry (`--ci`: a GitHub workflow too) |
-| `gate team on\|off` / `gate status` | Switch team mode / show mode, branch, open task and function counts |
+| `gate team on\|off` / `gate status` | Switch team mode / show mode, branch, open task, function counts, profile, token rules, budget and today's savings |
 | `gate ci [--json]` | Run every pack's tests, ignore committed evidence, exit 1 on a gap |
 | `gate compact` | Drop superseded proof facts (default branch only) |
 | `gate guide` | Print every step from an empty repo to a finished task; shown after init and at session start in a repo not set up yet |
@@ -373,17 +412,17 @@ file that writes code is not seen.
 | `docs/gate/reviews.log`, `excuses.log`, `summaries/` | Reviews, skips and task summaries | Yes |
 | `docs/gate/claims/`, `spend.jsonl` | Team mode: who holds which task, tokens each task cost | Yes |
 | `.claude/gate/` | The open task and the token ledger (local state) | No (`gate init` adds it to `.gitignore`) |
-| `~/.claude/gate/` | The installed copy and packs | Not in a project |
+| `~/.claude/gate/` | The installed copy and packs; `out/` saved output, `runs/` token rule logs per session | Not in a project |
 
 ## Uninstall
 
-Remove the four hook entries whose command contains `gate.mjs" hook` from `~/.claude/settings.json` (or put back
+Remove the hook entries whose command contains `gate.mjs" hook` from `~/.claude/settings.json` (or put back
 `settings.json.bak-gate`), then delete `~/.claude/gate` and run `npm uninstall -g mettlegate`. Project files stay; delete
 `.claude/gate.json` to stop gating one project.
 
 ## Status
 
-Version 0.10.0. Early. Its predecessor gates the author's own projects every day. 124 tests: `npm test`.
+Version 0.11.0. Early. Its predecessor gates the author's own projects every day. 153 tests: `npm test`.
 
 ## License
 

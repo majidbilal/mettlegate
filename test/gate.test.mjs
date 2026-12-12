@@ -209,7 +209,7 @@ test('install registers global hooks once, replacing older ones', () => {
   const s = JSON.parse(readFileSync(settings, 'utf8'));
   assert.equal(s.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '100000'); // owner trial: compact at the minimum
   assert.equal(s.hooks.Stop.length, 2);
-  assert.equal(s.hooks.PreToolUse.length, 2);
+  assert.equal(s.hooks.PreToolUse.length, 3); // edit, bash, and v0.11.0's tokens hook
   assert.ok(existsSync(join(HOME, 'gate/packs/frappe/pack.json')));
   assert.ok(!existsSync(join(HOME, 'gate/test')));
 });
@@ -406,7 +406,7 @@ test('install replaces hooks left by the old fw.mjs', () => {
   writeFileSync(settings, JSON.stringify({ hooks: { PreToolUse: [oldHook] } }));
   fw.install(settings);
   const cmds = JSON.parse(readFileSync(settings, 'utf8')).hooks.PreToolUse.flatMap((h) => h.hooks.map((x) => x.command));
-  assert.equal(cmds.length, 2);
+  assert.equal(cmds.length, 3); // edit, bash, tokens
   assert.ok(cmds.every((c) => /gate\.mjs" hook /.test(c)), cmds.join(' | '));
 });
 
@@ -1195,7 +1195,7 @@ test('rules: config layers merge in order and name their source', () => {
 test('rules: solo profile keeps every gate blocking', () => {
   const R = project(); const ctx = setup(R);
   assert.equal(fw.profileOf(ctx), 'solo');
-  for (const id of fw.RULE_IDS) assert.equal(fw.ruleAction(ctx, id), id === 'context' ? 'warn' : 'block', id);
+  for (const id of fw.RULE_IDS) assert.equal(fw.ruleAction(ctx, id), id === 'context' ? 'warn' : id.startsWith('tokens.') ? fw.TOKEN_DEFAULTS[id] : 'block', id);
   assert.match(fw.preEdit(ctx, editIn(R)), /no task is open/);
   assert.equal(ctx.notes, undefined);
 });
@@ -1324,7 +1324,7 @@ test('rules: unknown rule, action or key is refused', () => {
   const R = project(); setup(R);
   const before = readFileSync(join(R, '.claude/gate.json'), 'utf8');
   let out = cliIn(R, 'rule', 'edit.nope', 'warn'); assert.equal(out.status, 1); assert.match(out.stdout, /unknown rule edit\.nope/);
-  out = cliIn(R, 'rule', 'edit.task', 'pause'); assert.equal(out.status, 1); assert.match(out.stdout, /unknown action pause: one of off, observe, warn, block/);
+  out = cliIn(R, 'rule', 'edit.task', 'pause'); assert.equal(out.status, 1); assert.match(out.stdout, /unknown action pause: one of off, observe, warn, rewrite, block/);
   out = cliIn(R, 'profile', 'loose'); assert.equal(out.status, 1); assert.match(out.stdout, /unknown profile loose/); assert.match(out.stdout, /light: /);
   out = cliIn(R, 'config', 'set', 'handofDays', '5'); assert.equal(out.status, 1); assert.match(out.stdout, /unknown key handofDays: one of .*handoffDays/);
   out = cliIn(R, 'config', 'set', 'profile', 'loose'); assert.equal(out.status, 1);

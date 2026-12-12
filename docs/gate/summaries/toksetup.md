@@ -1,0 +1,4 @@
+1. What: install asks a few setup questions or takes them as flags. Why: a new user should pick a profile, token mode and daily budget in one step. Where: gate install, gate setup. How: --role, --profile, --tokens on|watch, --budget day=3M and --stack are written to the user config (admin writes the managed one).
+2. What: a bad answer stops setup before anything is installed. Why: half a setup is worse than none. Where: gate install, gate setup. How: an unknown profile, budget or token mode prints the choices and exits 1.
+3. What: gate setup reruns the questions without touching the hooks. Why: changing a choice later must not reinstall anything. Where: gate setup. How: it only rewrites the config file.
+4. What: gate status shows the profile, each token rule with its layer, the daily budget and today's savings. Why: the owner should see at a glance what is on and what it saved. Where: gate status. How: it reads the merged config and today's run logs.
