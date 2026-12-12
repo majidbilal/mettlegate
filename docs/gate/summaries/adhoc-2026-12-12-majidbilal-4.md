@@ -1,0 +1,1 @@
+1. What: gate spec now adds a feature it names that is not in the registry yet. Why: gate task could not find a feature made only through gate spec, so planning stopped. Where: gate.mjs, gate spec. How: the same feature entry gate map writes is added when it is missing.

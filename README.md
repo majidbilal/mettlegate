@@ -182,7 +182,8 @@ Sometimes a gate is wrong for the moment. You can skip it once, with a reason, a
 
 | To skip | Put this in the command | Note |
 |---------|------------------------|------|
-| A build gate (plan, proof, review) | `GATE_OK="<reason>"` | Does not skip the security gate |
+| One rule | `GATE_OK="<rule>: <reason>"` | Lifts that rule only; `gate rules` lists the names |
+| A build gate (plan, proof, review), any rule | `GATE_OK="<reason>"` | Refused in the `strict` profile; never lifts secrets, audit or budget |
 | The security gate | `SECURITY_OK="<reason>"` | For a deploy that ships no code |
 | A task, for small one-off work | `gate start adhoc "<reason>"` | |
 
@@ -249,6 +250,59 @@ misreading it, and a `minVersion` key makes older gates warn with the update com
 | `team` | Team mode (set by `gate team on`) | off |
 | `protect` | Branches a push may not go to in team mode | the default branch |
 | `registry`, `evidence`, `excuses` | Where those files live | under `docs/gate/` |
+| `profile` | Sets every rule's action at once (see below) | `"solo"` |
+| `rules` | One rule's action, `"prefix.*"` or `"*"`, or a rule of your own | `{}` |
+| `addons` | Add-ons turned on (see below) | `[]` |
+
+`gate init` adds `"$schema"` to `gate.json`, so editors complete and check it as you type (`schema/gate.schema.json`).
+
+### Layers
+
+Settings come in five layers; a later one wins, and rules merge one by one: built-in defaults, organisation
+(`managed`), your user file (`~/.claude/gate/config.json`), the repo (`.claude/gate.json`) and a local file that is not
+committed (`.claude/gate.local.json`). `gate status` shows the profile and every rule that is not blocking, with the
+layer that set it. Change settings with commands rather than by hand; each takes `--local` or `--user`, and unknown
+names, actions and keys are refused with the valid list:
+
+```
+gate profile light
+gate rule context block --local
+gate config set handoffDays 3
+```
+
+### Rules and profiles
+
+Every gate is a named rule with an action: `block`, `warn` (the agent gets a note and goes on), `observe` (logged
+only) or `off`. A profile sets them all: `solo` (the default; everything blocks), `team`, `strict`, `light` (workflow
+gates only warn; proof and secrets still block), `ci` and `observe`. A rule named in settings beats the profile.
+
+A repo can add its own rules. A rule matches text only and never runs code; a broken one is reported by `gate check`
+and never applied:
+
+```json
+"rules": {
+  "repo.no-rm-rf": {
+    "on": "Bash", "when": { "command": "rm\\s+-rf\\s+/" }, "action": "block",
+    "message": "no rm -rf on absolute paths",
+    "fixtures": { "block": ["rm -rf /tmp/x"], "pass": ["rm -rf build"] }
+  }
+}
+```
+
+`when` takes `command` (a pattern for shell commands), `path` and `pathNot` (patterns for edited files) and `exists`
+(the rule applies only in repos that have this file). `gate rules test` runs every rule against its own `fixtures`.
+
+### Add-ons
+
+Add-ons are ready-made rules for tools gate does not ship, off until you turn them on:
+
+| Add-on | What it does | Needs |
+|--------|--------------|-------|
+| `gistline` | Warns when a test run, build, or long `git` or `gh` output is not piped or written to a file | `npm i -g gistline` |
+| `graphify` | Warns on a recursive search in a repo that has a graphify knowledge graph | `pip install graphifyy` |
+
+`gate addon` lists them; `gate addon on gistline` turns one on. Their rules sit under your own settings, so
+`gate rule gistline.heavy off` still wins. `gate check` reports an add-on whose tool is not installed.
 
 ## Stacks
 
@@ -267,6 +321,12 @@ file that writes code is not seen.
 | Command | What it does |
 |---------|--------------|
 | `gate --version` | Print the installed version |
+| `gate rules [test]` | List every rule with its action and the layer that set it / test repo rules against their fixtures |
+| `gate rule <id> block\|warn\|observe\|off` | Set one rule's action |
+| `gate profile <name>` | Pick a profile |
+| `gate config set <key> <value>` | Set any other key (value is JSON or plain text) |
+| `gate addon [on\|off <name>]` | List the add-ons, or turn one on or off |
+| `gate schema` | Rewrite `schema/gate.schema.json` from the code |
 | `gate init [--ci]` | Detect the stack, write `.claude/gate.json` and an empty registry (`--ci`: a GitHub workflow too) |
 | `gate team on\|off` / `gate status` | Switch team mode / show mode, branch, open task and function counts |
 | `gate ci [--json]` | Run every pack's tests, ignore committed evidence, exit 1 on a gap |
@@ -274,17 +334,17 @@ file that writes code is not seen.
 | `gate guide` | Print every step from an empty repo to a finished task; shown after init and at session start in a repo not set up yet |
 | `gate install` | Copy gate to `~/.claude/gate` and register its hooks |
 | `gate next` | The most valuable open task, and what each of its functions still needs |
-| `gate check [--ship\|--push]` | Registry is valid and every status is backed by what it needs |
+| `gate check [--ship\|--push]` | Registry is valid and every status is backed by what it needs; `--push` also refuses while `docs/gate/IMPROVEMENTS.md` has an entry still marked Open |
 | `gate trace [fn]` | One function from criteria to tests, code and proof |
 | `gate map <fn> feature=<f> title="..."` | Add a function at `mapped` |
 | `gate spec <fn> actor=.. workspace=.. perm=.. scope=.. data=a,b packs=p spec="..."` | Fill a function's fields; unknown fields are refused, and it lists what is still missing |
 | `gate criterion <fn> kind=<k> text="Given .. When .. Then .." test=<pack>:<file>::<name>` | Add an acceptance criterion with the test that proves it |
-| `gate task <task> group=<g> fn=<fn,fn> title="..."` | Add a task to a group (made if missing) without editing the registry by hand |
+| `gate task <task> group=<g> fn=<fn,fn> title="..."` | Add a task to a group (made if missing) without editing the registry by hand; refused if a function is in another open task |
 | `gate set <fn> <status> [code=a,b]` | Move a function, and record the files that implement it; refused without the evidence |
 | `gate plan <group> budget=... model=... effort=... tools=...` | The token plan a group needs before its first task opens |
 | `gate budget <task> <tokens>` | A budget for one task; the stop hook flags overruns |
 | `gate start <task>` / `gate start adhoc "<reason>"` | Open a task (ad hoc work is logged) |
-| `gate study <task> files=<globs> notes="..."` | Record what the task touches and what depends on it |
+| `gate study <task> files=<globs> notes="..."` | Record what the task touches and what depends on it; prints the definition of each name the notes mention |
 | `gate scaffold <fn>` | Write failing test stubs for its criteria |
 | `gate tests <pack> [since=<rev>]` | The test files to run first |
 | `gate prove --pack <p> [--run \| --from <file>]` | Record evidence from real test output |
@@ -295,7 +355,7 @@ file that writes code is not seen.
 | `gate scan [--stage commit\|ship]` | Run the packs' security scanners |
 | `gate qa <suite> pilot\|full budget=N tool=a,b -- <cmd>` | A test-tool run; a full run is refused until a pilot passes |
 | `gate preflight` / `gate traps` | Run the preflight checks / list known traps |
-| `gate ship` | Mark every proven function whose evidence is current as `shipped` |
+| `gate ship` | Mark every proven function whose evidence is current as `shipped`; refused while a flaw entry is open |
 | `gate watch` | Run the production checks after a deploy |
 | `gate report` | Function counts by status and token spend per group |
 | `gate hub [--all] [--json]` | What needs action, across one project or all |
@@ -323,7 +383,7 @@ Remove the four hook entries whose command contains `gate.mjs" hook` from `~/.cl
 
 ## Status
 
-Version 0.9.0. Early. Its predecessor gates the author's own projects every day. 98 tests: `npm test`.
+Version 0.10.0. Early. Its predecessor gates the author's own projects every day. 124 tests: `npm test`.
 
 ## License
 

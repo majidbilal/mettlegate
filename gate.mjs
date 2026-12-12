@@ -15,6 +15,9 @@
 //   gate compact                                drop superseded proof facts (default branch only)
 //   gate status                                 mode (solo or team), branch, open task, function counts
 //   gate team on|off                            team mode: protected branches refuse pushes, claims, shared spend
+//   gate task <task> group=<group> fn=<fn,fn> title=".."  group functions into a task (refused if one is in another open task)
+//   gate addon [on|off <name>] [--local|--user]  list the contrib add-ons, or turn one on or off
+//   gate schema                                 rewrite schema/gate.schema.json from the code
 //   gate plan <group> budget=300000 model=opus effort=medium tools=graphify,gistline skip="..."
 //   gate start <task> | start adhoc "<reason>"  open a task (refused without a token plan); adhoc is logged
 //   gate set <fn> <status> [code=a,b]           move a function (and record the files that implement it); refused unless it checks out
@@ -52,7 +55,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.9.0';
+export const VERSION = '0.10.0';
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
 export const SCHEMA = 1;
@@ -140,8 +143,33 @@ export function findRoot(start = process.cwd()) {
 }
 const under = (base, pats) => pats.map((p) => (base === '.' ? p : `${base}/${p}`));
 
+// v0.10.0: settings come in layers, later wins: defaults < managed (the organisation's) < user (~/.claude/gate/config.json)
+// < repo (.claude/gate.json, committed) < local (.claude/gate.local.json, not committed). "rules" and "override" merge
+// key by key; any other key is replaced whole. ctx.sources names the layer each key (and each rule) came from.
+export const managedPath = () => process.env.GATE_MANAGED || (process.platform === 'win32' ? 'C:/ProgramData/mettlegate/config.json'
+  : process.platform === 'darwin' ? '/Library/Application Support/mettlegate/config.json' : '/etc/mettlegate/config.json');
+export const LAYERS = ['defaults', 'managed', 'user', 'repo', 'local'];
+export const DEFAULTS = { profile: 'solo' };
+export function layerPaths(R, L = layout(R)) {
+  return { managed: managedPath(), user: join(HOME_GATE, 'config.json'), repo: join(R, '.claude', L.adapter), local: join(R, '.claude', L.adapter.replace(/\.json$/, '.local.json')) };
+}
+export function mergeLayers(layers) {
+  const out = {}, sources = {};
+  for (const [name, v] of layers) for (const [k, x] of Object.entries(v || {})) {
+    if (k === '$schema') continue;
+    if ((k === 'rules' || k === 'override') && x && typeof x === 'object' && !Array.isArray(x)) { out[k] = { ...(out[k] || {}), ...x }; for (const r of Object.keys(x)) sources[`${k}.${r}`] = name; }
+    else if (k === 'addons' && Array.isArray(x)) { out[k] = [...new Set([...(out[k] || []), ...x])]; for (const a of x) sources[`addons.${a}`] = name; }
+    else out[k] = x;
+    sources[k] = name;
+  }
+  return { adapter: out, sources };
+}
 export function load(R) {
-  const L = layout(R); const adapter = readJson(join(R, '.claude', L.adapter));
+  const L = layout(R); const lp = layerPaths(R, L);
+  const repo = readJson(lp.repo); // the repo layer must exist: it is what makes a repo gated
+  const opt = (p) => { try { return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null; } catch (e) { throw new Error(`${norm(p)} is not valid JSON: ${e.message}`); } };
+  const { adapter, sources } = mergeLayers([['defaults', DEFAULTS], ['managed', opt(lp.managed)], ['user', opt(lp.user)], ['repo', repo], ['local', opt(lp.local)]]);
+  applyAddons(adapter, sources);
   const avail = allPacks();
   const packs = {};
   for (const name of adapter.packs) {
@@ -161,7 +189,7 @@ export function load(R) {
   const evBase = join(R, adapter.evidence || `${L.docs}/evidence.json`);
   const evPath = evBase.endsWith('.jsonl') ? evBase : evBase.replace(/\.json$/, '') + '.jsonl';
   const statePath = join(R, '.claude', L.state, 'state.json');
-  const ctx = { R, L, adapter, packs, regPath, evPath, statePath,
+  const ctx = { R, L, adapter, sources, packs, regPath, evPath, statePath,
     reg: readJson(regPath, { version: 1, features: [], functions: {} }), state: readJson(statePath, {}) };
   if (!ctx.reg.schemaVersion && !versionProblems(ctx.reg).refuse) ctx.reg.schemaVersion = SCHEMA;
   migrateEvidence(ctx, evPath.replace(/\.jsonl$/, '.json')); loadFacts(ctx); return ctx;
@@ -213,7 +241,7 @@ export function defaultBranch(ctx) {
   return gitOut(ctx.R, 'rev-parse', '--verify', '--quiet', 'refs/heads/main') ? 'main' : 'master';
 }
 // team mode (v0.9.0): off unless "team": true in .claude/gate.json (gate team on); solo keeps every rule it had
-export const teamMode = (ctx) => ctx.adapter.team === true;
+export const teamMode = (ctx) => ctx.adapter.team === true || (ctx.adapter.team === undefined && ctx.adapter.profile === 'team');
 export const protectedBranches = (ctx) => (Array.isArray(ctx.adapter.protect) && ctx.adapter.protect.length ? ctx.adapter.protect : [defaultBranch(ctx)]);
 // the branches a push sends to: each refspec's destination, else the current branch; --all and --mirror send every branch
 export function pushTargets(ctx, cmd) {
@@ -370,7 +398,8 @@ function srcHash(dir) {
 }
 
 export function check(ctx, mode = '') {
-  const p = []; const strict = mode === '--push';
+  const p = [...rulesProblems(ctx), ...addonProblems(ctx)]; const strict = mode === '--push';
+  if (strict) for (const l of openFlaws(ctx)) p.push(`open flaw (fix it, then add Fixed: to the entry): ${l.slice(2, 160)}`);
   for (const [name, pack] of Object.entries(ctx.packs)) {
     for (const cat of SEC) if (!((pack.security || {})[cat] || []).length) p.push(`pack ${name}: security baseline needs a "${cat}" scanner`);
     if (!(pack.tests || []).length || !(pack.results || []).length) p.push(`pack ${name}: no way to prove what it builds (tests and results)`);
@@ -429,13 +458,14 @@ function touches(ctx, t) {
   return out;
 }
 export function batchHints(ctx) {
-  const out = [];
+  const out = []; const all = tasks(ctx.reg).map((x) => touches(ctx, x.t)).filter((t) => t.size);
+  const everywhere = new Set(all.length >= 3 ? [...all[0]].filter((f) => all.every((t) => t.has(f))) : []);
   for (const f of ctx.reg.features) for (const g of f.groups || []) {
     // a task still waiting on its spec or mockup (a function only mapped) can't join one that is ready to build
     const ready = (t) => (t.functions || []).every((id) => rank(ctx.reg.functions[id]?.status) > 0);
     const open = (g.tasks || []).filter((t) => !taskDone(ctx, t) && ready(t));
     for (let i = 0; i < open.length; i++) for (let j = i + 1; j < open.length; j++) {
-      const a = touches(ctx, open[i]); const shared = [...touches(ctx, open[j])].filter((x) => a.has(x));
+      const a = touches(ctx, open[i]); const shared = [...touches(ctx, open[j])].filter((x) => a.has(x) && !everywhere.has(x));
       if (shared.length) out.push(`batch: ${open[i].id} and ${open[j].id} share ${shared.slice(0, 3).join(', ')}; build them as one task with one deploy (gate merge ${open[i].id} ${open[j].id})`);
     }
   }
@@ -553,7 +583,9 @@ export function liveSpend(ctx, input = {}, now = Date.now()) {
 // commands that only read, or run gate itself, stay allowed past the hard stop
 const READ_ONLY = /^\s*(cd|pwd|echo|cat|head|tail|wc|ls|grep|rg|find|sed -n|git (status|diff|log|show|rev-parse|branch)|gate|mettlegate|fw|node \S*(?:gate|fw)\.mjs|sh scripts\/fw\.sh|npx( -y)? gistline|python3? \S*docsec\.py)\b/;
 export const readOnly = (cmd) => !/[^2]>|>>/.test(cmd) && cmd.replace(/"[^"]*"|'[^']*'/g, '""').split(/&&|\|\||;|\||\n/).filter((s) => s.trim()).every((s) => READ_ONLY.test(s.replace(/^\s*\w+=("[^"]*"|'[^']*'|\S*)\s+/, '')));
-const BUDGET_FILES = ['docs/gate/IMPROVEMENTS.md', 'docs/gate/IMPROVEMENTS.md', 'docs/HANDOFF.md'];
+const BUDGET_FILES = ['docs/gate/IMPROVEMENTS.md', 'docs/HANDOFF.md'];
+// past the hard stop the open task can still close: its summary and gate done (or a raise) pass
+const closing = (cmd) => cmd.replace(/(?:node\s+"?[^\s"]*gate\.mjs"?|\bgate)\s+(?:done|budget)\b[^;&|\n]*/g, 'ls');
 // the context the last call carried: every call re-reads it, so a big one is the usual cause of an overrun
 export function lastContext(path) {
   if (!path || !existsSync(path)) return 0; const lines = readFileSync(path, 'utf8').trimEnd().split('\n');
@@ -610,15 +642,22 @@ export function raiseCheck(t, n, o, changed) {
 export function budgetGate(ctx, input, rel) {
   const b = taskBudget(ctx); if (!b || !b.budget) return null;
   const cmd = String(input.tool_input?.command || '');
-  if (rel ? BUDGET_FILES.includes(rel) : readOnly(cmd)) return null;
+  if (rel ? BUDGET_FILES.includes(rel) || rel === `docs/gate/summaries/${b.id}.md` : readOnly(closing(cmd))) return null;
   const spent = liveSpend(ctx, input); const s = ctx.state; s.asked = s.asked || {};
   const k = `over:${b.id}:${b.budget}`;
   const hint = contextHint(input);
   if (spent > b.budget) return `Token budget HARD STOP: task ${b.id} spent ${spent} of ${b.budget}.${hint} Stop and find the cause before spending more: close what is shipped (gate done), or raise it with the cause and its fix: ${RAISE_USAGE.replace('<task>', b.id)}`;
-  // a long context makes every call dear: past CTX_STOP, nothing changes until the piece is closed or the chat compacted
+  return null;
+}
+// v0.10.0: a long context makes every call dear. This was a hard stop that left the owner to /compact and tell the agent
+// to go on (a flaw: a human round trip for no safety gain), so it is its own rule, warn by default: the agent is told once
+// per 25k and keeps working. A project that wants the old stop sets rules.context to block.
+export function contextGate(ctx, input) {
+  const b = taskBudget(ctx); if (!b || !b.budget) return null;
+  const s = ctx.state; s.asked = s.asked || {};
   const c = lastContext(input.transcript_path), ck = `ctx:${b.id}:${Math.floor(c / 25000)}`;
   if (c > CTX_STOP && !s.asked[ck]) { s.asked[ck] = true; writeJson(ctx.statePath, s);
-    return `Context STOP: ${Math.round(c / 1000)}k, so each call costs about ${Math.round(c / 10000)}k. Close the finished piece (gate done, commit) and ask the owner to /compact before the next piece. (Shows again every 25k.)`; }
+    return `Context ${Math.round(c / 1000)}k, so each call costs about ${Math.round(c / 10000)}k. Finish the current piece and close it (gate done); suggest /compact to the owner at that natural break, not mid-piece. (Again every 25k.)`; }
   return null;
 }
 // what recent tasks really cost: the median of the last 10 closed tasks' ledger totals
@@ -699,9 +738,11 @@ export function prove(ctx, packName, from, run = false, write = true) {
     if (from && files.length) break;
   }
   if (!read) throw new Error(`no test output for ${packName}; run its tests first (or gate prove --pack ${packName} --run)${runErr.length ? '\n  the test command failed: ' + runErr.join('\n  ') : ''}`);
-  const out = { proven: [], short: [] }; const add = []; ctx.evf = ctx.evf || new Map(); ctx.ev = ctx.ev || {};
+  const out = { proven: [], short: [], waiting: [] }; const add = []; ctx.evf = ctx.evf || new Map(); ctx.ev = ctx.ev || {};
   for (const [id, fn] of Object.entries(ctx.reg.functions)) {
-    if (rank(fn.status) < rank('built')) continue;
+    // v0.10.0: a function whose tests pass but is not marked built is named, so "0 newly proven" is never silent
+    if (rank(fn.status) < rank('built')) { const ts = (fn.criteria || []).map((c) => parseTest(c.test)).filter((t) => t?.pack === packName);
+      if (ts.length && ts.every((t) => passed.has(stem(t.file) + '::' + t.name) || passed.has('*::' + t.name))) out.waiting.push(id); continue; }
     const hash = fnHash(ctx, fn); let touched = false;
     for (const c of fn.criteria || []) {
       const t = parseTest(c.test); if (!t || t.pack !== packName) continue;
@@ -897,6 +938,209 @@ function excuse(ctx, kind, text, cmd = '', refused = null) {
 }
 const INIT = 'node "' + norm(join(HOME_GATE, 'gate.mjs')) + '" init';
 const GATE = 'node "' + norm(join(HOME_GATE, 'gate.mjs')) + '"';
+
+// ---------- rules (v0.10.0) ----------
+// Every gate has a rule id and an action. block is the gate as it always was; warn lets the call through and hands the
+// agent the gate's message as a note; observe lets it through and logs one line; off skips it. A profile sets every
+// action at once and a rule named in config wins over the profile. Only the actions are configurable: the checks are code.
+export const ACTIONS = ['off', 'observe', 'warn', 'block'];
+export const RULES = [
+  ['budget', 'edit, shell and tool calls stop at the task token budget (gate budget why= lifts it, GATE_OK does not)'],
+  ['context', 'a long context is flagged once per 25k (warn by default)'],
+  ['edit.task', 'app code needs an open task'], ['edit.stale', 'a task open 7 days or idle 48 hours is renewed or closed'],
+  ['edit.spec', 'the open task\'s functions are specced before code'], ['edit.study', 'a task is studied before its first code edit'],
+  ['edit.design', 'screens come after design'], ['commit.secrets', 'no secrets in a commit (SECURITY_OK only)'],
+  ['commit.handoff', 'a commit updates the handoff file'], ['ship.registry', 'the registry checks out'], ['ship.proof', 'statuses are backed by proof'],
+  ['push.review', 'a push needs a review of HEAD'], ['push.protect', 'team mode: no push to a protected branch'], ['push.open-task', 'a push closes the open task first'],
+  ['ship.standards', 'project standards pass before a push or deploy'], ['ship.scan', 'the packs\' security scanners pass'],
+  ['deploy.uncommitted', 'a deploy ships committed code only'], ['deploy.preflight', 'the adapter\'s preflight checks pass before a deploy'],
+  ['deploy.audit', 'the five security checks are current before a deploy (SECURITY_OK only)'],
+  ['stop.watch', 'after a deploy, check production'], ['stop.budget80', 'a task at 80% of its budget is told once'], ['stop.task-over', 'a task over budget logs why'],
+  ['stop.group-over', 'a group over budget logs why'], ['stop.retro', 'a shipped feature gets a retro'], ['stop.close', 'a finished task is closed'],
+].map(([id, title]) => ({ id, title }));
+export const RULE_IDS = RULES.map((r) => r.id);
+const RULE_DEFAULT = { context: 'warn' }; // a rule whose own default is not block
+const NO_EXCUSE = new Set(['budget', 'commit.secrets', 'deploy.audit']); // GATE_OK never lifts these (their own excuse is above)
+export const PROFILES = {
+  solo: { about: 'every gate blocks (the default)', rules: {} },
+  team: { about: 'solo plus team mode: protected branches, claims, shared spend', rules: {}, team: true },
+  strict: { about: 'solo, and GATE_OK must name the rule it lifts', rules: {}, namedExcuse: true },
+  light: { about: 'proof, secrets and security block; workflow gates only warn',
+    rules: { 'edit.task': 'warn', 'edit.stale': 'warn', 'edit.spec': 'warn', 'edit.study': 'warn', 'edit.design': 'warn', 'commit.handoff': 'warn', 'push.review': 'warn', 'ship.standards': 'warn', 'stop.*': 'warn' } },
+  ci: { about: 'no edit or stop gates (no agent at the keyboard); commit, push and deploy gates block', rules: { 'edit.*': 'off', 'stop.*': 'off', budget: 'off' } },
+  observe: { about: 'nothing blocks except secrets; every gate logs what it would have done', rules: { '*': 'observe', 'commit.secrets': 'block' } },
+};
+export const profileOf = (ctx) => (PROFILES[ctx.adapter.profile] ? ctx.adapter.profile : 'solo');
+export function ruleAction(ctx, id) {
+  const pick = (m) => { if (!m) return null; const v = m[id] ?? m[id.split('.')[0] + '.*'] ?? m['*']; const a = typeof v === 'object' && v ? v.action : v; return ACTIONS.includes(a) ? a : null; };
+  return pick(ctx.adapter.rules) || pick(PROFILES[profileOf(ctx)].rules) || RULE_DEFAULT[id] || 'block';
+}
+export const rulesLogPath = (ctx) => join(dirname(ctx.statePath), 'rules.jsonl');
+// the one door every gate's refusal goes through: returns the refusal only when the rule blocks and is not excused
+export function rule(ctx, id, msg) {
+  if (!msg) return null;
+  const act = ruleAction(ctx, id);
+  if (act === 'block' && !(ctx.excused && ctx.excused.has(id))) return msg;
+  if (act === 'off') return null;
+  try { mkdirSync(dirname(rulesLogPath(ctx)), { recursive: true });
+    appendFileSync(rulesLogPath(ctx), JSON.stringify({ at: new Date().toISOString().slice(0, 16), rule: id, action: act === 'block' ? 'excused' : act, msg: String(msg).slice(0, 200) }) + '\n'); } catch { /* a log must never break a gate */ }
+  if (act === 'warn') (ctx.notes = ctx.notes || []).push(`[${id}, warn] ${msg}`);
+  return null;
+}
+// GATE_OK="<rule>: why" names the rule it lifts; returns { id } for a known rule, { bad } for an unknown one, null for a whole-command excuse
+export function namedExcuse(text, ids = RULE_IDS) {
+  const m = /^["']?([\w-]+(?:\.[\w-]+)?):\s*/.exec(text || ''); if (!m) return null;
+  return ids.includes(m[1]) ? (NO_EXCUSE.has(m[1]) ? { bad: m[1] + ' cannot be lifted by GATE_OK' } : { id: m[1] }) : { bad: `unknown rule ${m[1]} (gate rules lists them)` };
+}
+
+// ---------- repo rules (v0.10.0) ----------
+// A repo declares its own rules in the same "rules" key, as objects:
+//   "no-force-push": { "on": "Bash", "when": { "command": "push .*--force" }, "action": "block", "message": "...",
+//                      "fixtures": { "block": ["git push --force"], "pass": ["git push"] } }
+// "when" holds regular expressions (command for Bash; path and pathNot for edits). Nothing from the repo runs: a rule only
+// matches text. A broken rule is reported by gate check and never applied.
+export const RULE_TOOLS = ['Bash', 'Edit', '*'];
+const isBuiltinKey = (id) => RULE_IDS.includes(id) || id === '*' || /^[\w-]+\.\*$/.test(id);
+const reOk = (x) => { try { new RegExp(x); return true; } catch { return false; } };
+export function ruleProblem(id, v) {
+  if (!/^[a-z0-9][\w.-]*$/i.test(id)) return 'a rule name is letters, digits, dot, dash or underscore';
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return `unknown rule (gate rules lists the built-in ones); a repo rule is an object with when and message`;
+  if (v.on !== undefined && !RULE_TOOLS.includes(v.on)) return `on must be one of ${RULE_TOOLS.join(', ')}`;
+  const w = v.when; if (!w || typeof w !== 'object' || (!w.command && !w.path)) return 'needs when.command (shell) or when.path (edits)';
+  for (const k of ['command', 'path', 'pathNot']) if (w[k] !== undefined && (typeof w[k] !== 'string' || !reOk(w[k]))) return `when.${k} is not a valid regular expression`;
+  if (w.exists !== undefined && (typeof w.exists !== 'string' || !w.exists || w.exists.startsWith('/') || w.exists.includes('..'))) return 'when.exists is a file path inside the repo';
+  if (v.action !== undefined && !ACTIONS.includes(v.action)) return `action must be one of ${ACTIONS.join(', ')}`;
+  if (typeof v.message !== 'string' || v.message.trim().length < 8) return 'needs a message of 8+ characters (what to do instead)';
+  const f = v.fixtures; if (f !== undefined && (typeof f !== 'object' || ['block', 'pass'].some((k) => f[k] !== undefined && !(Array.isArray(f[k]) && f[k].every((x) => typeof x === 'string'))))) return 'fixtures is { "block": [text], "pass": [text] }';
+  return null;
+}
+export const customRules = (ctx) => Object.entries(ctx.adapter.rules || {}).filter(([id]) => !isBuiltinKey(id)).map(([id, v]) => ({ ...(v && typeof v === 'object' ? v : {}), id, bad: ruleProblem(id, v) }));
+export const allRuleIds = (ctx) => [...RULE_IDS, ...customRules(ctx).filter((r) => !r.bad).map((r) => r.id)];
+export function rulesProblems(ctx) {
+  const p = [];
+  if (ctx.adapter.profile !== undefined && !PROFILES[ctx.adapter.profile]) p.push(`config: unknown profile ${ctx.adapter.profile} (${Object.keys(PROFILES).join(', ')})`);
+  for (const [id, v] of Object.entries(ctx.adapter.rules || {})) {
+    if (isBuiltinKey(id)) { const a = v && typeof v === 'object' ? v.action : v; if (!ACTIONS.includes(a)) p.push(`config: rule ${id} has unknown action ${JSON.stringify(a)} (${ACTIONS.join(', ')})`); continue; }
+    const b = ruleProblem(id, v); if (b) p.push(`config: repo rule ${id}: ${b}; it is not applied`);
+  }
+  return p;
+}
+export function ruleHits(r, tool, text, R = null) {
+  const on = r.on || '*'; if (on !== '*' && on !== tool) return false; const w = r.when || {};
+  if (R && w.exists && !existsSync(join(R, w.exists))) return false;
+  if (tool === 'Bash') return !!w.command && new RegExp(w.command).test(text);
+  return !!w.path && new RegExp(w.path).test(text) && !(w.pathNot && new RegExp(w.pathNot).test(text));
+}
+// the first repo rule a call meets, through the same door as every gate
+export function repoRules(ctx, tool, text) {
+  for (const r of customRules(ctx)) if (!r.bad && ruleHits(r, tool, text, ctx.R)) { const m = rule(ctx, r.id, `Repo rule ${r.id}: ${r.message}`); if (m) return m; }
+  return null;
+}
+// gate rules test: each rule's block fixtures must match and its pass fixtures must not
+export function rulesTest(ctx) {
+  const fails = [], none = [], ran = [];
+  for (const r of customRules(ctx)) {
+    if (r.bad) { fails.push(`${r.id}: broken, not tested: ${r.bad}`); continue; }
+    const f = r.fixtures || {}; if (!(f.block || []).length && !(f.pass || []).length) { none.push(r.id); continue; }
+    const tool = r.when.command ? 'Bash' : 'Edit'; ran.push(r.id);
+    for (const t of f.block || []) if (!ruleHits(r, tool, t)) fails.push(`${r.id}: should match but does not: ${t}`);
+    for (const t of f.pass || []) if (ruleHits(r, tool, t)) fails.push(`${r.id}: should pass but matches: ${t}`);
+  }
+  return { ran, none, fails };
+}
+
+// ---------- schema (v0.10.0) ----------
+// schema/gate.schema.json is built from the code; gate schema writes it and a test fails when it is stale
+export function buildSchema() {
+  const act = { enum: ACTIONS }; const addons = addonList(); const builtin = {};
+  for (const r of RULES) builtin[r.id] = { description: r.title, oneOf: [act, { type: 'object', properties: { action: act }, required: ['action'] }] };
+  for (const id of Object.values(addons).flatMap((a) => Object.keys(a.rules || {}))) builtin[id] = { oneOf: [act, { type: 'object' }] };
+  const repo = { type: 'object', required: ['when', 'message'], properties: { on: { enum: RULE_TOOLS },
+    when: { type: 'object', properties: { command: { type: 'string' }, path: { type: 'string' }, pathNot: { type: 'string' }, exists: { type: 'string', description: 'the rule applies only in repos that have this file' } } },
+    action: act, message: { type: 'string', minLength: 8 },
+    fixtures: { type: 'object', properties: { block: { type: 'array', items: { type: 'string' } }, pass: { type: 'array', items: { type: 'string' } } } } } };
+  return { $schema: 'https://json-schema.org/draft/2020-12/schema', $id: SCHEMA_URL,
+    title: 'mettlegate settings (.claude/gate.json, gate.local.json, user and managed config.json)', type: 'object',
+    properties: { $schema: { type: 'string' },
+      profile: { enum: Object.keys(PROFILES), description: Object.entries(PROFILES).map(([k, v]) => k + ': ' + v.about).join('; ') },
+      rules: { type: 'object', description: 'built-in rule actions, prefix.* or *, and repo rules (objects with when and message)',
+        properties: builtin, patternProperties: { '^(\\*|[\\w-]+\\.\\*)$': { oneOf: [act, { type: 'object', properties: { action: act } }] } }, additionalProperties: repo },
+      addons: { type: 'array', uniqueItems: true, items: { enum: Object.keys(addons) }, description: Object.entries(addons).map(([k, v]) => k + ': ' + v.about).join('; ') } },
+    propertyNames: { enum: [...CONFIG_KEYS, '$schema'] } };
+}
+
+// ---------- study shapes (v0.10.0) ----------
+// the definition line of each name the notes mention, so a task reads a data shape instead of guessing it
+export function studyShapes(R, files, notes) {
+  const names = [...new Set(String(notes).match(/\b[A-Za-z_]\w{2,}\b/g) || [])]; const out = [];
+  for (const f of files.filter((x) => !/[*?{]/.test(x) && existsSync(join(R, x)))) {
+    const lines = readFileSync(join(R, f), 'utf8').split('\n');
+    for (const n of names) { const re = new RegExp(`^\\s*(?:export\\s+)?(?:const|let|var|function\\*?|async function|class)\\s+${n}\\b`);
+      const i = lines.findIndex((l) => re.test(l)); if (i >= 0 && out.length < 12) out.push(`${f}:${i + 1} ${lines[i].trim().slice(0, 160)}`); }
+  }
+  return out;
+}
+
+// ---------- open flaws (v0.10.0) ----------
+// an entry ("- " line) of the flaw log is open when a marker (the word Open, capitalised, or "(open") comes after its last "fixed"
+export function openFlaws(ctx) {
+  const p = join(ctx.R, LO(ctx).docs, 'IMPROVEMENTS.md'); if (!existsSync(p)) return [];
+  return readFileSync(p, 'utf8').split('\n').filter((l) => l.startsWith('- ')).filter((l) => {
+    const o = [...l.matchAll(/\(open\b|\bOpen\b/g)].pop(); if (!o) return false; const f = [...l.matchAll(/\bfixed\b/gi)].pop(); return !f || o.index > f.index; });
+}
+
+// ---------- add-ons (v0.10.0) ----------
+// contrib/<name>.json ships with the package, off by default: { about, requires: { bin, install }, rules: { <id>: repo rule } }.
+// "addons": ["gistline"] in any layer turns one on; its rules sit under any layer's own setting for the same id.
+export const contribDir = () => join(FW, 'contrib');
+export function addonList() {
+  const d = contribDir(); if (!existsSync(d)) return {};
+  const out = {}; for (const f of readdirSync(d).filter((x) => x.endsWith('.json')).sort()) {
+    try { out[f.slice(0, -5)] = JSON.parse(readFileSync(join(d, f), 'utf8')); } catch { out[f.slice(0, -5)] = { about: 'not valid JSON', rules: {}, broken: true }; } }
+  return out;
+}
+export function applyAddons(adapter, sources) {
+  const on = adapter.addons || []; if (!on.length) return;
+  const all = addonList(); adapter.rules = { ...(adapter.rules || {}) };
+  for (const name of on) for (const [id, def] of Object.entries(all[name]?.rules || {})) {
+    const cur = adapter.rules[id];
+    adapter.rules[id] = cur === undefined ? def : typeof cur === 'string' ? { ...def, action: cur } : { ...def, ...cur };
+    if (cur === undefined) sources['rules.' + id] = 'addon ' + name;
+  }
+}
+export function onPath(bin) {
+  const exts = process.platform === 'win32' ? ['', '.cmd', '.exe', '.bat', '.ps1'] : [''];
+  return String(process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').filter(Boolean).some((d) => exts.some((e) => existsSync(join(d, bin + e))));
+}
+export function addonProblems(ctx) {
+  const all = addonList(); const p = [];
+  for (const name of ctx.adapter.addons || []) {
+    const a = all[name]; if (!a) { p.push(`addon ${name} is on but unknown (gate addon lists them: ${Object.keys(all).join(', ')})`); continue; }
+    if (a.broken) { p.push(`addon ${name}: contrib/${name}.json is not valid JSON`); continue; }
+    if (a.requires?.bin && !onPath(a.requires.bin)) p.push(`addon ${name} is on but ${a.requires.bin} is not installed: ${a.requires.install || 'install ' + a.requires.bin}`);
+  }
+  return p;
+}
+
+// ---------- settings commands (v0.10.0) ----------
+// the keys the code reads; gate config set refuses anything else, so a typo is caught where it is made
+export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'bases', 'override', 'registry', 'evidence', 'excuses', 'deployMatch', 'scanOnCommit', 'screenCode',
+  'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'handoff', 'handoffDays', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch'];
+export const SCHEMA_URL = 'https://unpkg.com/mettlegate/schema/gate.schema.json';
+// a command writes one layer's own file, read fresh, so values from other layers never leak into it
+export function writeLayer(R, layer, change) {
+  const p = layerPaths(R)[layer]; const cur = existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : {};
+  change(cur); mkdirSync(dirname(p), { recursive: true }); writeJson(p, cur);
+  if (layer === 'local') { const gi = join(R, '.gitignore'); const name = '.claude/' + basename(p); const g = existsSync(gi) ? readFileSync(gi, 'utf8') : '';
+    if (!g.split(/\r?\n/).includes(name)) appendFileSync(gi, (g.endsWith('\n') || !g ? '' : '\n') + name + '\n'); }
+  return p;
+}
+const layerFlag = (args) => (args.includes('--local') ? 'local' : args.includes('--user') ? 'user' : 'repo');
+export function ruleSource(ctx, id) {
+  if (ctx.sources?.['rules.' + id]) return ctx.sources['rules.' + id];
+  const pr = PROFILES[profileOf(ctx)].rules; if (pr[id] ?? pr[id.split('.')[0] + '.*'] ?? pr['*']) return 'profile ' + profileOf(ctx);
+  return 'default';
+}
 // The whole road from an empty repo to a finished task, for an agent that has never seen gate. Shown by gate guide,
 // after init, and pointed to by the session banner and the no-task refusal.
 export function guide() {
@@ -943,20 +1187,23 @@ export function staleTask(ctx, now = Date.now()) {
 export function preEdit(ctx, input) {
   const file = input.tool_input?.file_path || input.tool_input?.notebook_path; if (!file) return null;
   const rel = norm(relative(ctx.R, resolve(input.cwd || ctx.R, file))); if (rel.startsWith('..')) return null;
-  const over = budgetGate(ctx, input, rel); if (over) return over;
+  const over = rule(ctx, 'budget', budgetGate(ctx, input, rel)); if (over) return over;
+  const cx = rule(ctx, 'context', contextGate(ctx, input)); if (cx) return cx;
+  const rr = repoRules(ctx, 'Edit', rel); if (rr) return rr;
   if (!Object.values(ctx.packs).some((p) => matches(rel, p.codeGlobs) && !matches(rel, p.ignoreGlobs))) return null;
   const a = ctx.state.active;
-  if (!a) return `Build framework: ${rel} is app code and no task is open. Run "gate next", then "gate start <task>" (or gate start adhoc "<reason>" for work outside the registry; it is logged). New here: gate guide.`;
-  const stale = staleTask(ctx); if (stale) return stale;
+  // with no task the later checks have nothing to check, so a warn, observe or off here ends the path
+  if (!a) return rule(ctx, 'edit.task', `Build framework: ${rel} is app code and no task is open. Run "gate next", then "gate start <task>" (or gate start adhoc "<reason>" for work outside the registry; it is logged). New here: gate guide.`);
+  const stale = rule(ctx, 'edit.stale', staleTask(ctx)); if (stale) return stale;
   if (a.id === 'adhoc') return null;
-  const x = groupOf(ctx.reg, a.id); if (!x) return `Build framework: the open task ${a.id} is gone from the registry; start another.`;
+  const x = groupOf(ctx.reg, a.id); if (!x) return rule(ctx, 'edit.task', `Build framework: the open task ${a.id} is gone from the registry; start another.`);
   const behind = x.t.functions.filter((n) => rank(ctx.reg.functions[n]?.status) < rank('specced'));
-  if (behind.length) return `Build framework: spec first; not specced yet: ${behind.join(', ')} (gate trace <fn>).`;
+  const sp = behind.length ? rule(ctx, 'edit.spec', `Build framework: spec first; not specced yet: ${behind.join(', ')} (gate trace <fn>).`) : null; if (sp) return sp;
   const isTest = Object.values(ctx.packs).some((p) => matches(rel, p.testGlobs));
-  const st = studyProblem(ctx, x.t, rel, isTest); if (st) return st;
+  const st = rule(ctx, 'edit.study', studyProblem(ctx, x.t, rel, isTest)); if (st) return st;
   if (!isTest && matches(rel, ctx.adapter.screenCode || [])) {
     const und = x.t.functions.filter((n) => { const f = ctx.reg.functions[n]; return f.route && rank(f.status) < rank('designed'); });
-    if (und.length) return `Build framework: screens come after design; not designed yet: ${und.join(', ')} (gate set <fn> designed once the design exists).`;
+    const ds = und.length ? rule(ctx, 'edit.design', `Build framework: screens come after design; not designed yet: ${und.join(', ')} (gate set <fn> designed once the design exists).`) : null; if (ds) return ds;
   }
   return null;
 }
@@ -1029,37 +1276,51 @@ export function preBash(ctx, input) {
   // reading the deploy script is not a deploy (v0.4.1); a known deploy or publish command always is
   const deploy = ((!!ctx.adapter.deployMatch && new RegExp(ctx.adapter.deployMatch).test(cmd)) || isDeploy(ctx, cmd)) && !readOnly(cmd);
   const ok = /\b(?:GATE|FW)_OK=("[^"]{8,}"|'[^']{8,}')/.exec(cmd);
-  const over = budgetGate(ctx, input, null); if (over) return over; // GATE_OK does not lift the budget; only gate budget why= does
+  const over = rule(ctx, 'budget', budgetGate(ctx, input, null)); if (over) return over;
+  if (!readOnly(String(input.tool_input?.command || ''))) { const cx = rule(ctx, 'context', contextGate(ctx, input)); if (cx) return cx; }
+  // a repo rule may be lifted by naming it: GATE_OK="<rule>: why"
+  const named = ok && namedExcuse(ok[1].slice(1, -1), allRuleIds(ctx));
+  if (named?.id && !RULE_IDS.includes(named.id)) { ctx.excused = new Set([named.id]); excuse(ctx, 'gate', ok[1], cmd, [named.id]); }
+  const rb = repoRules(ctx, 'Bash', cmd); if (rb) return rb; // GATE_OK does not lift the budget; only gate budget why= does
   for (const f of shellWrites(cmd)) { const why = preEdit(ctx, { ...input, tool_input: { file_path: f } }); if (why) return why + ' (written through the shell)'; }
   if (!commit && !push && !deploy) return null;
   // security is excused only by SECURITY_OK, never by GATE_OK
   const secOk = /\bSECURITY_OK=("[^"]{8,}"|'[^']{8,}')/.exec(cmd); if (secOk) excuse(ctx, 'security', secOk[1], cmd);
   if (commit && !secOk && auditCfg(ctx).secrets !== false) {
     const s = stagedSecrets(ctx, /\bcommit\b[^|;&\n]*\s-(a\w*|-all)\b/.test(cmd));
-    if (s.length) return `Security gate (commit) refused:\n  ${s.slice(0, 8).join('\n  ')}\nMove secrets to env vars (value in a gitignored .env, name in .env.example); if one was ever pushed, rotate it. A real false positive: SECURITY_OK="<why>" on that line or in the command.`;
+    if (s.length && ruleAction(ctx, 'commit.secrets') !== 'block') rule(ctx, 'commit.secrets', 'staged secrets: ' + s.slice(0, 3).join('; '));
+    else if (s.length) return `Security gate (commit) refused:\n  ${s.slice(0, 8).join('\n  ')}\nMove secrets to env vars (value in a gitignored .env, name in .env.example); if one was ever pushed, rotate it. A real false positive: SECURITY_OK="<why>" on that line or in the command.`;
   }
-  const audit = () => { if (!deploy || secOk) return null; const a = auditProblem(ctx); return a ? `Security gate (deploy) refused: ${a}.\n${AUDIT_HELP(auditCfg(ctx).doc)}` : null; };
+  const audit = () => { if (!deploy || secOk) return null; const a = auditProblem(ctx); return rule(ctx, 'deploy.audit', a ? `Security gate (deploy) refused: ${a}.\n${AUDIT_HELP(auditCfg(ctx).doc)}` : null); };
   const shipped = (r) => { if (!r && deploy) { ctx.state.deploy = { at: new Date().toISOString(), cmd: cmd.slice(0, 120) }; writeJson(ctx.statePath, ctx.state); } return r; };
-  if (ok) { excuse(ctx, 'gate', ok[1], cmd, overridden(ctx, cmd, commit, push, deploy)); return shipped(audit()); }
-  if (deploy) { const dirty = uncommittedCode(ctx); if (dirty.length) return `Build framework gate (deploy) refused: commit the app code first (a deploy ships commits): ${dirty.slice(0, 8).join(', ')}`;
-    const pf = preflight(ctx); if (pf.length) return `Build framework gate (deploy) refused before spending a deploy:\n  ${pf.join('\n  ')}`;
+  // v0.10.0: GATE_OK="<rule>: why" lifts that rule alone; a bare GATE_OK still lifts the whole command, except under strict
+  if (ok) { const n = named;
+    if (n?.bad) return `GATE_OK refused: ${n.bad}.`;
+    if (n?.id) { if (RULE_IDS.includes(n.id)) { ctx.excused = new Set([n.id]); excuse(ctx, 'gate', ok[1], cmd, [n.id]); } }
+    else if (PROFILES[profileOf(ctx)].namedExcuse) return `GATE_OK refused: profile ${profileOf(ctx)} needs the rule named: GATE_OK="<rule>: <why>" (gate rules lists them).`;
+    else { excuse(ctx, 'gate', ok[1], cmd, overridden(ctx, cmd, commit, push, deploy)); return shipped(audit()); } }
+  // a list of problems is one rule: kept when it blocks, logged or noted otherwise
+  const keep = (id, arr) => (arr.length && rule(ctx, id, arr.join('\n  ')) ? arr : []);
+  if (deploy) { const dirty = uncommittedCode(ctx); const u = dirty.length ? rule(ctx, 'deploy.uncommitted', `Build framework gate (deploy) refused: commit the app code first (a deploy ships commits): ${dirty.slice(0, 8).join(', ')}`) : null; if (u) return u;
+    const pf = preflight(ctx); const f = pf.length ? rule(ctx, 'deploy.preflight', `Build framework gate (deploy) refused before spending a deploy:\n  ${pf.join('\n  ')}`) : null; if (f) return f;
     const a = audit(); if (a) return a; }
   const mode = push ? '--push' : deploy ? '--ship' : '';
-  const p = check(ctx, mode);
-  if (commit) { const h = handoffProblem(ctx, /\bcommit\b[^|;&\n]*\s-(a\w*|-all)\b/.test(cmd)); if (h) p.push(h); }
-  if (push) { const r = reviewProblem(ctx); if (r) p.push(r); const pr = protectProblem(ctx, cmd); if (pr) p.push(pr);
+  const c = check(ctx, mode);
+  const p = [...keep('ship.registry', c.filter((x) => !/not proven/.test(x))), ...keep('ship.proof', c.filter((x) => /not proven/.test(x)))];
+  if (commit) { const h = handoffProblem(ctx, /\bcommit\b[^|;&\n]*\s-(a\w*|-all)\b/.test(cmd)); if (h) p.push(...keep('commit.handoff', [h])); }
+  if (push) { const r = reviewProblem(ctx); if (r) p.push(...keep('push.review', [r])); const pr = protectProblem(ctx, cmd); if (pr) p.push(...keep('push.protect', [pr]));
     // v0.8.3: a push ships closed work; an open task would keep charging its budget after the work is out
-    const o = ctx.state.active; if (o) p.push(`task ${o.id} is still open: close it first (summary in ${LO(ctx).docs}/summaries/, then gate done)`); }
-  if (!p.length && (push || deploy)) p.push(...standardsProblems(ctx, true));
-  if (!p.length && (deploy || (commit && ctx.adapter.scanOnCommit !== false))) p.push(...scan(ctx, deploy ? 'ship' : 'commit'));
+    const o = ctx.state.active; if (o) p.push(...keep('push.open-task', [`task ${o.id} is still open: close it first (summary in ${LO(ctx).docs}/summaries/, then gate done)`])); }
+  if (!p.length && (push || deploy)) p.push(...keep('ship.standards', standardsProblems(ctx, true)));
+  if (!p.length && (deploy || (commit && ctx.adapter.scanOnCommit !== false))) p.push(...keep('ship.scan', scan(ctx, deploy ? 'ship' : 'commit')));
   if (!p.length) return shipped(null);
-  return p.length ? `Build framework gate (${push ? 'push' : deploy ? 'deploy' : 'commit'}) refused:\n  ${p.slice(0, 25).join('\n  ')}\nFix these, or excuse once with GATE_OK="<reason>" in the command (logged).` : null;
+  return p.length ? `Build framework gate (${push ? 'push' : deploy ? 'deploy' : 'commit'}) refused:\n  ${p.slice(0, 25).join('\n  ')}\nFix these, or excuse once with GATE_OK="<rule>: <reason>" in the command (logged; gate rules lists the rules).` : null;
 }
 
 export function stopHook(ctx, input) {
   const s = ctx.state; s.marks = s.marks || {}; s.asked = s.asked || {};
   const key = input.session_id || 'session';
-  const a = s.active; const msgs = []; const from = s.marks[key] || 0; const st = a?.line?.[key];
+  const a = s.active; const msgs = []; const say = (id, m) => { const r = rule(ctx, id, m); if (r) msgs.push(r); }; const from = s.marks[key] || 0; const st = a?.line?.[key];
   // a task opened mid-turn is charged only from its start line; the part before goes to no task
   const parts = st > from ? [[from, st, null], [st, Infinity, a]] : [[from, Infinity, a]]; let lines = from;
   for (const [f, to, who] of parts) { const r = transcriptTokens(input.transcript_path, f, to); if (to === Infinity) lines = r.lines; const t = r.t;
@@ -1069,30 +1330,30 @@ export function stopHook(ctx, input) {
   s.marks[key] = lines;
   if (!input.stop_hook_active) {
     const d = s.deploy; if (d && (!s.watch || s.watch.at < d.at) && !s.asked['watch:' + d.at]) { s.asked['watch:' + d.at] = true;
-      msgs.push(`Production: a deploy ran at ${d.at.slice(0, 16)}. Check it is healthy now: gate watch${(ctx.adapter.watch || []).length ? '' : ' (add "watch": [{cmd, msg}] smoke checks to the adapter first)'}.`); }
+      say('stop.watch', `Production: a deploy ran at ${d.at.slice(0, 16)}. Check it is healthy now: gate watch${(ctx.adapter.watch || []).length ? '' : ' (add "watch": [{cmd, msg}] smoke checks to the adapter first)'}.`); }
     const b = taskBudget(ctx); delete s.live;
     if (b?.budget) { const sp = ledger(ctx).filter((r) => r.task === b.id && (b.id !== 'adhoc' || r.at >= String(a.at || '').slice(0, 16))).reduce((n, r) => n + (r.cost || 0), 0);
       if (sp > 0.8 * b.budget && sp <= b.budget && !s.asked['80:' + b.id + ':' + b.budget]) { s.asked['80:' + b.id + ':' + b.budget] = true;
-        msgs.push(`Token budget: task ${b.id} is at ${sp} of ${b.budget} (80%). Finish the smallest shippable piece now; edits stop at ${Math.round(HARD * b.budget)}.`); } }
+        say('stop.budget80', `Token budget: task ${b.id} is at ${sp} of ${b.budget} (80%). Finish the smallest shippable piece now; edits stop at ${Math.round(HARD * b.budget)}.`); } }
     if (a?.group) {
       const x = tasks(ctx.reg).find((y) => y.g.id === a.group); const budget = x?.g.plan?.budget || 0;
       const spent = ledger(ctx).filter((r) => r.group === a.group).reduce((n, r) => n + (r.cost || 0), 0) + teamSpent(ctx, (r) => r.group === a.group);
       const tb = x?.g.tasks.find((t) => t.id === a.id)?.budget || 0;
       const tspent = ledger(ctx).filter((r) => r.task === a.id).reduce((n, r) => n + (r.cost || 0), 0) + (a.id !== 'adhoc' ? teamSpent(ctx, (r) => r.task === a.id) : 0);
       if (tb && tspent > tb && !s.asked['task:' + a.id]) { s.asked['task:' + a.id] = true;
-        msgs.push(`Token budget: task ${a.id} spent ${tspent} of ${tb}. Add one line to ${LO(ctx).docs}/IMPROVEMENTS.md on why and what to do differently, then re-budget (gate budget ${a.id} <tokens>).`); }
+        say('stop.task-over', `Token budget: task ${a.id} spent ${tspent} of ${tb}. Add one line to ${LO(ctx).docs}/IMPROVEMENTS.md on why and what to do differently, then re-budget (gate budget ${a.id} <tokens>).`); }
       if (budget && spent > budget && !s.asked[a.group]) { s.asked[a.group] = true;
-        msgs.push(`Token budget: group ${a.group} spent ${spent} of ${budget}. Add one line to ${LO(ctx).docs}/IMPROVEMENTS.md on why and what to do differently, then re-plan the rest (gate plan ${a.group} budget=...).`); }
+        say('stop.group-over', `Token budget: group ${a.group} spent ${spent} of ${budget}. Add one line to ${LO(ctx).docs}/IMPROVEMENTS.md on why and what to do differently, then re-plan the rest (gate plan ${a.group} budget=...).`); }
     }
     for (const f of ctx.reg.features) {
       const fns = Object.values(ctx.reg.functions).filter((v) => v.feature === f.id);
       if (fns.length && fns.every((v) => v.status === 'shipped') && !f.retro && !s.asked['retro:' + f.id]) { s.asked['retro:' + f.id] = true;
-        msgs.push(`Retro due: feature ${f.id} shipped. Add what escaped, tokens against budget and hook misfires to ${LO(ctx).docs}/IMPROVEMENTS.md, then set "retro" on the feature.`); }
+        say('stop.retro', `Retro due: feature ${f.id} shipped. Add what escaped, tokens against budget and hook misfires to ${LO(ctx).docs}/IMPROVEMENTS.md, then set "retro" on the feature.`); }
     }
     // v0.8.3: a finished task left open keeps charging its budget with unrelated work; ask once to close it
     const fin = a && a.id !== 'adhoc' && tasks(ctx.reg).find((x) => x.t.id === a.id)?.t.functions;
     if (fin?.length && fin.every((n) => /^(proven|shipped)$/.test(ctx.reg.functions[n]?.status || '')) && !s.asked['close:' + a.id]) { s.asked['close:' + a.id] = true;
-      msgs.push(`Task ${a.id}: all its functions are proven. Close it now: write ${relative(ctx.R, summaryPath(ctx, a)).replace(/\\/g, '/')}, then gate done (a push is refused while a task is open).`); }
+      say('stop.close', `Task ${a.id}: all its functions are proven. Close it now: write ${relative(ctx.R, summaryPath(ctx, a)).replace(/\\/g, '/')}, then gate done (a push is refused while a task is open).`); }
   }
   writeJson(ctx.statePath, s);
   return msgs.length ? msgs.join('\n') : null;
@@ -1292,12 +1553,12 @@ export function init(R) {
   if (existsSync(join(R, '.claude', 'fw.json'))) return { exists: true, packs };
   const p = join(R, '.claude', 'gate.json');
   if (existsSync(p)) return { exists: true, packs };
-  writeJson(p, { version: 1, packs: Object.keys(packs), bases: packs, registry: 'docs/gate/registry.json', evidence: 'docs/gate/evidence.jsonl', excuses: 'docs/gate/excuses.log', deployMatch: null, scanOnCommit: true, screenCode: [], study: true, review: true, handoff: 'docs/HANDOFF.md', standards: [], watch: [], audit: {}, hub: { connectors: [] }, actors: { file: 'docs/ACTORS.md', extra: [] }, override: {} });
+  writeJson(p, { $schema: SCHEMA_URL, version: 1, packs: Object.keys(packs), bases: packs, registry: 'docs/gate/registry.json', evidence: 'docs/gate/evidence.jsonl', excuses: 'docs/gate/excuses.log', deployMatch: null, scanOnCommit: true, screenCode: [], study: true, review: true, handoff: 'docs/HANDOFF.md', standards: [], watch: [], audit: {}, hub: { connectors: [] }, actors: { file: 'docs/ACTORS.md', extra: [] }, override: {} });
   ensureAttrs(R, 'docs/gate');
   if (!existsSync(join(R, 'docs/gate/registry.json'))) writeJson(join(R, 'docs/gate/registry.json'), { version: 1, features: [], functions: {} });
   // v0.8.2: local state and test output stay out of git; gate's own logs stay in even where *.log is ignored
   const gi = join(R, '.gitignore'); let cur = existsSync(gi) ? readFileSync(gi, 'utf8') : ''; const has = (l) => cur.split(/\r?\n/).includes(l);
-  const add = ['.claude/gate/', '.ci/', ...(/^\*\.log$/m.test(cur) ? ['!docs/gate/*.log'] : [])].filter((l) => !has(l));
+  const add = ['.claude/gate/', '.claude/gate.local.json', '.ci/', ...(/^\*\.log$/m.test(cur) ? ['!docs/gate/*.log'] : [])].filter((l) => !has(l));
   if (add.length) appendFileSync(gi, (cur.endsWith('\n') || !cur ? '' : '\n') + '# mettlegate: local state, test output, own logs\n' + add.join('\n') + '\n');
   const af = join(R, 'docs/ACTORS.md');
   if (!existsSync(af)) { mkdirSync(dirname(af), { recursive: true }); writeFileSync(af, '# Who uses this project\n\nWritten by gate init. One row per kind of user (people, agents or other systems). A task whose functions name an actor not listed here is refused.\n\n| Actor | What they do |\n|-------|--------------|\n'); }
@@ -1397,9 +1658,13 @@ export function main(argv) {
     }
     remember(R); if (input.session_id && which !== 'stop') sessionRepo(String(input.session_id), R);
     let ctx; try { ctx = load(R); } catch (e) { process.stderr.write('Build framework: ' + e.message + '\n'); return which === 'pre-edit' || which === 'pre-bash' ? 2 : 0; }
-    if (which === 'pre-edit') { const why = preEdit(ctx, input); if (why) { process.stderr.write(why + '\n'); return 2; } return 0; }
-    if (which === 'pre-bash') { const why = preBash(ctx, input); if (why) { process.stderr.write(why + '\n'); return 2; } return 0; }
-    if (which === 'stop') { const why = stopHook(ctx, input); if (why) process.stdout.write(JSON.stringify({ decision: 'block', reason: why })); return 0; }
+    // v0.10.0: a rule set to warn lets the call through and hands the agent its message as context (never a permission decision)
+    const noted = () => { if (ctx.notes?.length) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: ctx.notes.join('\n') } })); return 0; };
+    if (which === 'pre-edit') { const why = preEdit(ctx, input); if (why) { process.stderr.write(why + '\n'); return 2; } return noted(); }
+    if (which === 'pre-bash') { const why = preBash(ctx, input); if (why) { process.stderr.write(why + '\n'); return 2; } return noted(); }
+    // a Stop hook has no context channel: a warned stop message is shown, not fed back
+    if (which === 'stop') { const why = stopHook(ctx, input); if (why) process.stdout.write(JSON.stringify({ decision: 'block', reason: why }));
+      else if (ctx.notes?.length) process.stdout.write(JSON.stringify({ systemMessage: ctx.notes.join('\n') })); return 0; }
     if (which === 'session') { process.stdout.write(sessionText(ctx) + '\n'); return 0; }
     return 0;
   }
@@ -1425,7 +1690,8 @@ export function main(argv) {
       const x = groupOf(ctx.reg, args[0]); const o = kv(args.slice(1));
       if (!x || !o.files || String(o.notes || '').trim().length < 20) { console.log('gate study <task> files=<glob,glob> notes="<who calls it, what data it moves, what could break; 20+ chars>"'); return 1; }
       x.t.study = { files: o.files.split(',').map((g) => g.trim()).filter(Boolean), notes: o.notes, at: new Date().toISOString().slice(0, 16) }; save();
-      console.log(`studied ${x.t.id}: edits allowed in ${x.t.study.files.join(', ')}`); return 0;
+      console.log(`studied ${x.t.id}: edits allowed in ${x.t.study.files.join(', ')}`);
+      studyShapes(ctx.R, x.t.study.files, o.notes).forEach((l) => console.log('  shape: ' + l)); return 0;
     }
     case 'review': {
       const o = kv(args); const head = gitOut(ctx.R, 'rev-parse', 'HEAD');
@@ -1456,10 +1722,67 @@ export function main(argv) {
       if (args[0] === 'on') a.team = true; else delete a.team; writeJson(p, a); ctx.adapter = { ...ctx.adapter, team: a.team };
       console.log(`mode: ${teamMode(ctx) ? 'team; protected: ' + protectedBranches(ctx).join(', ') + ' (a push there is refused; work on a branch and merge by pull request)' : 'solo'}. Commit .claude/gate.json so every clone uses it.`); return 0;
     }
+    case 'rules': {
+      if (args[0] === 'test') { const t = rulesTest(ctx); t.fails.forEach((x) => console.log('  FAIL ' + x));
+        if (t.none.length) console.log(`  no fixtures: ${t.none.join(', ')}`);
+        console.log(`gate rules test: ${t.ran.length} rule(s) tested, ${t.fails.length} failure(s)`); return t.fails.length ? 1 : 0; }
+      console.log(`profile ${profileOf(ctx)} (${ctx.sources?.profile || 'default'}): ${PROFILES[profileOf(ctx)].about}`);
+      for (const r of RULES) console.log(`  ${ruleAction(ctx, r.id).padEnd(7)} ${r.id.padEnd(18)} ${r.title} [${ruleSource(ctx, r.id)}]`);
+      for (const r of customRules(ctx)) console.log(`  ${(r.bad ? 'BROKEN' : ruleAction(ctx, r.id)).padEnd(7)} ${r.id.padEnd(18)} ${r.bad || r.message} [repo rule, ${ctx.sources?.['rules.' + r.id]}]`);
+      const pr = rulesProblems(ctx); pr.forEach((x) => console.log('  ' + x));
+      console.log(`set one: gate rule <id> <${ACTIONS.join('|')}> [--local|--user]; all: gate profile <${Object.keys(PROFILES).join('|')}>`); return pr.length ? 1 : 0;
+    }
+    case 'schema': { const p = join(FW, 'schema', 'gate.schema.json'); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, JSON.stringify(buildSchema(), null, 2) + '\n'); console.log('wrote ' + norm(p)); return 0; }
+    case 'addon': case 'addons': {
+      const all = addonList(); const [verb, name] = args; const on = new Set(ctx.adapter.addons || []);
+      if (verb === 'on' || verb === 'off') {
+        if (!all[name]) { console.log(`unknown add-on ${name}: one of ${Object.keys(all).join(', ') || 'none shipped'}`); return 1; }
+        const layer = layerFlag(args);
+        const p = writeLayer(ctx.R, layer, (c) => { const s = new Set(c.addons || []); if (verb === 'on') s.add(name); else s.delete(name); c.addons = [...s]; });
+        const still = verb === 'off' && ctx.sources?.['addons.' + name] && ctx.sources['addons.' + name] !== layer ? ` (still on from the ${ctx.sources['addons.' + name]} layer)` : '';
+        const need = verb === 'on' && all[name].requires?.bin && !onPath(all[name].requires.bin) ? `\n  ${all[name].requires.bin} is not installed: ${all[name].requires.install}` : '';
+        console.log(`add-on ${name} ${verb} (${layer}: ${norm(p)})${still}${need}`); return 0;
+      }
+      if (verb) { console.log('gate addon [on|off <name>] [--local|--user]'); return 1; }
+      for (const [n, a] of Object.entries(all)) {
+        const tool = a.requires?.bin ? (onPath(a.requires.bin) ? `${a.requires.bin} installed` : `${a.requires.bin} not installed: ${a.requires.install}`) : 'no tool needed';
+        console.log(`  ${(on.has(n) ? 'on' : 'off').padEnd(4)} ${n.padEnd(10)} ${a.about} [${tool}; rules: ${Object.keys(a.rules || {}).join(', ')}]`);
+      }
+      console.log('turn one on: gate addon on <name> [--local|--user]'); return 0;
+    }
+    case 'rule': {
+      const [id, act] = args; const ids = [...RULE_IDS, ...customRules(ctx).map((r) => r.id)];
+      if (!ids.includes(id) && !isBuiltinKey(id)) { console.log(`unknown rule ${id}: gate rules lists them (a repo rule is declared in .claude/gate.json under "rules")`); return 1; }
+      if (!ACTIONS.includes(act)) { console.log(`unknown action ${act}: one of ${ACTIONS.join(', ')}`); return 1; }
+      const layer = layerFlag(args);
+      const p = writeLayer(ctx.R, layer, (c) => { c.rules = c.rules || {}; const cur = c.rules[id]; c.rules[id] = cur && typeof cur === 'object' ? { ...cur, action: act } : act; });
+      console.log(`rule ${id}: ${act} (${layer}: ${norm(p)})`); return 0;
+    }
+    case 'profile': {
+      const name = args[0]; if (!PROFILES[name]) { console.log(`unknown profile ${name}: one of\n${Object.entries(PROFILES).map(([k, v]) => `  ${k}: ${v.about}`).join('\n')}`); return 1; }
+      const layer = layerFlag(args); const p = writeLayer(ctx.R, layer, (c) => { c.profile = name; });
+      console.log(`profile ${name} (${layer}: ${norm(p)}): ${PROFILES[name].about}`); return 0;
+    }
+    case 'config': {
+      if (args[0] === 'set') {
+        const [, key, ...val] = args.filter((x) => !/^--(local|user)$/.test(x)); const raw = val.join(' ');
+        if (!CONFIG_KEYS.includes(key)) { console.log(`unknown key ${key}: one of ${CONFIG_KEYS.join(', ')}`); return 1; }
+        if (!raw) { console.log('gate config set <key> <value> [--local|--user] (value is JSON, or plain text)'); return 1; }
+        let v; try { v = JSON.parse(raw); } catch { v = raw; }
+        if (key === 'profile' && !PROFILES[v]) { console.log(`unknown profile ${v}: one of ${Object.keys(PROFILES).join(', ')}`); return 1; }
+        const layer = layerFlag(args); const p = writeLayer(ctx.R, layer, (c) => { c[key] = v; });
+        console.log(`${key} = ${JSON.stringify(v)} (${layer}: ${norm(p)})`); return 0;
+      }
+      for (const [k, v] of Object.entries(ctx.adapter)) console.log(`  ${k} = ${JSON.stringify(v).slice(0, 120)} [${ctx.sources?.[k] || 'default'}]`);
+      console.log(`layers, later wins: ${LAYERS.join(' < ')}; change one: gate config set <key> <value> [--local|--user]`); return 0;
+    }
     case 'status': {
       const br = gitOut(ctx.R, 'rev-parse', '--abbrev-ref', 'HEAD') || 'not a git branch'; const a = ctx.state.active;
       const fns = Object.values(ctx.reg.functions); const by = STATUSES.map((x) => `${x} ${fns.filter((f) => f.status === x).length}`).filter((x) => !x.endsWith(' 0'));
-      console.log(`mode: ${teamMode(ctx) ? 'team' : 'solo'}${teamMode(ctx) ? '' : ' (gate team on for a shared repo)'}\nbranch: ${br}${teamMode(ctx) ? ` (protected: ${protectedBranches(ctx).join(', ')})` : ''}\ntask: ${a ? a.id : 'none open'}\nfunctions: ${by.join(', ') || 'none'}`); return 0;
+      console.log(`mode: ${teamMode(ctx) ? 'team' : 'solo'}${teamMode(ctx) ? '' : ' (gate team on for a shared repo)'}\nbranch: ${br}${teamMode(ctx) ? ` (protected: ${protectedBranches(ctx).join(', ')})` : ''}\ntask: ${a ? a.id : 'none open'}\nfunctions: ${by.join(', ') || 'none'}`);
+      // v0.10.0: which profile, from which layer, and every rule that does not simply block
+      const eased = allRuleIds(ctx).filter((id) => ruleAction(ctx, id) !== 'block');
+      console.log(`profile: ${profileOf(ctx)} (${ctx.sources?.profile || 'default'})\nrules not blocking: ${eased.map((id) => `${id} ${ruleAction(ctx, id)}`).join(', ') || 'none'}`); return 0;
     }
     case 'compact': { const c = compact(ctx); if (c.error) { console.log(c.error); return 1; } console.log(`gate compact: ${c.before} -> ${c.after} proof facts`); return 0; }
     case 'check': { const p = check(ctx, args[0] || ''); p.forEach((x) => console.log('  ' + x)); console.log(`gate check${args[0] ? ' ' + args[0] : ''}: ${p.length} problem(s), ${Object.keys(ctx.reg.functions).length} function(s)`); return p.length ? 1 : 0; }
@@ -1496,6 +1819,8 @@ export function main(argv) {
       if (!id || !Object.keys(o).length || bad.length) { console.log(`${bad.length ? 'unknown field(s): ' + bad.join(', ') + '\n' : ''}gate spec <fn> ${FIELDS.map((k) => k + '=').join(' ')} (lists comma-separated)`); return 1; }
       let f = ctx.reg.functions[id];
       if (!f) { if (!o.feature || !o.title) { console.log(`unknown function ${id}; give feature= and title= to add it`); return 1; } f = ctx.reg.functions[id] = { feature: o.feature, title: o.title, status: 'mapped' }; }
+      // v0.10.0: a new feature named here is added too, as gate map does, so gate task can find it
+      if (o.feature && !ctx.reg.features.some((x) => x.id === o.feature)) ctx.reg.features.push({ id: o.feature, title: o.feature, value: 'medium', groups: [] });
       for (const [k, v] of Object.entries(o)) f[k] = LIST.includes(k) ? v.split(',').map((x) => x.trim()).filter(Boolean) : v;
       save(); const left = checkFn(ctx, id, f, 'specced').filter((x) => !/no acceptance criteria/.test(x));
       console.log(`saved ${id}.${left.length ? ' Still needed before specced:\n  ' + left.join('\n  ') : ' Add criteria (gate criterion), then gate set ' + id + ' specced.'}`); return 0;
@@ -1526,6 +1851,8 @@ export function main(argv) {
       if (!id || !o.group || !fns.length || !o.title) { console.log('gate task <task> group=<group> fn=<fn,fn> title="..."'); return 1; }
       if (tasks(ctx.reg).some((x) => x.t.id === id)) { console.log('task ' + id + ' exists'); return 1; }
       const bad = fns.filter((n) => !ctx.reg.functions[n]); if (bad.length) { console.log('unknown function(s): ' + bad.join(', ') + ' (gate map them first)'); return 1; }
+      const taken = fns.map((n) => [n, tasks(ctx.reg).find((y) => y.t.status !== 'done' && (y.t.functions || []).includes(n))]).filter(([, y]) => y);
+      if (taken.length) { console.log(taken.map(([n, y]) => `${n} is already in open task ${y.t.id}; close it (gate done) first`).join('\n')); return 1; }
       const feat = ctx.reg.features.find((f) => (f.groups || []).some((g) => g.id === o.group)) || ctx.reg.features.find((f) => f.id === ctx.reg.functions[fns[0]].feature);
       if (!feat) { console.log('feature ' + ctx.reg.functions[fns[0]].feature + ' is not in the registry'); return 1; }
       feat.groups = feat.groups || []; let g = feat.groups.find((x) => x.id === o.group);
@@ -1537,7 +1864,12 @@ export function main(argv) {
       const o = kv(args.slice(1)); const pl = { ...(x.g.plan || {}) };
       if (o.budget) pl.budget = Number(o.budget); for (const k of ['model', 'effort', 'skip']) if (o[k]) pl[k] = o[k]; if (o.tools) pl.tools = o.tools.split(',');
       if (!pl.budget || !pl.model || !pl.effort || !(pl.tools || []).length) { console.log('a token plan needs budget, model, effort and tools'); return 1; }
-      x.g.plan = pl; save(); console.log(`plan ${args[0]}: ${JSON.stringify(pl)}`); return 0;
+      x.g.plan = pl; const gt = x.g.tasks || []; let also = '';
+      if (o.budget && gt.length === 1) { const t = gt[0]; // a one-task group: its plan budget is the task's budget
+        if (!t.budget) { t.budget = pl.budget; also = `\ntask ${t.id} budget ${pl.budget} set (gate start reads it)`; }
+        else if (t.budget !== pl.budget) also = `\ntask ${t.id} budget stays ${t.budget}; change it with gate budget ${t.id} ${pl.budget} (raises need cause= and why=)`; }
+      else if (o.budget && gt.length > 1) also = `\nthis is the group budget; each task sets its own: gate budget <task> <tokens>`;
+      save(); console.log(`plan ${args[0]}: ${JSON.stringify(pl)}${also}`); return 0;
     }
     case 'merge': {
       const e = merge(ctx, args[0], args[1]); if (e) { console.log(e); return 1; }
@@ -1617,13 +1949,16 @@ export function main(argv) {
     }
     case 'prove': {
       const o = {}; for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) { const k = args[i].slice(2); o[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; }
-      const needed = Object.values(ctx.reg.functions).some((f) => rank(f.status) >= rank('built') && (f.criteria || []).some((c) => parseTest(c.test)?.pack === o.pack));
-      if (!needed) { console.log(`gate prove ${o.pack}: no built function has ${o.pack} criteria`); return 0; }
+      const needed = Object.values(ctx.reg.functions).some((f) => (f.criteria || []).some((c) => parseTest(c.test)?.pack === o.pack));
+      if (!needed) { console.log(`gate prove ${o.pack}: no function has ${o.pack} criteria`); return 0; }
       const out = prove(ctx, o.pack, typeof o.from === 'string' ? o.from : null, !!o.run);
       console.log(`gate prove ${o.pack}: ${out.proven.length} newly proven${out.proven.length ? ' (' + out.proven.join(', ') + ')' : ''}; ${out.short.length} unproven`);
-      out.short.forEach((x) => console.log('  ' + x)); return out.short.length ? 1 : 0;
+      out.short.forEach((x) => console.log('  ' + x));
+      if (out.waiting.length) console.log(`  tests pass but not marked built, so not proven: ${out.waiting.join(', ')} (gate set <id> built code=<files>, then prove again)`);
+      return out.short.length ? 1 : 0;
     }
-    case 'ship': { let n = 0; for (const [id, fn] of Object.entries(ctx.reg.functions)) if (fn.status === 'proven' && !proofState(ctx, id).missing.length) { fn.status = 'shipped'; n++; } save();
+    case 'ship': { const of = openFlaws(ctx); if (of.length) { console.log(`refused: ${of.length} open flaw(s) in IMPROVEMENTS.md; fix each and add Fixed: to it:`); of.forEach((l) => console.log('  ' + l.slice(2, 160))); return 1; }
+      let n = 0; for (const [id, fn] of Object.entries(ctx.reg.functions)) if (fn.status === 'proven' && !proofState(ctx, id).missing.length) { fn.status = 'shipped'; n++; } save();
       try { const head = execSync('git rev-parse HEAD', { cwd: ctx.R, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
         ctx.state.shipped = Object.fromEntries(Object.keys(ctx.packs).map((k) => [k, head])); writeJson(ctx.statePath, ctx.state); } catch { /* not a git tree */ }
       console.log(`gate ship: ${n} function(s) shipped`); return 0; }

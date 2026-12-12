@@ -60,3 +60,13 @@ Not fixed (known limit): a script file that writes app code bypasses the edit ho
 Next, all on the owner's yes: a review of the change and `gate review`, commit (sole author majidbilal), push, tag
 v0.9.0, the npm release, then `gate install` so the older global copy matches. The transcriptTokens tail read meant
 for 0.8.4 is in this tree and goes out with 0.9.0.
+
+## 2026-12-12 P0 rules engine in progress (task rulecore open)
+- Registered feature rules (8 functions, group rules-core, tasks rulecore and rulecustom). Fixed gate spec not adding a new feature (adhoc, tests 98/98).
+- gate.mjs: rules block added after GATE/INIT consts (RULES, PROFILES, ruleAction, rule(), namedExcuse). NOT yet wired: preEdit edit (prepared, refused by context stop), preBash, stopHook, hook warn notes as additionalContext, config layers in load(), CLI. Tests for rules.* not written yet.
+- Flaws to log: planned gate set/status/budget collide with existing commands (use gate config set, extend status); warn/observe had no channel; later checks depend on earlier ones; batch hint always fires in a one-file repo.
+- rulecore CLOSED (4 functions proven, tests 104/104): rules + actions, 5 config layers, 6 profiles, named GATE_OK, context stop now warn by default. Not committed; not installed to ~/.claude/gate (still 0.9.0). Next: task rulecustom (repo rules, fixtures, gate rules/rule/profile/config, schema). Flaws logged in docs/gate/IMPROVEMENTS.md.
+- rulecustom CLOSED (4 functions proven + build.prove.c4, tests 111/111): repo rules in gate.json, broken-rule reports, gate rules test, gate rule/profile/config, schema/gate.schema.json, prove names specced-but-passing functions. Not committed; installed copy is the rulecore build (rerun gate install for these commands). Flaws logged in docs/gate/IMPROVEMENTS.md.
+- 2026-12-12 companions CLOSED: contrib gistline/graphify add-ons, gate addon, when.exists, check names missing tools, plan seeds one-task budget. 118 tests pass. Not installed to ~/.claude/gate; nothing committed.
+- 2026-12-12 flaws3 CLOSED: all open flaws fixed and proven (openFlaws blocks check --push and ship; hard stop lets the task close; study shapes; batch hint; buildSchema + gate schema; gate task open-task refusal; help lists task/schema/addon). Claude Guard heredoc fix in claude-guard guard-kit/guard.mjs (not yet installed to Program Files; needs admin install.ps1). 124 tests pass, 0 open flaws. Not installed to ~/.claude/gate; nothing committed.
+- 2026-12-12 INSTALLED to ~/.claude/gate (gate.mjs identical to the repo, contrib/ and schema/ copied, hooks registered). Re-proved after the help-line edit: check --push 0 problems, 53 functions. Still at VERSION 0.9.0 in code; 0.10.0 release and commit wait for the owner.

@@ -5,3 +5,7 @@
 2026-12-12T06:09 adhoc second adhoc on a day reused the first one's summary; also covers the undefined messages fix task=adhoc owner=majidbilal
 2026-12-12T06:22 adhoc 0.9.0 release prep: version bump, README team docs task=adhoc owner=majidbilal
 2026-12-12T06:27 adhoc add gate --version; README names the release task=adhoc owner=majidbilal
+2026-12-12T06:30 gate "0.9.0 commit before release; gate install waits for the owner's release yes" task=none refused=registry owner=majidbilal
+2026-12-12T09:27 adhoc gate spec must add a missing feature like gate map does task=adhoc owner=majidbilal
+2026-12-12T10:13 gate "<rule>: why" task=rulecustom refused=none owner=majidbilal
+2026-12-12T10:15 gate "no-rm-rf: build dir is generated" task=rulecustom refused=proof,registry owner=majidbilal

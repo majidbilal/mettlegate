@@ -1,0 +1,16 @@
+{
+  "about": "in a repo with a graphify knowledge graph, notes a recursive grep so the agent asks the graph first (graphify query, path, explain)",
+  "requires": { "bin": "graphify", "install": "pip install graphifyy" },
+  "rules": {
+    "graphify.first": {
+      "on": "Bash",
+      "when": { "command": "^\\s*(grep\\s+(-\\w*[rR]\\w*\\s|--recursive)|rg\\s|git grep\\s)", "exists": "graphify-out/graph.json" },
+      "action": "warn",
+      "message": "this repo has a code graph; try graphify query \"<question>\" or graphify explain \"<name>\" before grepping",
+      "fixtures": {
+        "block": ["grep -rn handler src", "rg loadUser", "git grep TODO"],
+        "pass": ["grep -n x file.txt", "graphify query \"who calls load\"", "ls -R"]
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "about": "notes when a command that prints a lot is not piped or cut, so the agent sends it through gistline and reads less",
+  "requires": {
+    "bin": "gistline",
+    "install": "npm i -g gistline"
+  },
+  "rules": {
+    "gistline.heavy": {
+      "on": "Bash",
+      "when": {
+        "command": "^(?!.*(\\||>\\s*[\\w./]|\\bgistline\\b))\\s*(npm (test|run (build|test))|npx (jest|vitest|playwright)|pytest|cargo (build|test)|go test|git (diff|log|show)|gh api)\\b"
+      },
+      "action": "warn",
+      "message": "this prints a lot; pipe it: <cmd> 2>&1 | gistline --budget 3000 --label <what>, or cut it with head, tail or grep",
+      "fixtures": {
+        "block": [
+          "git diff",
+          "npm test",
+          "git log -p",
+          "pytest -q",
+          "npm test 2>&1"
+        ],
+        "pass": [
+          "git diff | gistline --label diff",
+          "npm test 2>&1 | tail -5",
+          "git status",
+          "git diff > out.txt"
+        ]
+      }
+    }
+  }
+}

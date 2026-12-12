@@ -672,6 +672,7 @@ test('onboard: a repo no pack detects gets a visible notice', () => {
 test('onboard: gate task adds a task without editing JSON', () => {
   const R = project(); setup(R, fn());
   const cli = (...a) => spawnSync(process.execPath, [new URL('../gate.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), ...a], { cwd: R, env: { ...process.env, GATE_HOME: HOME }, encoding: 'utf8' });
+  const rp = join(R, 'docs/gate/registry.json'); const r0 = JSON.parse(readFileSync(rp, 'utf8')); r0.features[0].groups[0].tasks[0].status = 'done'; writeFileSync(rp, JSON.stringify(r0, null, 2));
   const ok = cli('task', 't9', 'group=g9', 'fn=admin.roles', 'title=Roles again');
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   const reg = JSON.parse(readFileSync(join(R, 'docs/gate/registry.json'), 'utf8'));
@@ -704,6 +705,10 @@ test('fields: gate spec and gate criterion fill a function', () => {
   const f = JSON.parse(readFileSync(join(R, 'docs/gate/registry.json'), 'utf8')).functions['admin.bundles'];
   assert.equal(f.actor, 'Company Admin'); assert.deepEqual(f.data, ['none']); assert.deepEqual(f.packs, ['frappe']); assert.equal(f.status, 'mapped');
   assert.deepEqual(f.criteria, [{ id: 'c1', kind: 'happy', text: 'Given an admin When they open bundles Then they list', test: 'frappe:test_roles.py::test_bundles' }]);
+  // v0.10.0: a new feature named by gate spec is added, so gate task finds it
+  assert.equal(cliIn(R, 'spec', 'billing.pay', 'feature=billing', 'title=Pay').status, 0);
+  const t = cliIn(R, 'task', 'pay', 'group=billing-1', 'fn=billing.pay', 'title=Pay');
+  assert.equal(t.status, 0, t.stdout + t.stderr);
 });
 
 test('fields: bad fields and criteria are refused', () => {
@@ -1160,4 +1165,321 @@ test('version: gate --version prints the package version', () => {
     const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'gate.mjs'), flag], { encoding: 'utf8' });
     assert.equal(r.status, 0); assert.equal(r.stdout.trim(), pkg.version); assert.equal(r.stdout.trim(), fw.VERSION);
   }
+});
+
+// ---------- rules (v0.10.0) ----------
+const editIn = (R) => ({ cwd: R, tool_input: { file_path: join(R, 'app/app/api.py') } });
+const rulesLog = (ctx) => (existsSync(fw.rulesLogPath(ctx)) ? readFileSync(fw.rulesLogPath(ctx), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+
+test('rules: config layers merge in order and name their source', () => {
+  const R = project(); setup(R);
+  const mp = join(mkdtempSync(join(tmpdir(), 'fwman-')), 'config.json'); process.env.GATE_MANAGED = mp;
+  try {
+    writeFileSync(mp, JSON.stringify({ profile: 'strict', rules: { 'stop.retro': 'off', 'edit.task': 'block' } }));
+    mkdirSync(join(HOME, 'gate'), { recursive: true }); writeFileSync(join(HOME, 'gate/config.json'), JSON.stringify({ profile: 'light', rules: { 'edit.task': 'observe' } }));
+    const p = join(R, '.claude/gate.json'); writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf8')), rules: { 'edit.task': 'warn' } }));
+    let ctx = fw.load(R);
+    assert.equal(ctx.adapter.profile, 'light'); assert.equal(ctx.sources.profile, 'user');
+    assert.equal(ctx.adapter.rules['edit.task'], 'warn'); assert.equal(ctx.sources['rules.edit.task'], 'repo');
+    assert.equal(ctx.adapter.rules['stop.retro'], 'off'); assert.equal(ctx.sources['rules.stop.retro'], 'managed');
+    assert.ok(ctx.adapter.packs.length, 'repo keys still there');
+    writeFileSync(join(R, '.claude/gate.local.json'), JSON.stringify({ profile: 'ci' }));
+    ctx = fw.load(R); assert.equal(ctx.adapter.profile, 'ci'); assert.equal(ctx.sources.profile, 'local');
+    rmSync(join(R, '.claude/gate.local.json')); rmSync(join(HOME, 'gate/config.json'));
+    ctx = fw.load(R); assert.equal(ctx.adapter.profile, 'strict'); assert.equal(ctx.sources.profile, 'managed');
+    writeFileSync(join(R, '.claude/gate.local.json'), '{ broken');
+    assert.throws(() => fw.load(R), /gate.local.json is not valid JSON/);
+  } finally { delete process.env.GATE_MANAGED; rmSync(join(HOME, 'gate/config.json'), { force: true }); }
+});
+
+test('rules: solo profile keeps every gate blocking', () => {
+  const R = project(); const ctx = setup(R);
+  assert.equal(fw.profileOf(ctx), 'solo');
+  for (const id of fw.RULE_IDS) assert.equal(fw.ruleAction(ctx, id), id === 'context' ? 'warn' : 'block', id);
+  assert.match(fw.preEdit(ctx, editIn(R)), /no task is open/);
+  assert.equal(ctx.notes, undefined);
+});
+
+test('rules: warn lets the action pass with a note', () => {
+  const R = project(); const ctx = setup(R); ctx.adapter.rules = { 'edit.task': 'warn' };
+  assert.equal(fw.preEdit(ctx, editIn(R)), null);
+  assert.equal(ctx.notes.length, 1); assert.match(ctx.notes[0], /^\[edit\.task, warn\] .*no task is open/);
+  // through the hook: exit 0 and the note as context for the agent, never a permission decision
+  const p = join(R, '.claude/gate.json'); writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf8')), rules: { 'edit.task': 'warn' } }));
+  const r = hookRun(R, 'pre-edit', { file_path: join(R, 'app/app/api.py') });
+  assert.equal(r.status, 0, r.stderr); const out = JSON.parse(r.stdout).hookSpecificOutput;
+  assert.equal(out.hookEventName, 'PreToolUse'); assert.match(out.additionalContext, /edit\.task, warn/); assert.equal(out.permissionDecision, undefined);
+});
+
+test('rules: off skips a gate and observe only logs it', () => {
+  const R = project(); let ctx = setup(R); ctx.adapter.rules = { 'edit.task': 'off' };
+  assert.equal(fw.preEdit(ctx, editIn(R)), null); assert.equal(ctx.notes, undefined); assert.equal(rulesLog(ctx).length, 0);
+  ctx = fw.load(R); ctx.adapter.rules = { 'edit.*': 'observe' };
+  assert.equal(fw.preEdit(ctx, editIn(R)), null); assert.equal(ctx.notes, undefined);
+  const log = rulesLog(ctx); assert.equal(log.length, 1);
+  assert.equal(log[0].rule, 'edit.task'); assert.equal(log[0].action, 'observe'); assert.match(log[0].msg, /no task is open/);
+});
+
+test('rules: a named excuse lifts only that rule', () => {
+  const R = project(); const ctx = setup(R, fn({ criteria: [] })); ctx.adapter.scanOnCommit = false;
+  assert.match(fw.preBash(ctx, { tool_input: { command: 'git commit -m x' } }), /refused/);
+  // naming another rule leaves the registry gate standing
+  assert.match(fw.preBash(fw.load(R), { tool_input: { command: 'GATE_OK="commit.handoff: docs move only" git commit -m x' } }), /refused/);
+  let lines = readFileSync(join(R, 'docs/gate/excuses.log'), 'utf8').trim().split('\n');
+  assert.match(lines.at(-1), / gate .*refused=commit\.handoff /);
+  const c2 = fw.load(R); c2.adapter.scanOnCommit = false;
+  assert.equal(fw.preBash(c2, { tool_input: { command: 'GATE_OK="ship.registry: criteria come next task" git commit -m x' } }), null);
+  lines = readFileSync(join(R, 'docs/gate/excuses.log'), 'utf8').trim().split('\n'); assert.match(lines.at(-1), /refused=ship\.registry /);
+  assert.ok(rulesLog(c2).some((x) => x.rule === 'ship.registry' && x.action === 'excused'));
+  assert.match(fw.preBash(fw.load(R), { tool_input: { command: 'GATE_OK="ship.nothing: no such rule" git commit -m x' } }), /unknown rule ship\.nothing/);
+  assert.match(fw.preBash(fw.load(R), { tool_input: { command: 'GATE_OK="commit.secrets: it is fine" git commit -m x' } }), /cannot be lifted by GATE_OK/);
+  // strict wants the rule named; a bare GATE_OK still works under solo
+  const s = fw.load(R); s.adapter.profile = 'strict';
+  assert.match(fw.preBash(s, { tool_input: { command: 'GATE_OK="pilot registry fix" git commit -m x' } }), /needs the rule named/);
+  const o = fw.load(R); o.adapter.scanOnCommit = false;
+  assert.equal(fw.preBash(o, { tool_input: { command: 'GATE_OK="pilot registry fix" git commit -m x' } }), null);
+});
+
+test('rules: profiles set actions and explicit rules override them', () => {
+  const R = project(); let ctx = setup(R); ctx.adapter.profile = 'light';
+  assert.equal(fw.preEdit(ctx, editIn(R)), null); assert.match(ctx.notes[0], /edit\.task, warn/);
+  assert.equal(fw.ruleAction(ctx, 'stop.retro'), 'warn'); assert.equal(fw.ruleAction(ctx, 'ship.proof'), 'block');
+  // shipping unproven functions is still refused under light
+  const g = gitRepo(); const lc = fw.load(g.R); lc.adapter.profile = 'light';
+  assert.match(fw.preBash(lc, { tool_input: { command: 'git push' } }) || '', /not proven/);
+  // a rule named in config beats the profile
+  ctx = fw.load(R); ctx.adapter.profile = 'light'; ctx.adapter.rules = { 'edit.task': 'block' };
+  assert.match(fw.preEdit(ctx, editIn(R)), /no task is open/);
+  ctx = fw.load(R); ctx.adapter.profile = 'ci'; assert.equal(fw.ruleAction(ctx, 'edit.study'), 'off'); assert.equal(fw.ruleAction(ctx, 'push.review'), 'block');
+  ctx = fw.load(R); ctx.adapter.profile = 'observe'; assert.equal(fw.ruleAction(ctx, 'ship.proof'), 'observe'); assert.equal(fw.ruleAction(ctx, 'commit.secrets'), 'block');
+  ctx = fw.load(R); ctx.adapter.profile = 'nope'; assert.equal(fw.profileOf(ctx), 'solo');
+});
+
+// ---------- rulecustom (v0.10.0) ----------
+const withRules = (R, rules, extra = {}) => { const p = join(R, '.claude/gate.json'); writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf8')), ...extra, rules })); return fw.load(R); };
+const bash = (command) => ({ tool_input: { command } });
+
+test('rules: a declared repo rule blocks or warns on matching calls', () => {
+  const R = project(); setup(R);
+  let ctx = withRules(R, {
+    'no-rm-rf': { on: 'Bash', when: { command: 'rm\\s+-rf' }, message: 'delete with the project clean script instead' },
+    'no-env-edit': { on: 'Edit', when: { path: '\\.env$' }, action: 'warn', message: 'env files hold secrets; say why in the task' } });
+  assert.match(fw.preBash(ctx, bash('rm -rf build')), /Repo rule no-rm-rf: delete with the project clean script/);
+  assert.equal(fw.preBash(fw.load(R), bash('ls build')), null);
+  ctx = fw.load(R); fw.preEdit(ctx, { cwd: R, tool_input: { file_path: join(R, '.env') } });
+  assert.ok((ctx.notes || []).some((n) => /no-env-edit, warn\] Repo rule no-env-edit/.test(n)), 'warn gives a note');
+  assert.ok(rulesLog(ctx).some((x) => x.rule === 'no-env-edit' && x.action === 'warn'));
+  // a named excuse lifts a repo rule like a built-in one
+  assert.equal(fw.preBash(fw.load(R), bash('GATE_OK="no-rm-rf: build dir is generated" rm -rf build')), null);
+  assert.match(readFileSync(join(R, 'docs/gate/excuses.log'), 'utf8'), /refused=no-rm-rf /);
+});
+
+test('rules: a broken repo rule is reported, not run', () => {
+  const R = project(); setup(R);
+  const ctx = withRules(R, {
+    'bad-re': { when: { command: 'rm (-rf' }, message: 'a regex that does not compile' },
+    'bad-act': { when: { command: 'rm' }, action: 'stop', message: 'an action that does not exist' },
+    'edit.task': 'blok', 'no-msg': { when: { command: 'x' } } });
+  assert.equal(fw.preBash(ctx, bash('rm -rf build')), null, 'broken rules never refuse');
+  const p = fw.check(ctx).join('\n');
+  assert.match(p, /repo rule bad-re: when\.command is not a valid regular expression; it is not applied/);
+  assert.match(p, /repo rule bad-act: action must be one of off, observe, warn, block/);
+  assert.match(p, /repo rule no-msg: needs a message/);
+  assert.match(p, /rule edit\.task has unknown action "blok"/);
+  assert.equal(fw.ruleAction(ctx, 'edit.task'), 'block', 'a misspelt action never opens a gate');
+  const out = cliIn(R, 'rules'); assert.equal(out.status, 1); assert.match(out.stdout, /BROKEN\s+bad-re/);
+});
+
+test("rules: gate rules test runs each rule's fixtures", () => {
+  const R = project(); setup(R);
+  withRules(R, { 'no-force': { when: { command: 'push .*--force' }, message: 'force push rewrites shared history', fixtures: { block: ['git push --force'], pass: ['git push'] } },
+    'no-lock': { when: { path: 'package-lock\\.json$' }, message: 'the lock file changes only by install', fixtures: { block: ['package-lock.json'] } },
+    'quiet': { when: { command: 'make clean' }, message: 'no fixtures on this one' } });
+  let out = cliIn(R, 'rules', 'test');
+  assert.equal(out.status, 0, out.stdout); assert.match(out.stdout, /2 rule\(s\) tested, 0 failure/); assert.match(out.stdout, /no fixtures: quiet/);
+  withRules(R, { 'no-force': { when: { command: 'push --force' }, message: 'force push rewrites shared history', fixtures: { block: ['git push origin --force'], pass: ['git push --force-with-lease'] } } });
+  out = cliIn(R, 'rules', 'test');
+  assert.equal(out.status, 1); assert.match(out.stdout, /FAIL no-force: should match but does not: git push origin --force/);
+  assert.match(out.stdout, /FAIL no-force: should pass but matches: git push --force-with-lease/);
+});
+
+test('rules: gate rule, profile and config set write the right layer', () => {
+  const R = project(); setup(R);
+  try {
+    let out = cliIn(R, 'rule', 'edit.study', 'warn'); assert.equal(out.status, 0, out.stdout);
+    assert.equal(JSON.parse(readFileSync(join(R, '.claude/gate.json'), 'utf8')).rules['edit.study'], 'warn');
+    out = cliIn(R, 'profile', 'light', '--local'); assert.equal(out.status, 0, out.stdout);
+    assert.deepEqual(JSON.parse(readFileSync(join(R, '.claude/gate.local.json'), 'utf8')), { profile: 'light' });
+    assert.match(readFileSync(join(R, '.gitignore'), 'utf8'), /^\.claude\/gate\.local\.json$/m);
+    assert.equal(JSON.parse(readFileSync(join(R, '.claude/gate.json'), 'utf8')).profile, undefined, 'repo file untouched');
+    out = cliIn(R, 'config', 'set', 'handoffDays', '5', '--user'); assert.equal(out.status, 0, out.stdout);
+    assert.deepEqual(JSON.parse(readFileSync(join(HOME, 'gate/config.json'), 'utf8')), { handoffDays: 5 });
+    out = cliIn(R, 'rules'); assert.match(out.stdout, /profile light \(local\)/); assert.match(out.stdout, /warn\s+edit\.study .*\[repo\]/);
+    out = cliIn(R, 'status'); assert.match(out.stdout, /profile: light \(local\)/); assert.match(out.stdout, /rules not blocking: .*edit\.study warn/);
+    out = cliIn(R, 'config'); assert.match(out.stdout, /handoffDays = 5 \[user\]/);
+  } finally { rmSync(join(HOME, 'gate/config.json'), { force: true }); }
+});
+
+test('rules: unknown rule, action or key is refused', () => {
+  const R = project(); setup(R);
+  const before = readFileSync(join(R, '.claude/gate.json'), 'utf8');
+  let out = cliIn(R, 'rule', 'edit.nope', 'warn'); assert.equal(out.status, 1); assert.match(out.stdout, /unknown rule edit\.nope/);
+  out = cliIn(R, 'rule', 'edit.task', 'pause'); assert.equal(out.status, 1); assert.match(out.stdout, /unknown action pause: one of off, observe, warn, block/);
+  out = cliIn(R, 'profile', 'loose'); assert.equal(out.status, 1); assert.match(out.stdout, /unknown profile loose/); assert.match(out.stdout, /light: /);
+  out = cliIn(R, 'config', 'set', 'handofDays', '5'); assert.equal(out.status, 1); assert.match(out.stdout, /unknown key handofDays: one of .*handoffDays/);
+  out = cliIn(R, 'config', 'set', 'profile', 'loose'); assert.equal(out.status, 1);
+  assert.equal(readFileSync(join(R, '.claude/gate.json'), 'utf8'), before, 'nothing written');
+});
+
+test('rules: init writes $schema and the schema knows every rule', () => {
+  const R = project(); setup(R);
+  const cfg = JSON.parse(readFileSync(join(R, '.claude/gate.json'), 'utf8'));
+  assert.equal(cfg.$schema, fw.SCHEMA_URL);
+  const s = JSON.parse(readFileSync(new URL('../schema/gate.schema.json', import.meta.url), 'utf8'));
+  assert.deepEqual(Object.keys(s.properties.rules.properties).sort(), [...fw.RULE_IDS, ...Object.values(fw.addonList()).flatMap((a) => Object.keys(a.rules))].sort());
+  assert.deepEqual(s.properties.addons.items.enum, Object.keys(fw.addonList()));
+  assert.deepEqual(s.properties.profile.enum.sort(), Object.keys(fw.PROFILES).sort());
+  for (const k of Object.keys(cfg)) assert.ok(s.propertyNames.enum.includes(k), 'init key in schema: ' + k);
+  assert.ok(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).files.includes('schema/'));
+});
+
+test('prove names functions whose tests pass but are not marked built', () => {
+  const R = project(); const ctx = setup(R, fn({ status: 'specced', code: ['app/app/api.py'] }));
+  writeFileSync(join(R, 'app/app/tests/test_roles.py'), 'def test_lists(): pass\ndef test_denied(): pass\n');
+  mkdirSync(join(R, '.ci'));
+  writeFileSync(join(R, '.ci/server-tests.log'), 'FWRESULT {"passed":["test_roles::test_lists","test_roles::test_denied"],"failed":[]}\n');
+  const out = fw.prove(ctx, 'frappe');
+  assert.deepEqual(out.proven, []); assert.deepEqual(out.waiting, ['admin.roles']);
+  const cli = cliIn(R, 'prove', '--pack', 'frappe');
+  assert.match(cli.stdout, /0 newly proven/); assert.match(cli.stdout, /tests pass but not marked built, so not proven: admin\.roles/);
+});
+
+const withAddons = (R, addons, layer = '.claude/gate.json') => { const p = join(R, layer); const c = existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : {}; writeFileSync(p, JSON.stringify({ ...c, addons })); return fw.load(R); };
+const notes = (ctx) => (ctx.notes || []).join('\n');
+
+test('addons: gate addon lists contrib packs and turns them on and off', () => {
+  const R = project(); setup(R);
+  let out = cliIn(R, 'addon');
+  assert.equal(out.status, 0); assert.match(out.stdout, /off\s+gistline\s+notes when a command/); assert.match(out.stdout, /off\s+graphify\s+in a repo with a graphify/);
+  out = cliIn(R, 'addon', 'on', 'gistline', '--local'); assert.equal(out.status, 0, out.stdout);
+  assert.deepEqual(JSON.parse(readFileSync(join(R, '.claude/gate.local.json'), 'utf8')).addons, ['gistline']);
+  assert.match(cliIn(R, 'addon').stdout, /on\s+gistline/);
+  out = cliIn(R, 'addon', 'off', 'gistline', '--local'); assert.equal(out.status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(join(R, '.claude/gate.local.json'), 'utf8')).addons, []);
+  assert.match(cliIn(R, 'addon').stdout, /off\s+gistline/);
+});
+
+test('addons: an unknown add-on is refused', () => {
+  const R = project(); setup(R);
+  const before = readFileSync(join(R, '.claude/gate.json'), 'utf8');
+  const out = cliIn(R, 'addon', 'on', 'nope');
+  assert.equal(out.status, 1); assert.match(out.stdout, /unknown add-on nope: one of gistline, graphify/);
+  assert.equal(readFileSync(join(R, '.claude/gate.json'), 'utf8'), before); assert.ok(!existsSync(join(R, '.claude/gate.local.json')));
+});
+
+test("addons: an add-on's rules apply and the repo can change their action", () => {
+  const R = project(); setup(R); const heavy = 'git ' + 'diff';
+  let ctx = fw.load(R); assert.equal(fw.preBash(ctx, bash(heavy)), null); assert.doesNotMatch(notes(ctx), /gistline\.heavy/, 'off by default');
+  ctx = withAddons(R, ['gistline']); assert.equal(fw.preBash(ctx, bash(heavy)), null); assert.match(notes(ctx), /gistline\.heavy, warn\]/);
+  ctx = fw.load(R); fw.preBash(ctx, bash(heavy + ' | gistline --label d')); assert.doesNotMatch(notes(ctx), /gistline\.heavy/);
+  assert.equal(cliIn(R, 'rule', 'gistline.heavy', 'off').status, 0);
+  ctx = fw.load(R); fw.preBash(ctx, bash(heavy)); assert.doesNotMatch(notes(ctx), /gistline\.heavy/, 'the repo setting wins');
+  assert.equal(cliIn(R, 'rule', 'gistline.heavy', 'block').status, 0);
+  assert.match(fw.preBash(fw.load(R), bash('npm test 2>&1')), /gistline --budget/);
+  assert.equal(cliIn(R, 'rules', 'test').status, 0, 'shipped fixtures pass');
+});
+
+test('addons: a rule with when.exists applies only where the file exists', () => {
+  const R = project(); setup(R); withAddons(R, ['graphify']);
+  let ctx = fw.load(R); fw.preBash(ctx, bash('grep -rn handler src')); assert.doesNotMatch(notes(ctx), /graphify\.first/);
+  mkdirSync(join(R, 'graphify-out'), { recursive: true }); writeFileSync(join(R, 'graphify-out/graph.json'), '{}');
+  ctx = fw.load(R); fw.preBash(ctx, bash('grep -rn handler src')); assert.match(notes(ctx), /graphify\.first, warn\]/);
+  ctx = fw.load(R); fw.preBash(ctx, bash('grep -n x file.txt')); assert.doesNotMatch(notes(ctx), /graphify\.first/);
+});
+
+test('addons: gate check names a missing tool or unknown add-on', () => {
+  const R = project(); setup(R); const ctx = withAddons(R, ['gistline', 'nope']);
+  const path = process.env.PATH; process.env.PATH = join(R, 'empty-bin');
+  try {
+    const p = fw.check(ctx);
+    assert.ok(p.some((x) => /addon gistline is on but gistline is not installed: npm i -g gistline/.test(x)), p.join('\n'));
+    assert.ok(p.some((x) => /addon nope is on but unknown/.test(x)));
+  } finally { process.env.PATH = path; }
+  assert.ok(!fw.check(withAddons(R, [])).some((x) => x.startsWith('addon ')));
+});
+
+test("budget: gate plan budget= on a one-task group sets the task's first budget; a later change points to gate budget", () => {
+  const R = project(); setup(R);
+  let out = cliIn(R, 'plan', 'g1', 'budget=40000', 'model=opus', 'effort=medium', 'tools=Bash');
+  assert.equal(out.status, 0, out.stdout); assert.match(out.stdout, /task t1 budget 40000 set/);
+  out = cliIn(R, 'start', 't1'); assert.equal(out.status, 0, out.stdout); assert.match(out.stdout, /edits stop at 40000/);
+  out = cliIn(R, 'plan', 'g1', 'budget=90000'); assert.match(out.stdout, /task t1 budget stays 40000; change it with gate budget t1 90000/);
+});
+
+test('flaws: an open flaw blocks the push check until it is fixed', () => {
+  const R = project(); const ctx = setup(R); const p = join(R, 'docs/gate/IMPROVEMENTS.md');
+  writeFileSync(p, '- 2026-01-01 flaw: the hint is noise. Open.\n- 2026-01-02 flaw: x broke. Fixed: y now checks it.\n');
+  assert.ok(fw.check(ctx, '--push').some((x) => /open flaw .*the hint is noise/.test(x)));
+  assert.ok(!fw.check(ctx, '--push').some((x) => /x broke/.test(x)), 'a fixed entry is not open');
+  assert.ok(!fw.check(ctx).some((x) => /open flaw/.test(x)), 'only the push check refuses');
+  assert.match(cliIn(R, 'ship').stdout, /refused: 1 open flaw/);
+  writeFileSync(p, '- 2026-01-01 flaw: the hint is noise. Open. Fixed: hints skip shared files.\n- 2026-01-03 x. Fixed in a. Open: b remains.\n');
+  assert.deepEqual(fw.openFlaws(fw.load(R)).map((l) => l.slice(2, 12)), ['2026-01-03'], 'open after the last fixed stays open');
+});
+
+test('flaws: the hard stop lets the open task close', () => {
+  const R = project(); const ctx = setup(R);
+  ctx.reg.features[0].groups[0].tasks[0].budget = 1000;
+  const recent = new Date(Date.now() - 3600000).toISOString().slice(0, 16); ctx.state.active = { id: 't1', group: 'g1', at: recent };
+  mkdirSync(join(R, '.claude/gate'), { recursive: true });
+  writeFileSync(join(R, '.claude/gate/ledger.jsonl'), JSON.stringify({ at: recent, task: 't1', cost: 1600 }) + '\n'); delete ctx.state.live;
+  const ed = (f) => fw.preEdit(ctx, { tool_input: { file_path: join(R, f) }, cwd: R });
+  const sh = (c) => fw.preBash(ctx, { tool_input: { command: c }, cwd: R });
+  assert.match(ed('app/app/api.py'), /HARD STOP/);
+  assert.doesNotMatch(String(ed('docs/gate/summaries/t1.md')), /HARD STOP/, 'its own summary');
+  assert.match(String(ed('docs/gate/summaries/t2.md')), /HARD STOP/, 'not another task summary');
+  assert.doesNotMatch(String(sh('node "C:/x/gate.mjs" done t1 2>&1 | tail -3')), /HARD STOP/);
+  assert.doesNotMatch(String(sh('gate done t1')), /HARD STOP/);
+  assert.match(String(sh('gate done t1 && rm -rf app')), /HARD STOP/, 'done does not carry other work through');
+});
+
+test('flaws: gate study prints the shapes the notes name', () => {
+  const R = project(); setup(R);
+  writeFileSync(join(R, 'lib.mjs'), "export const RULES = [{ id: 'a', title: 'b' }];\nexport function ruleHits(r, tool, text) {\n  return 1;\n}\n");
+  const out = fw.studyShapes(R, ['lib.mjs'], 'RULES feeds ruleHits; nothing else');
+  assert.deepEqual(out, ["lib.mjs:1 export const RULES = [{ id: 'a', title: 'b' }];", 'lib.mjs:2 export function ruleHits(r, tool, text) {']);
+});
+
+test('flaws: the merge hint ignores a file every task touches', () => {
+  const R = project(); const ctx = setup(R); const g = ctx.reg.features[0].groups[0];
+  for (const [id, code] of [['f1', ['core.mjs', 'ui.mjs']], ['f2', ['core.mjs', 'ui.mjs']], ['f3', ['core.mjs']]]) ctx.reg.functions[id] = { feature: 'admin', title: id, status: 'specced', code };
+  g.tasks = [{ id: 'a', functions: ['f1'] }, { id: 'b', functions: ['f2'] }, { id: 'c', functions: ['f3'] }];
+  const h = fw.batchHints(ctx);
+  assert.ok(h.some((x) => /a and b share ui\.mjs;/.test(x)), h.join('\n'));
+  assert.ok(!h.some((x) => /core\.mjs/.test(x)), 'core.mjs is in every task');
+});
+
+test('flaws: the shipped schema matches buildSchema', () => {
+  const file = readFileSync(new URL('../schema/gate.schema.json', import.meta.url), 'utf8');
+  assert.equal(JSON.stringify(fw.buildSchema(), null, 2) + '\n', file, 'stale: run gate schema');
+});
+
+test('flaws: gate task creates a group and task', () => {
+  const R = project(); setup(R);
+  assert.equal(cliIn(R, 'map', 'x.one', 'feature=admin', 'title=one').status, 0); cliIn(R, 'map', 'x.two', 'feature=admin', 'title=two');
+  const out = cliIn(R, 'task', 'tx', 'group=gx', 'fn=x.one,x.two', 'title=Two things');
+  assert.equal(out.status, 0, out.stdout); assert.match(out.stdout, /task tx added to group gx/);
+  const g = fw.load(R).reg.features.find((f) => f.id === 'admin').groups.find((x) => x.id === 'gx');
+  assert.deepEqual(g.tasks, [{ id: 'tx', title: 'Two things', functions: ['x.one', 'x.two'] }]);
+  assert.equal(cliIn(R, 'plan', 'gx', 'budget=50000', 'model=opus', 'effort=medium', 'tools=Bash').status, 0);
+});
+
+test('flaws: gate task refuses bad input', () => {
+  const R = project(); setup(R); cliIn(R, 'map', 'x.one', 'feature=admin', 'title=one');
+  const reg = () => readFileSync(join(R, 'docs/gate/registry.json'), 'utf8'); const before = reg();
+  assert.match(cliIn(R, 'task', 'tx', 'group=gx', 'fn=x.nope', 'title=t').stdout, /unknown function\(s\): x\.nope/);
+  assert.match(cliIn(R, 'task', 't1', 'group=gx', 'fn=x.one', 'title=t').stdout, /task t1 exists/);
+  const inT1 = fw.load(R).reg.features[0].groups[0].tasks[0].functions[0];
+  assert.match(cliIn(R, 'task', 'ty', 'group=gx', `fn=${inT1}`, 'title=t').stdout, new RegExp(`${inT1.replace('.', '\\.')} is already in open task t1`));
+  assert.equal(reg(), before);
 });

@@ -65,9 +65,35 @@
                 "setup.offertools",
                 "setup.toolhooks",
                 "check.tools"
-              ]
+              ],
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/gate.test.mjs",
+                  "contrib/gistline.json",
+                  "contrib/graphify.json",
+                  "schema/gate.schema.json",
+                  "package.json"
+                ],
+                "notes": "load() merges layers then adds each add-on in adapter.addons (a union across layers) from FW/contrib; add-on rules go under any layer setting for the same id. customRules, ruleHits and check read them like repo rules; ruleHits gains when.exists (repo-relative file). gate addon writes addons in one layer via writeLayer. Install copies FW whole, so contrib ships; package.json files needs contrib/.",
+                "at": "2026-12-12T10:28"
+              },
+              "budget": 580000,
+              "status": "done",
+              "raises": 3,
+              "budget0": 300000,
+              "budgetWhy": "the hard stop blocks gate done itself; one call to close at 133k context"
             }
-          ]
+          ],
+          "plan": {
+            "budget": 300000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "Bash",
+              "Write"
+            ]
+          }
         }
       ]
     },
@@ -233,6 +259,48 @@
             "effort": "medium",
             "tools": [
               "gistline"
+            ]
+          }
+        },
+        {
+          "id": "flaws3",
+          "order": 5,
+          "tasks": [
+            {
+              "id": "flaws3",
+              "title": "Close every open flaw and make open flaws block a push",
+              "functions": [
+                "flaw.openblock",
+                "flaw.hardclose",
+                "flaw.shapes",
+                "flaw.batchhint",
+                "flaw.schemagen",
+                "flaw.taskcmd"
+              ],
+              "budget": 640000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/gate.test.mjs",
+                  "schema/gate.schema.json",
+                  "docs/gate/IMPROVEMENTS.md"
+                ],
+                "notes": "budgetGate exempts BUDGET_FILES (IMPROVEMENTS listed twice) and readOnly cmds; batchHints compares touches() per task pair; study saves x.t.study; check(ctx,mode) builds p with strict for --push; ship marks proven as shipped; RULES and ACTIONS feed the schema",
+                "at": "2026-12-12T10:42"
+              },
+              "raises": 2,
+              "budget0": 350000,
+              "budgetWhy": "I wrote a second gate task command without checking that one existed; it shadowed the original and broke two tests"
+            }
+          ],
+          "plan": {
+            "budget": 350000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "Bash",
+              "Write"
             ]
           }
         }
@@ -493,6 +561,70 @@
           }
         }
       ]
+    },
+    {
+      "id": "rules",
+      "title": "rules",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "rules-core",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "rulecore",
+              "title": "Config layers, gates as rules, excuse one rule, profiles",
+              "functions": [
+                "rules.layers",
+                "rules.gates",
+                "rules.excuse",
+                "rules.profiles"
+              ],
+              "budget": 900000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/gate.test.mjs",
+                  "schema/gate.schema.json"
+                ],
+                "notes": "load() reads only .claude/gate.json as ctx.adapter; layers merge defaults, managed, ~/.claude/gate/config.json, the repo file and gate.local.json into ctx.adapter so every reader keeps working. preEdit, preBash and stopHook return refusal strings; each return gets a rule id through one helper that applies off/observe/warn/block, and warn notes go out as PreToolUse additionalContext. Risk: a later check relies on an earlier one (no task open), so off/warn must stop that path, not fall through. GATE_OK keeps its old meaning with no rule id.",
+                "at": "2026-12-12T09:29"
+              }
+            },
+            {
+              "id": "rulecustom",
+              "title": "Declared repo rules, fixtures, rule and config commands, schema",
+              "functions": [
+                "rules.custom",
+                "rules.fixtures",
+                "rules.cli",
+                "rules.schema"
+              ],
+              "budget": 800000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/gate.test.mjs",
+                  "schema/gate.schema.json",
+                  "package.json"
+                ],
+                "notes": "Repo rules live in the same \"rules\" key as built-in actions, as objects with when/on/action/message/fixtures; checked in preEdit and preBash through rule(); broken ones are reported by gate check (registry problems) and never run. CLI writes one layer file (repo default, --local, --user) by rereading it, never ctx.adapter, so layers do not leak into gate.json. Config keys come from what the code reads. Schema ships in package files; init writes $schema.",
+                "at": "2026-12-12T10:11"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 1800000,
+            "model": "opus",
+            "effort": "high",
+            "tools": [
+              "gistline"
+            ]
+          }
+        }
+      ]
     }
   ],
   "functions": {
@@ -700,6 +832,12 @@
           "kind": "validation",
           "text": "Given quoted separators When a command is classed read-only Then they are ignored",
           "test": "node-test:test/gate.test.mjs::readOnly ignores separators inside quotes (fw budget why=\"a; b\" must stay allowed past the hard stop)"
+        },
+        {
+          "id": "c9",
+          "kind": "happy",
+          "text": "Given a one-task group without a task budget When gate plan sets budget= Then the task gets that budget and gate start accepts it; a later different budget= points to gate budget",
+          "test": "node-test:test/gate.test.mjs::budget: gate plan budget= on a one-task group sets the task's first budget; a later change points to gate budget"
         }
       ]
     },
@@ -829,6 +967,12 @@
           "kind": "happy",
           "text": "Given gate set with code= When it runs Then the code paths are recorded",
           "test": "node-test:test/gate.test.mjs::set records code paths without a second tool"
+        },
+        {
+          "id": "c4",
+          "kind": "state",
+          "text": "Given a specced function whose tests all pass When gate prove runs Then it is not proven and prove names it as not marked built",
+          "test": "node-test:test/gate.test.mjs::prove names functions whose tests pass but are not marked built"
         }
       ]
     },
@@ -1407,24 +1551,102 @@
     },
     "setup.offertools": {
       "feature": "setup",
-      "title": "Install offers gistline and graphify, says what each saves, and can be skipped",
-      "status": "mapped",
+      "title": "contrib packs for gistline and graphify ship off by default; gate addon lists them and turns them on or off",
+      "status": "proven",
       "actor": "Developer",
-      "workspace": "cli"
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "contrib/gistline.json",
+        "contrib/graphify.json"
+      ],
+      "spec": "contrib/<name>.json holds about, requires {bin, install} and rules in the repo-rule shape; config key addons lists the ones on; gate addon [on|off <name>] [--local|--user] writes one layer; the setup wizard (P1) will offer them",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a project When gate addon on gistline --local and gate addon off gistline run Then the local layer lists it then not, and gate addon shows each pack with on or off and what it does",
+          "test": "node-test:test/gate.test.mjs::addons: gate addon lists contrib packs and turns them on and off"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a project When gate addon on runs with an unknown name Then it is refused with the list of packs and nothing is written",
+          "test": "node-test:test/gate.test.mjs::addons: an unknown add-on is refused"
+        }
+      ]
     },
     "setup.toolhooks": {
       "feature": "setup",
-      "title": "A tool the owner accepts is installed and hooked; one skipped is left alone",
-      "status": "mapped",
+      "title": "A turned-on add-on adds its rules under the repo's own; turned off it does nothing",
+      "status": "proven",
       "actor": "Developer",
-      "workspace": "cli"
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "contrib/gistline.json",
+        "contrib/graphify.json"
+      ],
+      "spec": "addons merge as a union across layers; each add-on rule sits under any layer's setting for the same id, so gate rule <id> off wins; when.exists limits a rule to repos that have a file (graphify-out/graph.json)",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given the gistline add-on on When an unpiped git diff runs Then it passes with a warn note, a piped one has no note, and gate rule gistline.heavy off silences it",
+          "test": "node-test:test/gate.test.mjs::addons: an add-on's rules apply and the repo can change their action"
+        },
+        {
+          "id": "c2",
+          "kind": "scope",
+          "text": "Given the graphify add-on on When a recursive grep runs in a repo without graphify-out/graph.json Then no note; with the file Then a warn note",
+          "test": "node-test:test/gate.test.mjs::addons: a rule with when.exists applies only where the file exists"
+        }
+      ]
     },
     "check.tools": {
       "feature": "setup",
-      "title": "gate check says when an accepted tool is missing or unhooked",
-      "status": "mapped",
+      "title": "gate check says when a turned-on add-on is unknown or its tool is not installed",
+      "status": "proven",
       "actor": "Developer",
-      "workspace": "cli"
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "contrib/gistline.json",
+        "contrib/graphify.json"
+      ],
+      "spec": "for each add-on on: unknown name is a problem; requires.bin not on PATH is a problem with the install command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "validation",
+          "text": "Given an add-on on whose tool is not on PATH, and an unknown add-on name When gate check runs Then both are reported, the first with its install command",
+          "test": "node-test:test/gate.test.mjs::addons: gate check names a missing tool or unknown add-on"
+        }
+      ]
     },
     "plan.sessionledger": {
       "feature": "plan",
@@ -1864,6 +2086,414 @@
           "kind": "happy",
           "text": "Given a criterion c1 When gate criterion fn c1 text= runs Then its text changes and gate criterion fn c1 drop removes it",
           "test": "node-test:test/gate.test.mjs::criterion: an existing criterion can be edited or dropped"
+        }
+      ]
+    },
+    "rules.layers": {
+      "feature": "rules",
+      "title": "Config layers",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "defaults < managed < ~/.claude/gate/config.json < .claude/gate.json < .claude/gate.local.json merge key by key; each effective key knows its layer",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a user config, .claude/gate.json and .claude/gate.local.json When gate loads Then later layers win key by key and each effective key names its source",
+          "test": "node-test:test/gate.test.mjs::rules: config layers merge in order and name their source"
+        }
+      ]
+    },
+    "rules.gates": {
+      "feature": "rules",
+      "title": "Existing gates run as rules",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "every existing gate has a rule id and an action off|observe|warn|block; block is today's behaviour, warn passes with a note to the agent, observe only logs, off skips",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "state",
+          "text": "Given no rule settings When the existing gates run Then every one still refuses as before",
+          "test": "node-test:test/gate.test.mjs::rules: solo profile keeps every gate blocking"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given rule edit.task set to warn When app code is edited with no task open Then the edit passes and the agent gets the gate's message as a note",
+          "test": "node-test:test/gate.test.mjs::rules: warn lets the action pass with a note"
+        },
+        {
+          "id": "c3",
+          "kind": "audit",
+          "text": "Given a rule set to observe or off When its gate would refuse Then observe passes and logs one line to rules.jsonl, and off passes without a line",
+          "test": "node-test:test/gate.test.mjs::rules: off skips a gate and observe only logs it"
+        }
+      ]
+    },
+    "rules.excuse": {
+      "feature": "rules",
+      "title": "Excuse one rule",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "GATE_OK=\"<rule>: why\" lifts only that rule; with no rule id it lifts the whole command as before; both are logged",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "scope",
+          "text": "Given a commit refused by the handoff and registry rules When it carries GATE_OK naming commit.handoff Then it is still refused for the registry and the excuse is logged",
+          "test": "node-test:test/gate.test.mjs::rules: a named excuse lifts only that rule"
+        }
+      ]
+    },
+    "rules.profiles": {
+      "feature": "rules",
+      "title": "Profiles",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "profile light|solo|strict|team|ci|observe sets every rule's action at once; a rule set by name wins over the profile",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given profile light When app code is edited with no task open Then the edit passes with a note, a push of unproven functions is still refused, and a rule set by name wins over the profile",
+          "test": "node-test:test/gate.test.mjs::rules: profiles set actions and explicit rules override them"
+        }
+      ]
+    },
+    "rules.custom": {
+      "feature": "rules",
+      "title": "Declared repo rules",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "rules in config with on.tool, when.command/path/pathNot regex, action block|warn|observe, message; no code runs from a repo",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a declared rule that blocks commands matching rm -rf When such a command runs Then it is refused with the rule's message, and a warn rule passes with a note",
+          "test": "node-test:test/gate.test.mjs::rules: a declared repo rule blocks or warns on matching calls"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a declared rule with an unknown action or a bad regex When the hook runs Then the call is not refused by it and gate check reports the broken rule",
+          "test": "node-test:test/gate.test.mjs::rules: a broken repo rule is reported, not run"
+        }
+      ]
+    },
+    "rules.fixtures": {
+      "feature": "rules",
+      "title": "Rule fixtures",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "a declared rule carries fixtures [{input, expect}]; gate rules test runs them and exits 1 on a mismatch",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given declared rules with fixtures When gate rules test runs Then each fixture is checked and a wrong one makes it exit 1 naming the rule",
+          "test": "node-test:test/gate.test.mjs::rules: gate rules test runs each rule's fixtures"
+        }
+      ]
+    },
+    "rules.cli": {
+      "feature": "rules",
+      "title": "Rule and config commands",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "gate rules lists rules with action and source; gate rule <id> <action>, gate profile <name>, gate config [set <key> <value>] [--local|--user] write the right layer; gate status shows the profile",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a project When gate rule, gate profile and gate config set run Then the right layer file changes and gate rules and gate status show it",
+          "test": "node-test:test/gate.test.mjs::rules: gate rule, profile and config set write the right layer"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given an unknown rule id, action, profile or config key When it is set Then it is refused with the list of valid ones",
+          "test": "node-test:test/gate.test.mjs::rules: unknown rule, action or key is refused"
+        }
+      ]
+    },
+    "rules.schema": {
+      "feature": "rules",
+      "title": "Config schema",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "spec": "schema/gate.schema.json ships with the package; gate init writes $schema; the schema lists every rule id and profile",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given gate init When it writes .claude/gate.json Then the file names the shipped schema and the schema lists every rule id and profile",
+          "test": "node-test:test/gate.test.mjs::rules: init writes $schema and the schema knows every rule"
+        }
+      ]
+    },
+    "flaw.openblock": {
+      "feature": "build",
+      "title": "gate check --push and gate ship refuse while the flaw log has an open entry",
+      "status": "proven",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "workspace": "terminal",
+      "actor": "Developer",
+      "spec": "an IMPROVEMENTS.md entry is open when Open (capitalised) or (open comes after its last fixed; check --push and ship list each open entry and refuse",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given a flaw log with an open entry When gate check --push runs Then it lists the entry; once the entry says Fixed after Open Then no problem",
+          "test": "node-test:test/gate.test.mjs::flaws: an open flaw blocks the push check until it is fixed"
+        }
+      ]
+    },
+    "flaw.hardclose": {
+      "feature": "build",
+      "title": "the budget hard stop lets the open task close: its summary file and gate done go through",
+      "status": "proven",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "workspace": "terminal",
+      "actor": "Developer",
+      "spec": "past the hard stop: reads, the flaw log, HANDOFF, docs/gate/summaries/<open task>.md and gate done/budget still pass",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a task past its hard stop When it writes its own summary file or runs gate done Then neither is refused; another file edit still is",
+          "test": "node-test:test/gate.test.mjs::flaws: the hard stop lets the open task close"
+        }
+      ]
+    },
+    "flaw.shapes": {
+      "feature": "build",
+      "title": "gate study prints the definition line of each name the notes mention, so data shapes are not guessed",
+      "status": "proven",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "workspace": "terminal",
+      "actor": "Developer",
+      "spec": "gate study prints, for each name in notes defined in the studied files (const/let/function/class), its definition line up to 160 chars, at most 12",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given notes naming RULES and ruleHits When gate study runs Then it prints both definition lines from the studied file",
+          "test": "node-test:test/gate.test.mjs::flaws: gate study prints the shapes the notes name"
+        }
+      ]
+    },
+    "flaw.batchhint": {
+      "feature": "build",
+      "title": "gate start's merge hint ignores files every task in the repo touches",
+      "status": "proven",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "workspace": "terminal",
+      "actor": "Developer",
+      "spec": "a file every open-or-done task in the registry touches (3+ tasks) is not a reason to merge two tasks",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "scope",
+          "text": "Given three tasks that all touch one file and two that also share another When hints are built Then only the second file is named",
+          "test": "node-test:test/gate.test.mjs::flaws: the merge hint ignores a file every task touches"
+        }
+      ]
+    },
+    "flaw.schemagen": {
+      "feature": "build",
+      "title": "the schema generator lives in the repo and a test fails when schema/gate.schema.json is stale",
+      "status": "proven",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "workspace": "terminal",
+      "actor": "Developer",
+      "spec": "gate schema writes schema/gate.schema.json from buildSchema(); a test compares the file with buildSchema() output",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "state",
+          "text": "Given the shipped schema When buildSchema runs Then its output equals schema/gate.schema.json",
+          "test": "node-test:test/gate.test.mjs::flaws: the shipped schema matches buildSchema"
+        }
+      ]
+    },
+    "flaw.taskcmd": {
+      "feature": "build",
+      "title": "gate task creates a group and task from mapped functions, so nobody hand-edits the registry",
+      "status": "proven",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "workspace": "terminal",
+      "actor": "Developer",
+      "spec": "gate task refuses a function that is already in another open task (one not done); reworking it in a later task stays allowed",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given two mapped functions When gate task runs with them Then a group and task hold them and gate plan accepts the group",
+          "test": "node-test:test/gate.test.mjs::flaws: gate task creates a group and task"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given an unknown function, one already in a task, or a taken id When gate task runs Then it is refused and the registry is unchanged",
+          "test": "node-test:test/gate.test.mjs::flaws: gate task refuses bad input"
         }
       ]
     }
