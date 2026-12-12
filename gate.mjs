@@ -19,6 +19,9 @@
 //   gate addon [on|off <name>] [--local|--user]  list the contrib add-ons, or turn one on or off
 //   gate schema                                 rewrite schema/gate.schema.json from the code
 //   gate plan <group> budget=300000 model=opus effort=medium tools=graphify,gistline skip="..."
+//   gate goal <group> "<text>"                  a goal for a group, printed in gate next and gate start
+//   gate routine add <name> "<cmd>" every=hour|day|week [at=HH:MM] [day=mon] | rm <name> | export cron|windows|actions [--write]
+//   gate approve <fn> [cN] by=<name>            a person at a terminal signs the approve criteria on the current code
 //   gate start <task> | start adhoc "<reason>"  open a task (refused without a token plan); adhoc is logged
 //   gate set <fn> <status> [code=a,b]           move a function (and record the files that implement it); refused unless it checks out
 //   gate tests <pack> [since=<rev>]             test files to run first: the open task's, plus those changed since the last gate ship
@@ -47,6 +50,7 @@ import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import * as T from './tokens.mjs';
 import * as B from './budgets.mjs';
+import * as L from './lifecycle.mjs';
 
 const FW = dirname(fileURLToPath(import.meta.url));
 export const HOME_GATE = join(process.env.GATE_HOME || process.env.FW_HOME || join(homedir(), '.claude'), 'gate');
@@ -57,7 +61,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.12.0';
+export const VERSION = '0.13.0';
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
 export const SCHEMA = 1;
@@ -68,7 +72,7 @@ export function versionProblems(reg) { const p = { refuse: null, warn: null };
   if (reg.minVersion && cmpVer(reg.minVersion, VERSION) > 0) p.warn = `this project asks for mettlegate ${reg.minVersion} or newer (this is ${VERSION}); update: npm i -g mettlegate@${reg.minVersion}`;
   return p; }
 export const STATUSES = ['mapped', 'specced', 'designed', 'built', 'proven', 'shipped'];
-const KINDS = ['happy', 'deny', 'scope', 'audit', 'validation', 'state'];
+const KINDS = ['happy', 'deny', 'scope', 'audit', 'validation', 'state', 'approve']; // approve: signed by a person (gate approve, v0.13.0)
 const DATA = ['none', 'money', 'personal', 'secret'];
 const SEC = ['secrets', 'deps', 'static'];
 const SKIP_DIRS = new Set(['node_modules', '__pycache__', '.git', 'dist', 'build', '.venv', 'venv', 'env', '.next', '.nuxt', 'vendor', '.ci', 'coverage', 'sites']);
@@ -204,9 +208,9 @@ export function load(R) {
 // never conflict on them. Readers drop repeated lines and skip broken ones. A proof fact has no time: the same proof made in
 // two clones is the same line.
 export const attrLines = (docs) => [`${docs}/*.jsonl merge=union`, `${docs}/*.log merge=union`];
-export function ensureAttrs(R, docs) {
+export function ensureAttrs(R, docs, extra = []) { // extra: v0.13.0, the handoff file gate done appends to
   const p = join(R, '.gitattributes'); const cur = existsSync(p) ? readFileSync(p, 'utf8') : '';
-  const add = attrLines(docs).filter((l) => !cur.split(/\r?\n/).includes(l)); if (!add.length) return false;
+  const add = [...attrLines(docs), ...extra].filter((l) => !cur.split(/\r?\n/).includes(l)); if (!add.length) return false;
   appendFileSync(p, (cur.endsWith('\n') || !cur ? '' : '\n') + '# mettlegate: shared facts merge line by line\n' + add.join('\n') + '\n'); return true;
 }
 export function readLines(p) {
@@ -372,7 +376,8 @@ export function checkFn(ctx, id, fn, status = fn.status, strict = false) {
       if (!/given .+ when .+ then /i.test(c.text || '')) p.push(`${id}.${c.id}: write it as Given ... When ... Then ...`);
       const t = parseTest(c.test);
       if (!t) p.push(`${id}.${c.id}: reserve a test id "<pack>:<test file>::<test name>"`);
-      else if (!(fn.packs || []).includes(t.pack)) p.push(`${id}.${c.id}: test pack "${t.pack}" is not one of the function's packs`);
+      else if ((c.kind === 'approve') !== (t.pack === L.APPROVE_PACK)) p.push(`${id}.${c.id}: an approve criterion, and only one, uses test=approve:<role>::<name>`);
+      else if (t.pack !== L.APPROVE_PACK && !(fn.packs || []).includes(t.pack)) p.push(`${id}.${c.id}: test pack "${t.pack}" is not one of the function's packs`);
     }
     const kinds = new Set(cr.map((c) => c.kind));
     if (fn.perm !== 'public' && !kinds.has('deny')) p.push(`${id}: security baseline needs a "deny" criterion (someone without ${fn.perm || 'the needed permission; set "perm" first'} is refused)`);
@@ -806,8 +811,19 @@ export function prove(ctx, packName, from, run = false, write = true) {
 }
 // gate ci (v0.9.0): runs every pack's tests itself and checks each criterion of every built function against that fresh
 // output only. Committed evidence is never read and nothing is written, so a clone cannot claim a pass it did not earn
+// v0.13.0: a person signs a function's approve criteria on its current code hash (tty: a terminal; an agent's shell has none)
+export function approve(ctx, id, which, by, tty) {
+  const fn = ctx.reg.functions[id]; const crit = fn ? (fn.criteria || []).filter((c) => c.kind === 'approve' && (!which || c.id === which)) : [];
+  const bad = L.approveProblem({ fn, id, by, tty, crit }); if (bad) return { error: bad };
+  const hash = fnHash(ctx, fn); const at = new Date().toISOString().slice(0, 16); const add = []; ctx.evf = ctx.evf || new Map();
+  for (const c of crit) { const f = { fn: id, c: c.id, ch: critHash(c), h: hash, pack: L.APPROVE_PACK, ok: true, by: String(by).trim().slice(0, 60), at }; ctx.evf.set(factKey(f), f); add.push(JSON.stringify(f)); }
+  mkdirSync(dirname(ctx.evPath), { recursive: true }); appendFileSync(ctx.evPath, add.join('\n') + '\n');
+  const { missing } = proofState(ctx, id); if (!missing.length && rank(fn.status) < rank('proven')) fn.status = 'proven';
+  return { text: `approved ${id} ${crit.map((c) => c.id).join(', ')} by ${by}${missing.length ? `; still unproven: ${missing.map((c) => c.id).join(', ')}` : `; ${id} is ${fn.status}`}` };
+}
 export function ci(ctx) {
-  const c = { ...ctx, reg: JSON.parse(JSON.stringify(ctx.reg)), evf: new Map(), ev: {} };
+  // a person's approval cannot be rerun, so CI keeps the approve facts and checks everything else afresh
+  const c = { ...ctx, reg: JSON.parse(JSON.stringify(ctx.reg)), evf: new Map([...(ctx.evf || new Map())].filter(([, f]) => f.pack === L.APPROVE_PACK)), ev: {} };
   const fns = Object.entries(c.reg.functions).filter(([, f]) => rank(f.status) >= rank('built'));
   const packs = [...new Set(fns.flatMap(([, f]) => (f.criteria || []).map((x) => parseTest(x.test)?.pack).filter(Boolean)))].sort();
   const out = { version: VERSION, ok: true, packs: {}, functions: {}, gaps: [] };
@@ -1023,11 +1039,13 @@ export const RULES = [
   ['deploy.uncommitted', 'a deploy ships committed code only'], ['deploy.preflight', 'the adapter\'s preflight checks pass before a deploy'],
   ['deploy.audit', 'the five security checks are current before a deploy (SECURITY_OK only)'],
   ['stop.watch', 'after a deploy, check production'], ['stop.budget80', 'a task at 80% of its budget is told once'], ['stop.task-over', 'a task over budget logs why'],
+  ['build.paid', 'a paid build (EAS, Actions, Cloud Build, Codemagic) names what was checked locally: GATE_OK="build: ..."'],
+  ['docs.services', 'a command using an external service the services doc does not list gets a note'],
   ['stop.group-over', 'a group over budget logs why'], ['stop.retro', 'a shipped feature gets a retro'], ['stop.close', 'a finished task is closed'],
   ...TOKEN_RULES,
 ].map(([id, title]) => ({ id, title }));
 export const RULE_IDS = RULES.map((r) => r.id);
-const RULE_DEFAULT = { context: 'warn', ...TOKEN_DEFAULTS }; // a rule whose own default is not block
+export const RULE_DEFAULT = { context: 'warn', 'docs.services': 'warn', ...TOKEN_DEFAULTS }; // a rule whose own default is not block
 const NO_EXCUSE = new Set(['budget', 'commit.secrets', 'deploy.audit']); // GATE_OK never lifts these (their own excuse is above)
 export const PROFILES = {
   solo: { about: 'every gate blocks (the default)', rules: {} },
@@ -1056,8 +1074,10 @@ export function rule(ctx, id, msg) {
   return null;
 }
 // GATE_OK="<rule>: why" names the rule it lifts; returns { id } for a known rule, { bad } for an unknown one, null for a whole-command excuse
+export const EXCUSE_ALIAS = { build: 'build.paid', services: 'docs.services' };
 export function namedExcuse(text, ids = RULE_IDS) {
   const m = /^["']?([\w-]+(?:\.[\w-]+)?):\s*/.exec(text || ''); if (!m) return null;
+  m[1] = EXCUSE_ALIAS[m[1]] || m[1]; // v0.13.0: the short excuse words
   return ids.includes(m[1]) ? (NO_EXCUSE.has(m[1]) ? { bad: m[1] + ' cannot be lifted by GATE_OK' } : { id: m[1] }) : { bad: `unknown rule ${m[1]} (gate rules lists them)` };
 }
 
@@ -1200,7 +1220,7 @@ export function addonProblems(ctx) {
 // ---------- settings commands (v0.10.0) ----------
 // the keys the code reads; gate config set refuses anything else, so a typo is caught where it is made
 export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'bases', 'override', 'registry', 'evidence', 'excuses', 'deployMatch', 'scanOnCommit', 'screenCode',
-  'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'handoff', 'handoffDays', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch',
+  'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'handoff', 'handoffDays', 'services', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch',
   'budgets', 'prices', 'stack', 'outMaxMB'];
 export const SCHEMA_URL = 'https://unpkg.com/mettlegate/schema/gate.schema.json';
 // a command writes one layer's own file, read fresh, so values from other layers never leak into it
@@ -1360,6 +1380,9 @@ export function preBash(ctx, input) {
   const named = ok && namedExcuse(ok[1].slice(1, -1), allRuleIds(ctx));
   if (named?.id && !RULE_IDS.includes(named.id)) { ctx.excused = new Set([named.id]); excuse(ctx, 'gate', ok[1], cmd, [named.id]); }
   const rb = repoRules(ctx, 'Bash', cmd); if (rb) return rb; // GATE_OK does not lift the budget; only gate budget why= does
+  // v0.13.0: a paid build names what was checked locally (only GATE_OK="build: ..." lifts it); an unlisted service is noted
+  { const pb = L.paidBuild(cmd); if (pb) { if (named?.id === 'build.paid') excuse(ctx, 'gate', ok[1], cmd, ['build.paid']); else { const r = rule(ctx, 'build.paid', L.paidBuildMsg(pb)); if (r) return r; } } }
+  rule(ctx, 'docs.services', L.servicesProblem(ctx.R, ctx.adapter, cmd));
   for (const f of shellWrites(cmd)) { const why = preEdit(ctx, { ...input, tool_input: { file_path: f } }); if (why) return why + ' (written through the shell)'; }
   if (!commit && !push && !deploy) return null;
   // security is excused only by SECURITY_OK, never by GATE_OK
@@ -1940,6 +1963,7 @@ export function main(argv) {
     case 'next': {
       const n = next(ctx); if (!n) { console.log('nothing open'); return 0; }
       console.log(`${n.t.id}: ${n.t.title}  [group ${n.g.id}, feature ${n.f.id}]`);
+      if (n.g.goal) console.log(`  goal: ${n.g.goal}`);
       if (!n.g.plan) console.log(`  no token plan: gate plan ${n.g.id} budget=<tokens> model=<m> effort=<e> tools=<a,b>`);
       for (const id of n.t.functions) console.log(`  ${id} (${ctx.reg.functions[id].status}): ${needs(ctx, id)}`);
       batchHints(ctx).forEach((h) => console.log('  ' + h));
@@ -2022,6 +2046,34 @@ export function main(argv) {
       else if (o.budget && gt.length > 1) also = `\nthis is the group budget; each task sets its own: gate budget <task> <tokens>`;
       save(); console.log(`plan ${args[0]}: ${JSON.stringify(pl)}${also}`); return 0;
     }
+    // v0.13.0: a goal on a group, printed in every brief of its tasks
+    case 'goal': {
+      const x = tasks(ctx.reg).find((y) => y.g.id === args[0]); const text = args.slice(1).join(' ').trim();
+      if (!x) { console.log(`unknown group ${args[0] || ''}: gate goal <group> "<what this group is for>"`); return 1; }
+      const bad = L.goalProblem(text); if (bad) { console.log(bad); return 1; }
+      x.g.goal = text; save(); console.log(`goal ${x.g.id}: ${text}`); return 0;
+    }
+    // v0.13.0: scheduled checks, written as cron, Task Scheduler or GitHub Actions entries (no daemon)
+    case 'routine': case 'routines': {
+      const [sub, ...rest] = args; const docs = LO(ctx).docs;
+      if (sub === 'add') { const [name, ...more] = rest; const o = kv(more); const cmdText = more.filter((w) => !/^(every|at|day)=/.test(w)).join(' ');
+        const r = L.addRoutine(ctx.R, docs, { name, cmd: cmdText, ...o }); if (r.error) { console.log(`${r.error}
+usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=mon]`); return 1; }
+        console.log(`routine ${r.routine.name}: ${r.routine.cmd} every ${r.routine.every} at ${r.routine.at}${r.routine.every === 'week' ? ' on ' + r.routine.day : ''}. Schedule it: gate routine export cron|windows|actions`); return 0; }
+      if (sub === 'rm') { if (!L.removeRoutine(ctx.R, docs, rest[0])) { console.log('no routine ' + rest[0]); return 1; } console.log('removed ' + rest[0]); return 0; }
+      if (sub === 'export') { const list = L.readRoutines(ctx.R, docs); const kind = rest[0];
+        if (!list.length) { console.log('no routines yet: gate routine add <name> "<command>" every=day'); return 1; }
+        const out = L.exportRoutines(list, kind, ctx.R); if (out === null) { console.log('gate routine export cron|windows|actions [--write]'); return 1; }
+        if (kind === 'actions' && rest.includes('--write')) { const p = join(ctx.R, '.github/workflows/gate-routines.yml'); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, out); console.log('wrote .github/workflows/gate-routines.yml'); return 0; }
+        console.log(out); if (kind !== 'actions') console.log(kind === 'cron' ? '# add these with crontab -e' : 'REM run these in a terminal to add them to Task Scheduler'); return 0; }
+      const list = L.readRoutines(ctx.R, docs); if (!list.length) console.log('no routines (gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=mon])');
+      list.forEach((r) => console.log(`  ${r.name}: ${r.cmd}  every ${r.every} at ${r.at}${r.every === 'week' ? ' on ' + r.day : ''}`)); return 0;
+    }
+    // v0.13.0: a person signs a function's approve criteria on its current code; an agent's shell has no terminal
+    case 'approve': {
+      const [id, ...rest] = args; const r = approve(ctx, id, rest.find((w) => /^c\d+$/.test(w)), kv(rest).by, !!process.stdin.isTTY);
+      if (r.error) { console.log(r.error); return 1; } save(); console.log(r.text); return 0;
+    }
     case 'merge': {
       const e = merge(ctx, args[0], args[1]); if (e) { console.log(e); return 1; }
       save(); console.log(`merged ${args[1]} into ${args[0]}`); return 0;
@@ -2065,6 +2117,7 @@ export function main(argv) {
         x.t.status = 'active'; save(); ctx.state.active = { id: x.t.id, group: x.g.id, at: new Date().toISOString() };
       }
       writeJson(ctx.statePath, ctx.state); console.log('open: ' + ctx.state.active.id);
+      { const gx = ctx.state.active.group && tasks(ctx.reg).find((y) => y.g.id === ctx.state.active.group); if (gx?.g.goal) console.log('goal: ' + gx.g.goal); }
       const tr = traps(ctx); if (tr.length) { console.log('known traps (check before building; every new one goes here as a check, not a retry):'); tr.forEach((t) => console.log('  - ' + t)); }
       batchHints(ctx).filter((h) => h.includes(' ' + ctx.state.active.id + ' ')).forEach((h) => console.log('  ' + h)); return 0;
     }
@@ -2141,6 +2194,8 @@ export function main(argv) {
           appendFileSync(spendPath(ctx), JSON.stringify({ task: a.id, group: x.g.id, who: whoSlug(excuseOwner(ctx)), tokens, at: new Date().toISOString().slice(0, 10) }) + '\n'); } }
       const cp = join(claimDir(ctx), a.id); if (a.id !== 'adhoc' && existsSync(cp)) unlinkSync(cp);
       delete ctx.state.active; writeJson(ctx.statePath, ctx.state); console.log('closed ' + a.id);
+      // v0.13.0: the handoff line is drafted from the summary, so the next session and the commit gate both have it
+      const hf = L.handoffFile(ctx.R, ctx.adapter); if (hf && L.appendHandoff(ctx.R, hf, L.handoffLine(readFileSync(sp, 'utf8'), a.id)) && (ensureAttrs(ctx.R, LO(ctx).docs, [`${hf} merge=union`]), true)) console.log(`handoff: added a line to ${hf} (edit it if the next session needs more)`);
       console.log('Give the owner this summary as your closing message, as written, once:\n' + readFileSync(sp, 'utf8').trim()); return 0;
     }
     case 'scan': { const stage = args[0] === '--stage' ? args[1] : 'commit'; const f = scan(ctx, stage); f.forEach((x) => console.log(x)); console.log(`gate scan ${stage}: ${f.length} failing`); return f.length ? 1 : 0; }

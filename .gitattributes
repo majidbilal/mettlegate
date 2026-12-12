@@ -1,3 +1,5 @@
 # mettlegate: shared facts merge line by line
 docs/gate/*.jsonl merge=union
 docs/gate/*.log merge=union
+# mettlegate: shared facts merge line by line
+docs/HANDOFF.md merge=union

@@ -735,6 +735,68 @@
             }
           ]
         },
+        "build.paid": {
+          "description": "a paid build (EAS, Actions, Cloud Build, Codemagic) names what was checked locally: GATE_OK=\"build: ...\"",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
+        "docs.services": {
+          "description": "a command using an external service the services doc does not list gets a note",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
         "stop.group-over": {
           "description": "a group over budget logs why",
           "oneOf": [
@@ -1212,6 +1274,7 @@
       "designDoc",
       "handoff",
       "handoffDays",
+      "services",
       "hub",
       "preflight",
       "protect",

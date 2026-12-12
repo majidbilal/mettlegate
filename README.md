@@ -233,6 +233,32 @@ lower budget, but never loosen one; `gate status` lists what the floor kept. Mov
 guard` reads `.claude/guard.json` and the `CLAUDE_*_GUARD=off` switches, prints what maps to gate rules and what does
 not, and `--write` adds the rules to `.claude/gate.json`.
 
+## Lifecycle: handoff, builds, services, routines, approvals and goals
+
+- **Handoff.** `gate done` adds one dated line to the handoff file (`docs/HANDOFF.md`, or the `handoff` setting) from
+  the What parts of the task summary, once per task and day. The file merges line by line, so two clones never conflict.
+- **Paid builds.** `eas build`, `gh workflow run`, `gh run rerun`, `gcloud builds submit`, `az pipelines run` and
+  Codemagic's build API spend paid minutes. The `build.paid` rule refuses them until you name what you checked locally:
+  `GATE_OK="build: tests pass and a local build works" eas build -p android`. Local builds and listings pass.
+- **Services.** When `docs/SERVICES.md` (or `docs/TOOLS_AND_SERVICES.md`, or the `services` setting) exists, a command
+  using a service CLI it does not name (vercel, firebase, supabase, stripe, aws, gcloud and others) gets a note to add a
+  row. The rule is `docs.services` and only warns unless you make it block.
+- **Routines.** Scheduled checks, with no daemon: gate writes the entries and your scheduler runs them.
+
+```bash
+gate routine add audit "gate check" every=day at=09:30
+gate routine add deps "npm audit" every=week day=mon
+gate routine export cron            # lines for crontab -e
+gate routine export windows         # schtasks commands for Task Scheduler
+gate routine export actions --write # .github/workflows/gate-routines.yml
+```
+
+- **Approvals.** A criterion can need a person instead of a test: `gate criterion <fn> kind=approve text="..."
+  test=approve:owner::copy reads right`. After the function is built, the owner runs `gate approve <fn> by=<name>` at a
+  terminal; the signature is a fact on that code, so a later change to the code needs a new approval. An agent's shell
+  has no terminal, so it cannot approve.
+- **Goals.** `gate goal <group> "ship the export before the audit"` prints the goal in `gate next` and `gate start`.
+
 ## When you really need to skip a gate
 
 Sometimes a gate is wrong for the moment. You can skip it once, with a reason, and the reason is written to
@@ -421,6 +447,9 @@ file that writes code is not seen.
 | `gate preflight` / `gate traps` | Run the preflight checks / list known traps |
 | `gate ship` | Mark every proven function whose evidence is current as `shipped`; refused while a flaw entry is open |
 | `gate watch` | Run the production checks after a deploy |
+| `gate goal <group> "<text>"` | A goal for a group, shown in every brief of its tasks |
+| `gate routine add\|rm\|export` | Scheduled checks written as cron, Task Scheduler or GitHub Actions entries |
+| `gate approve <fn> [cN] by=<name>` | A person signs a function's approve criteria (needs a terminal) |
 | `gate report` | Function counts by status and token spend per group |
 | `gate hub [--all] [--json]` | What needs action, across one project or all |
 | `gate left ok why="..."` | Acknowledge review findings left over 30 days (logged) |
@@ -447,7 +476,7 @@ Remove the hook entries whose command contains `gate.mjs" hook` from `~/.claude/
 
 ## Status
 
-Version 0.11.0. Early. Its predecessor gates the author's own projects every day. 153 tests: `npm test`.
+Version 0.13.0. Early. Its predecessor gates the author's own projects every day. 178 tests: `npm test`.
 
 ## License
 

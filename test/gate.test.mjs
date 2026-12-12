@@ -1195,7 +1195,7 @@ test('rules: config layers merge in order and name their source', () => {
 test('rules: solo profile keeps every gate blocking', () => {
   const R = project(); const ctx = setup(R);
   assert.equal(fw.profileOf(ctx), 'solo');
-  for (const id of fw.RULE_IDS) assert.equal(fw.ruleAction(ctx, id), id === 'context' ? 'warn' : id.startsWith('tokens.') ? fw.TOKEN_DEFAULTS[id] : 'block', id);
+  for (const id of fw.RULE_IDS) assert.equal(fw.ruleAction(ctx, id), fw.RULE_DEFAULT[id] || 'block', id);
   assert.match(fw.preEdit(ctx, editIn(R)), /no task is open/);
   assert.equal(ctx.notes, undefined);
 });

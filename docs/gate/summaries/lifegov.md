@@ -1,0 +1,3 @@
+1. What: gate routine add, rm and export. Why: scheduled checks without a daemon. Where: lifecycle.mjs routines, gate.mjs routine case. How: docs/gate/routines.json exported as cron lines, schtasks commands or a GitHub Actions schedule workflow.
+2. What: gate approve for human criteria. Why: some checks need a person, not a test. Where: gate.mjs approve(), lifecycle.mjs approveProblem. How: kind=approve test=approve:role::name; a terminal and by= are required; a signed fact on the code hash, kept by ci.
+3. What: group goals. Why: every brief should say what the group is for. Where: gate.mjs goal case, next and start. How: gate goal <group> "<text>" stores g.goal; next and start print it.

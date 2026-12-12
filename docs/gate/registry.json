@@ -872,6 +872,90 @@
           }
         }
       ]
+    },
+    {
+      "id": "lifecycle",
+      "title": "lifecycle",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "lifecycle-docs",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "lifedocs",
+              "title": "P3 lifecycle-docs",
+              "functions": [
+                "handoff.done",
+                "docs.services",
+                "build.paid"
+              ],
+              "budget": 1500000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "lifecycle.mjs",
+                  "gate.mjs",
+                  "test/lifecycle.test.mjs",
+                  "test/gate.test.mjs",
+                  "package.json",
+                  "README.md",
+                  "docs/HANDOFF.md",
+                  "schema/gate.schema.json"
+                ],
+                "notes": "Adds test/gate.test.mjs: the solo-profile test reads RULE_DEFAULT now that docs.services defaults to warn; handoff file gets merge=union in .gitattributes.",
+                "at": "2026-12-12T12:53"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 1500000,
+            "model": "opus",
+            "effort": "high",
+            "tools": [
+              "gistline"
+            ]
+          }
+        },
+        {
+          "id": "lifecycle-gov",
+          "order": 2,
+          "tasks": [
+            {
+              "id": "lifegov",
+              "title": "P3 lifecycle-gov",
+              "functions": [
+                "routine.add",
+                "routine.export",
+                "approve.human",
+                "group.goal"
+              ],
+              "budget": 1500000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "lifecycle.mjs",
+                  "gate.mjs",
+                  "test/lifecycle.test.mjs",
+                  "README.md",
+                  "docs/HANDOFF.md",
+                  "package.json"
+                ],
+                "notes": "Routines, approve and goal are already wired in gate.mjs (cases goal, routine, approve; exported approve()) and lifecycle.mjs; tests 7-12 in lifecycle.test.mjs pass. This task marks them built and proves them.",
+                "at": "2026-12-12T12:56"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 1500000,
+            "model": "opus",
+            "effort": "high",
+            "tools": [
+              "gistline"
+            ]
+          }
+        }
+      ]
     }
   ],
   "functions": {
@@ -3609,6 +3693,232 @@
           "kind": "happy",
           "text": "Given spend by two agents and two models When gate budget show runs Then each agent and model has its own line",
           "test": "node-test:test/budgets.test.mjs::agents: show breaks spend down by agent and model"
+        }
+      ]
+    },
+    "handoff.done": {
+      "feature": "lifecycle",
+      "title": "gate done drafts the handoff line from the summary",
+      "status": "proven",
+      "spec": "gate done appends one dated line to the handoff file (adapter handoff, else docs/HANDOFF.md when it exists) built from the What parts of the task summary; the same task on the same day is not added twice",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "lifecycle.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a two-line summary for task t1 When the handoff line is drafted and appended Then the handoff file ends with one dated line naming t1 and both What parts",
+          "test": "node-test:test/lifecycle.test.mjs::handoff: done appends one line from the summary"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given the line for t1 today is already in the handoff When it is appended again Then the file is unchanged",
+          "test": "node-test:test/lifecycle.test.mjs::handoff: the same task and day is not added twice"
+        }
+      ]
+    },
+    "docs.services": {
+      "feature": "lifecycle",
+      "title": "a command using an unlisted external service is flagged",
+      "status": "proven",
+      "spec": "rule docs.services (warn by default): a shell call that runs a known service CLI (gh, vercel, firebase, eas, supabase, aws, gcloud, stripe and others) when the services doc (adapter services, else docs/SERVICES.md or docs/TOOLS_AND_SERVICES.md) does not name it gets a note to add a row",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "lifecycle.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given docs/SERVICES.md listing GitHub When vercel deploy and gh pr list run Then vercel is flagged naming Vercel and the doc, and gh is not",
+          "test": "node-test:test/lifecycle.test.mjs::services: an unlisted service CLI is flagged"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given no services doc When vercel runs Then nothing is flagged",
+          "test": "node-test:test/lifecycle.test.mjs::services: no services doc means no note"
+        }
+      ]
+    },
+    "build.paid": {
+      "feature": "lifecycle",
+      "title": "paid builds are refused until a local check is named",
+      "status": "proven",
+      "spec": "rule build.paid (block by default): eas build, gh workflow run, gh run rerun, gcloud builds submit and Codemagic build API calls spend paid minutes; refused unless GATE_OK=\"build: <what was checked>\" names what was checked locally (logged); eas build --local and listing commands pass",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "lifecycle.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given the solo profile When eas build -p android runs Then it is refused naming EAS and GATE_OK build",
+          "test": "node-test:test/lifecycle.test.mjs::builds: a paid build is refused"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given GATE_OK=\"build: tests pass and a local build works\" When eas build runs Then it passes and the excuse is logged, and eas build --local passes without one",
+          "test": "node-test:test/lifecycle.test.mjs::builds: a named build excuse lets it through"
+        }
+      ]
+    },
+    "routine.add": {
+      "feature": "lifecycle",
+      "title": "gate routine add stores a scheduled check",
+      "status": "proven",
+      "spec": "gate routine add <name> \"<cmd>\" every=hour|day|week [at=HH:MM] [day=mon..sun] writes docs/gate/routines.json; gate routine list shows them and gate routine rm <name> removes one; a bad name, interval or time is refused",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "lifecycle.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given gate routine add audit \"gate check\" every=day at=09:30 When routines.json is read Then it holds audit with every day and at 09:30, and rm audit empties it",
+          "test": "node-test:test/lifecycle.test.mjs::routine: add, list and remove"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given every=fortnight or at=25:00 When gate routine add runs Then it is refused naming the allowed values",
+          "test": "node-test:test/lifecycle.test.mjs::routine: a bad interval or time is refused"
+        }
+      ]
+    },
+    "routine.export": {
+      "feature": "lifecycle",
+      "title": "routines become cron, Task Scheduler or Actions schedule entries",
+      "status": "proven",
+      "spec": "gate routine export cron|windows|actions prints crontab lines, schtasks commands or a GitHub Actions workflow with one schedule per routine; --write writes .github/workflows/gate-routines.yml for actions only (no daemon; system schedulers are left to the user)",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "lifecycle.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a daily 09:30 routine and a weekly mon one When exported Then cron reads 30 9 * * * and 0 9 * * 1, schtasks uses /SC DAILY /ST 09:30, and the workflow has both crons",
+          "test": "node-test:test/lifecycle.test.mjs::routine: export cron, windows and actions"
+        }
+      ]
+    },
+    "approve.human": {
+      "feature": "lifecycle",
+      "title": "approve criteria are signed by a human at a terminal",
+      "status": "proven",
+      "spec": "kind approve criteria use test=approve:<role>::<name>; gate approve <fn> [cN] by=<name> records a signed fact on the current code hash, refused without a terminal (an agent shell has none) or before built; the function is proven when every criterion has proof; gate ci keeps approvals",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "lifecycle.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a built function whose only criterion is an approve one When approve runs at a terminal by owner Then the fact names owner and the function is proven",
+          "test": "node-test:test/lifecycle.test.mjs::approve: a human signs and the function is proven"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given the same function When approve runs without a terminal or without by= Then it is refused and nothing is recorded",
+          "test": "node-test:test/lifecycle.test.mjs::approve: no terminal or no name is refused"
+        }
+      ]
+    },
+    "group.goal": {
+      "feature": "lifecycle",
+      "title": "a goal on a group is shown in every task brief",
+      "status": "proven",
+      "spec": "gate goal <group> \"<text>\" stores the goal on the group (8+ characters); gate next and gate start print goal: <text> for any task in that group",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "lifecycle.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given gate goal g1 \"ship the export before the audit\" When gate next and gate start run for its task Then both print the goal",
+          "test": "node-test:test/lifecycle.test.mjs::goal: a group goal shows in next and start"
         }
       ]
     }

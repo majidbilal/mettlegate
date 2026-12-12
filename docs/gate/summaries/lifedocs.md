@@ -1,0 +1,3 @@
+1. What: gate done drafts the handoff line. Why: the next session and the commit gate need it without a manual step. Where: lifecycle.mjs handoffLine, gate.mjs done. How: one dated line from the What parts, once per task and day, handoff file merged as union.
+2. What: services doc rule. Why: an unlisted service CLI is a cost and secret blind spot. Where: lifecycle.mjs servicesProblem, gate.mjs preBash. How: known CLIs checked against docs/SERVICES.md or TOOLS_AND_SERVICES.md; warn by default.
+3. What: paid build guard. Why: EAS, Actions, Cloud Build and Codemagic runs spend paid minutes. Where: lifecycle.mjs paidBuild, gate.mjs preBash. How: refused unless GATE_OK="build: <what was checked>"; local builds and listings pass.
