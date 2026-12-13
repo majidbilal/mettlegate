@@ -1,0 +1,2 @@
+1. What: added agents.mjs, which reads Gemini CLI, Codex and Antigravity hook calls into gate's one input shape and writes the answer back in each agent's form. Why: P4 runs the same gate checks under every agent. Where: agents.mjs. How: readCall, claudeInputs, claudeEvent, answer, firstAnswer.
+2. What: gate hook takes --from=<agent>; the checks now return { code, out, err } through hookCore. Why: one core serves all four agents with no printing inside the checks. Where: gate.mjs hookCore, main. How: io sink in place of process.stdout and stderr.

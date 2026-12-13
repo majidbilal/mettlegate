@@ -5,6 +5,9 @@
 //
 //   gate init                                   detect the stack, write .claude/gate.json and an empty registry
 //   gate install                                copy this core and its packs to ~/.claude/gate and register the global hooks
+//   gate install --agent=gemini,codex,antigravity,claude,all   hook other agents too (all: Claude Code plus each agent found)
+//   gate agents                                 each agent, its hook file, and whether gate is in it
+//   gate githooks [--remove]                    pre-commit and pre-push run gate's checks, for agents with no hooks
 //   gate check [--ship|--push]                  registry valid; every status backed by what it needs
 //   gate next                                   the most valuable open task and what each function still needs
 //   gate trace [fn]                             function -> criteria -> tests -> code -> proof
@@ -51,6 +54,7 @@ import { homedir } from 'node:os';
 import * as T from './tokens.mjs';
 import * as B from './budgets.mjs';
 import * as L from './lifecycle.mjs';
+import * as A from './agents.mjs';
 
 const FW = dirname(fileURLToPath(import.meta.url));
 export const HOME_GATE = join(process.env.GATE_HOME || process.env.FW_HOME || join(homedir(), '.claude'), 'gate');
@@ -61,7 +65,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.13.0';
+export const VERSION = '0.14.0';
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
 export const SCHEMA = 1;
@@ -1664,7 +1668,7 @@ function askLine(q, def) {
   return line.trim() || def;
 }
 export function setup(args, { install: inst = false } = {}) {
-  const f = {}; for (let i = 0; i < args.length; i++) { const a = args[i]; if (a === '--yes' || a === '-y') f.yes = true; else if (a.startsWith('--')) { const [k, v] = a.slice(2).split('='); f[k] = v ?? args[++i]; } }
+  const f = {}; for (let i = 0; i < args.length; i++) { const a = args[i]; if (a === '--yes' || a === '-y') f.yes = true; else if (a.startsWith('--')) { const e = a.indexOf('='); if (e > 0) f[a.slice(2, e)] = a.slice(e + 1); else f[a.slice(2)] = args[++i]; } }
   const ask = !f.yes && process.stdin.isTTY;
   const q = (k, text, def) => (f[k] !== undefined ? String(f[k]) : ask ? askLine(text, def) : def);
   const role = q('role', 'Who is this for: solo, team or admin (writes the organisation layer)?', 'solo');
@@ -1766,58 +1770,129 @@ export function cmdCwd(cwd, cmd) {
   if (!m) return null; const d = resolve(cwd, m[1].replace(/^(['"])(.*)\1$/, '$2'));
   try { return statSync(d).isDirectory() ? d : null; } catch { return null; }
 }
+// v0.14.0: other agents. install --agent=gemini|codex|antigravity|claude|all writes each agent's hook file (a .bak-gate copy first).
+// all = Claude Code plus every other agent whose config folder exists. Returns [{ agent, path }].
+const agentHome = () => process.env.GATE_AGENT_HOME || homedir();
+export function installAgents(list) {
+  if (resolve(FW) !== resolve(HOME_GATE)) copyDir(FW, HOME_GATE);
+  const node = `node "${norm(join(HOME_GATE, 'gate.mjs'))}" hook`, home = agentHome(), done = [];
+  const want = list.includes('all') ? ['claude', ...A.OTHER.filter((a) => existsSync(A.agentDir(a, home)))] : list;
+  for (const a of want) {
+    if (a === 'claude') { done.push({ agent: a, path: norm(install(process.env.GATE_AGENT_HOME ? A.agentPath('claude', home) : undefined)) }); continue; }
+    const p = A.agentPath(a, home); mkdirSync(dirname(p), { recursive: true });
+    if (existsSync(p)) copyFileSync(p, p + '.bak-gate');
+    writeJson(p, A.withHooks(a, readJson(p, {}), node)); done.push({ agent: a, path: p });
+  }
+  return done;
+}
+// gate agents: each agent, its hook file, and whether gate is in it
+export function agentsReport() {
+  const home = agentHome();
+  return A.AGENTS.map((a) => { const p = A.agentPath(a, home), there = existsSync(p);
+    return `${A.NAMES[a].padEnd(12)} ${there ? (A.hooked(a, readJson(p, {})) ? 'hooked    ' : 'not hooked') : 'no config '} ${p}`; }).join('\n');
+}
+// gate githooks [--remove]: pre-commit and pre-push run gate's commit and push checks, for an agent with no hooks or a human at a terminal.
+// A hook gate did not write is left alone and named. Returns { dir, wrote, kept, removed }.
+export function githooks(R, { remove = false } = {}) {
+  const hp = gitOut(R, 'config', '--get', 'core.hooksPath'), dir = hp ? resolve(R, hp) : join(R, '.git', 'hooks');
+  const gate = norm(existsSync(join(HOME_GATE, 'gate.mjs')) ? join(HOME_GATE, 'gate.mjs') : join(FW, 'gate.mjs')), r = { dir: norm(dir), wrote: [], kept: [], removed: [] };
+  mkdirSync(dir, { recursive: true });
+  for (const w of ['pre-commit', 'pre-push']) {
+    const f = join(dir, w), mine = existsSync(f) && readFileSync(f, 'utf8').includes(A.GITHOOK_MARK);
+    if (existsSync(f) && !mine) { r.kept.push(w); continue; }
+    if (remove) { if (mine) { unlinkSync(f); r.removed.push(w); } continue; }
+    writeFileSync(f, A.githookText(gate, w), { mode: 0o755 }); r.wrote.push(w);
+  }
+  return r;
+}
+// gate githook pre-commit|pre-push: the check a git hook runs; a refusal stops git
+export function githookRun(which, cwd = process.cwd(), env = process.env) {
+  return hookCore('pre-bash', { cwd, tool_input: { command: A.githookCommand(which, env) } });
+}
+// v0.14.0: the hook checks answer in Claude Code's form { code, out, err }; agents.mjs turns that into another agent's form
+export function hookCore(which, input) {
+  const io = { out: '', err: '', o(t) { this.out += t; }, e(t) { this.err += t; } };
+  const code = hookRun(which, input, io); return { code: code || 0, out: io.out, err: io.err };
+}
+function hookRun(which, input, io) {
+  if (which === 'tokens') { const r = T.tokensHook(input); if (r.out) io.o(r.out); if (r.err) io.e(r.err); return r.code; }
+  if (which === 'pre-bash') { const moved = cmdCwd(input.cwd || process.cwd(), String(input.tool_input?.command || '')); if (moved) input.cwd = moved;
+    // v0.8.2: a shell write by absolute path lands in the repo that owns the file, not the one the command runs from
+    const base = input.cwd || process.cwd(), here = findRoot(base);
+    for (const f of shellWrites(String(input.tool_input?.command || ''))) {
+      const abs = resolve(base, f), r = findRoot(dirname(abs)); if (!r || r === here) continue;
+      let c; try { c = load(r); } catch { continue; }
+      const why = preEdit(c, { ...input, cwd: r, tool_input: { file_path: abs } });
+      if (why) { io.e(why + ' (written through the shell)\n'); return 2; } } }
+  // v0.12.0: a subagent's own tokens go to the spend log under its type, once per agent id
+  if (which === 'subagent-stop') { try {
+    const p = input.agent_transcript_path, id = String(input.agent_id || p || ''); if (!p || !id) return 0;
+    if (B.readSpend(B.since('week')).some((r) => r.sub === id)) return 0;
+    const r = transcriptTokens(p); if (!r.t || cost(r.t) <= 0) return 0; const root = findRoot(input.cwd || process.cwd());
+    let prices; try { prices = root ? load(root).adapter.prices : undefined; } catch { /* default prices */ }
+    B.logSpend({ ...B.spendRow({ t: r.t, models: r.models, project: root || input.cwd, session: input.session_id, agent: B.agentOf(input), prices }), sub: id });
+  } catch { /* never block a subagent on the log */ } return 0; }
+  const fp = input.tool_input?.file_path || input.tool_input?.notebook_path;
+  const dir = fp ? dirname(resolve(input.cwd || '.', fp)) : input.cwd || process.cwd();
+  let R = findRoot(dir), setUp = '';
+  if (!R && which === 'stop' && input.session_id) { const m = sessionRepo(String(input.session_id)); if (m && existsSync(join(m, '.claude'))) R = findRoot(m); }
+  if (!R) {
+    if (which === 'stop') return 0;
+    const u = unadopted(dir);
+    if (!u) { const g = which === 'session' && gitRoot(dir); if (g) io.o(`=== BUILD FRAMEWORK: gate has no pack for this stack, so it is not gating this project (${norm(g)}). To gate it, copy ${norm(join(HOME_GATE, 'packs/_template'))} to a new pack, then run ${INIT}. ===\n`); return 0; }
+    // v0.8.2: a known stack is set up on the spot (session start, a code edit, a shell write to code, a commit or push), so nobody has to know gate init
+    const cmd0 = String(input.tool_input?.command || '');
+    if (which === 'pre-bash' && !GIT('commit|push').test(cmd0) && !shellWrites(cmd0).length) return 0;
+    if (which === 'pre-edit') { const rel = norm(relative(u.root, resolve(input.cwd || '.', fp || '')));
+      const pk = allPacks(); const code = Object.entries(u.packs).flatMap(([n, bs]) => bs.flatMap((b) => under(b, pk[n].code || [])));
+      if (!matches(rel, code)) return 0; }
+    try { init(u.root); } catch (e) { io.e(`Build framework: could not set up ${norm(u.root)}: ${e.message}\n`); return which === 'session' ? 0 : 2; }
+    R = u.root; setUp = `=== BUILD FRAMEWORK: gate set this project up (${Object.keys(u.packs).join(' + ')}): wrote .claude/gate.json, docs/gate/registry.json and a starter docs/ACTORS.md. Commit them with the code. Steps: ===\n${guide()}\nFull steps any time: gate guide (${GATE} guide). A small fix outside the plan: gate start adhoc "<reason>".\n`;
+    if (which === 'session') io.o(setUp);
+  }
+  remember(R); if (input.session_id && which !== 'stop') sessionRepo(String(input.session_id), R);
+  let ctx; try { ctx = load(R); } catch (e) { io.e('Build framework: ' + e.message + '\n'); return which === 'pre-edit' || which === 'pre-bash' ? 2 : 0; }
+  // v0.10.0: a rule set to warn lets the call through and hands the agent its message as context (never a permission decision)
+  const noted = () => { if (ctx.notes?.length) io.o(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: ctx.notes.join('\n') } })); return 0; };
+  if (which === 'pre-edit') { const why = preEdit(ctx, input); if (why) { io.e(why + '\n'); return 2; } return noted(); }
+  if (which === 'pre-bash') { const why = preBash(ctx, input); if (why) { io.e(why + '\n'); return 2; } return noted(); }
+  // a Stop hook has no context channel: a warned stop message is shown, not fed back
+  if (which === 'stop') { const why = stopHook(ctx, input); if (why) io.o(JSON.stringify({ decision: 'block', reason: why }));
+    else if (ctx.notes?.length) io.o(JSON.stringify({ systemMessage: ctx.notes.join('\n') })); return 0; }
+  if (which === 'session') { io.o(sessionText(ctx) + '\n'); return 0; }
+  return 0;
+}
 export function main(argv) {
   const [cmd, ...args] = argv;
   if (cmd === '--version' || cmd === '-v' || cmd === 'version') { console.log(VERSION); return 0; }
   if (cmd === 'hook') {
-    const input = readStdin(); const which = args[0];
-    if (which === 'tokens') { const r = T.tokensHook(input); if (r.out) process.stdout.write(r.out); if (r.err) process.stderr.write(r.err); return r.code; }
-    if (which === 'pre-bash') { const moved = cmdCwd(input.cwd || process.cwd(), String(input.tool_input?.command || '')); if (moved) input.cwd = moved;
-      // v0.8.2: a shell write by absolute path lands in the repo that owns the file, not the one the command runs from
-      const base = input.cwd || process.cwd(), here = findRoot(base);
-      for (const f of shellWrites(String(input.tool_input?.command || ''))) {
-        const abs = resolve(base, f), r = findRoot(dirname(abs)); if (!r || r === here) continue;
-        let c; try { c = load(r); } catch { continue; }
-        const why = preEdit(c, { ...input, cwd: r, tool_input: { file_path: abs } });
-        if (why) { process.stderr.write(why + ' (written through the shell)\n'); return 2; } } }
-    // v0.12.0: a subagent's own tokens go to the spend log under its type, once per agent id
-    if (which === 'subagent-stop') { try {
-      const p = input.agent_transcript_path, id = String(input.agent_id || p || ''); if (!p || !id) return 0;
-      if (B.readSpend(B.since('week')).some((r) => r.sub === id)) return 0;
-      const r = transcriptTokens(p); if (!r.t || cost(r.t) <= 0) return 0; const root = findRoot(input.cwd || process.cwd());
-      let prices; try { prices = root ? load(root).adapter.prices : undefined; } catch { /* default prices */ }
-      B.logSpend({ ...B.spendRow({ t: r.t, models: r.models, project: root || input.cwd, session: input.session_id, agent: B.agentOf(input), prices }), sub: id });
-    } catch { /* never block a subagent on the log */ } return 0; }
-    const fp = input.tool_input?.file_path || input.tool_input?.notebook_path;
-    const dir = fp ? dirname(resolve(input.cwd || '.', fp)) : input.cwd || process.cwd();
-    let R = findRoot(dir), setUp = '';
-    if (!R && which === 'stop' && input.session_id) { const m = sessionRepo(String(input.session_id)); if (m && existsSync(join(m, '.claude'))) R = findRoot(m); }
-    if (!R) {
-      if (which === 'stop') return 0;
-      const u = unadopted(dir);
-      if (!u) { const g = which === 'session' && gitRoot(dir); if (g) process.stdout.write(`=== BUILD FRAMEWORK: gate has no pack for this stack, so it is not gating this project (${norm(g)}). To gate it, copy ${norm(join(HOME_GATE, 'packs/_template'))} to a new pack, then run ${INIT}. ===\n`); return 0; }
-      // v0.8.2: a known stack is set up on the spot (session start, a code edit, a shell write to code, a commit or push), so nobody has to know gate init
-      const cmd0 = String(input.tool_input?.command || '');
-      if (which === 'pre-bash' && !GIT('commit|push').test(cmd0) && !shellWrites(cmd0).length) return 0;
-      if (which === 'pre-edit') { const rel = norm(relative(u.root, resolve(input.cwd || '.', fp || '')));
-        const pk = allPacks(); const code = Object.entries(u.packs).flatMap(([n, bs]) => bs.flatMap((b) => under(b, pk[n].code || [])));
-        if (!matches(rel, code)) return 0; }
-      try { init(u.root); } catch (e) { process.stderr.write(`Build framework: could not set up ${norm(u.root)}: ${e.message}\n`); return which === 'session' ? 0 : 2; }
-      R = u.root; setUp = `=== BUILD FRAMEWORK: gate set this project up (${Object.keys(u.packs).join(' + ')}): wrote .claude/gate.json, docs/gate/registry.json and a starter docs/ACTORS.md. Commit them with the code. Steps: ===\n${guide()}\nFull steps any time: gate guide (${GATE} guide). A small fix outside the plan: gate start adhoc "<reason>".\n`;
-      if (which === 'session') process.stdout.write(setUp);
-    }
-    remember(R); if (input.session_id && which !== 'stop') sessionRepo(String(input.session_id), R);
-    let ctx; try { ctx = load(R); } catch (e) { process.stderr.write('Build framework: ' + e.message + '\n'); return which === 'pre-edit' || which === 'pre-bash' ? 2 : 0; }
-    // v0.10.0: a rule set to warn lets the call through and hands the agent its message as context (never a permission decision)
-    const noted = () => { if (ctx.notes?.length) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: ctx.notes.join('\n') } })); return 0; };
-    if (which === 'pre-edit') { const why = preEdit(ctx, input); if (why) { process.stderr.write(why + '\n'); return 2; } return noted(); }
-    if (which === 'pre-bash') { const why = preBash(ctx, input); if (why) { process.stderr.write(why + '\n'); return 2; } return noted(); }
-    // a Stop hook has no context channel: a warned stop message is shown, not fed back
-    if (which === 'stop') { const why = stopHook(ctx, input); if (why) process.stdout.write(JSON.stringify({ decision: 'block', reason: why }));
-      else if (ctx.notes?.length) process.stdout.write(JSON.stringify({ systemMessage: ctx.notes.join('\n') })); return 0; }
-    if (which === 'session') { process.stdout.write(sessionText(ctx) + '\n'); return 0; }
+    const which = args[0], from = (args.find((a) => a.startsWith('--from=')) || '').slice(7) || 'claude';
+    const put = (r) => { if (r.out) process.stdout.write(r.out); if (r.err) process.stderr.write(r.err); return r.code; };
+    const input = readStdin();
+    if (from === 'claude') return put(hookCore(which, input));
+    if (!A.AGENTS.includes(from)) { process.stderr.write(`gate hook: unknown agent ${from} (${A.AGENTS.join(', ')})\n`); return 0; }
+    let r = { code: 0, out: '', err: '' };
+    if (which === 'pre-edit' || which === 'pre-bash') { const call = A.readCall(from, input);
+      if (call) r = A.firstAnswer(A.claudeInputs(call).map((i) => hookCore(call.kind === 'shell' ? 'pre-bash' : 'pre-edit', i))); }
+    else if (which === 'stop' || which === 'session') r = hookCore(which, A.claudeEvent(from, input));
+    return put(A.answer(from, which, r, input));
+  }
+  if (cmd === 'install' && args.some((a) => a.startsWith('--agent='))) {
+    const list = args.filter((a) => a.startsWith('--agent=')).flatMap((a) => a.slice(8).split(',')).filter(Boolean), bad = list.filter((a) => a !== 'all' && !A.AGENTS.includes(a));
+    if (bad.length) { console.log(`gate install: unknown agent ${bad.join(', ')} (${A.AGENTS.join(', ')}, all)`); return 1; }
+    const rest = args.filter((a) => !a.startsWith('--agent='));
+    if (rest.length || process.stdin.isTTY) { const code = setup(rest, { install: true }); if (code) return code; }
+    for (const d of installAgents(list)) console.log(`${A.NAMES[d.agent]}: hooks registered in ${d.path}`);
+    if (list.includes('codex') || list.includes('all')) console.log('Codex runs a hook only once trusted: open /hooks in Codex and trust the mettlegate entries.');
     return 0;
   }
+  if (cmd === 'agents') { console.log(agentsReport()); return 0; }
+  if (cmd === 'githooks') { const R = gitRoot(process.cwd()) || process.cwd(), r = githooks(R, { remove: args.includes('--remove') });
+    if (r.wrote.length) console.log(`wrote ${r.wrote.join(' and ')} in ${r.dir}: commits and pushes run gate's checks, from any agent or terminal`);
+    if (r.removed.length) console.log(`removed ${r.removed.join(' and ')} from ${r.dir}`);
+    for (const k of r.kept) console.log(`left ${k} alone: ${r.dir}/${k} is not gate's. Add this line to it: node "${norm(join(HOME_GATE, 'gate.mjs'))}" githook ${k} || exit 1`);
+    return 0; }
+  if (cmd === 'githook') { const r = githookRun(args[0] === 'pre-push' ? 'pre-push' : 'pre-commit'); if (r.err) process.stderr.write(r.err); return r.code ? 1 : 0; }
   if (cmd === 'install') {
     // the questions come first, so a bad answer changes nothing
     if (args.length || process.stdin.isTTY) { const code = setup(args.length ? args : [], { install: true }); if (code) return code; }

@@ -1,0 +1,3 @@
+1. What: gate install --agent=gemini,codex,antigravity,claude,all writes each agent's hook file. Why: one command hooks every agent the owner uses. Where: agents.mjs withHooks, gate.mjs installAgents. How: other hooks kept, a .bak-gate copy first, timeouts in each agent's unit.
+2. What: gate agents lists each agent, its hook file and whether gate is in it. Why: a quick check after install. Where: gate.mjs agentsReport. How: reads the same paths install writes.
+3. What: gate githooks writes pre-commit and pre-push that run gate's commit and push checks. Why: a fallback for an agent without hooks, or a person at a terminal. Where: gate.mjs githooks, githookRun. How: core.hooksPath honoured, a foreign hook left alone, GATE_OK read from the environment.

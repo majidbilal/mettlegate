@@ -1,0 +1,1 @@
+1. What: setup and install flags written as --budget=day=3M now keep the whole value. Why: the flag was split at every equals sign, so the documented form was refused. Where: gate.mjs setup. How: split at the first equals sign only.

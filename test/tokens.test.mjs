@@ -228,6 +228,12 @@ test('setup: install takes flags', () => {
   assert.equal(c.profile, 'team'); assert.equal(c.budgets.day, 3000000); assert.equal(c.rules['tokens.*'], 'observe');
   assert.ok(existsSync(join(h, 'settings.json')));
 });
+test('setup: a flag value may hold an equals sign', () => {
+  const h = freshHome(); const r = cli(dir(), h, 'setup', '--yes', '--budget=day=3M', '--profile=team');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const c = JSON.parse(readFileSync(join(h, 'gate', 'config.json'), 'utf8'));
+  assert.equal(c.budgets.day, 3000000); assert.equal(c.profile, 'team');
+});
 test('setup: a bad answer is refused', () => {
   const h = freshHome(); const r = cli(dir(), h, 'install', '--yes', '--profile', 'nope');
   assert.equal(r.status, 1); assert.match(r.stdout, /unknown profile nope; pick one of solo/);

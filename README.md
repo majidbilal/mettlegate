@@ -51,8 +51,8 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.11.0 (`gate --version`); 0.11.0 adds the token rules
-(see [Spend fewer tokens](#spend-fewer-tokens)).
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.14.0 (`gate --version`); 0.14.0 adds hooks for other coding agents
+(see [Other agents](#other-agents-gemini-cli-codex-antigravity)).
 
 ```bash
 npm install -g mettlegate
@@ -67,6 +67,27 @@ the hooks.
 `install` copies gate to `~/.claude/gate` and adds its hooks to `~/.claude/settings.json` (the old file is kept as
 `settings.json.bak-gate`). It also sets `CLAUDE_CODE_AUTO_COMPACT_WINDOW` there if you have not set it, so long
 sessions compact earlier. From then on it runs in every Claude Code session, in every project that has been set up.
+
+### Other agents: Gemini CLI, Codex, Antigravity
+
+gate can hook other coding agents too, with the same gates and token rules:
+
+```bash
+gate install --agent=gemini,codex,antigravity   # or --agent=all: Claude Code plus each agent found
+gate agents                                     # each agent, its hook file, and whether gate is in it
+```
+
+| Agent | Hook file |
+| --- | --- |
+| Claude Code | `~/.claude/settings.json` |
+| Gemini CLI | `~/.gemini/settings.json` |
+| Codex | `~/.codex/hooks.json` |
+| Antigravity | `~/.gemini/config/hooks.json` |
+
+Codex runs a hook only once you trust it: open `/hooks` in Codex and trust the mettlegate entries.
+
+For an agent with no hooks at all, `gate githooks` adds git `pre-commit` and `pre-push` hooks to the project that run
+gate's checks; `gate githooks --remove` takes them out again.
 
 ## Use it in a project
 

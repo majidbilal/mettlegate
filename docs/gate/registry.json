@@ -773,6 +773,23 @@
                 "notes": "Built together with tokout; this task records the proven functions and their summary.",
                 "at": "2026-12-12T12:01"
               }
+            },
+            {
+              "id": "setupeq",
+              "title": "Setup flags keep an equals sign in the value",
+              "functions": [
+                "setup.wizard"
+              ],
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/tokens.test.mjs"
+                ],
+                "notes": "setup splits --k=v at every equals sign; split at the first",
+                "at": "2026-12-12T13:30"
+              },
+              "budget": 300000,
+              "status": "done"
             }
           ],
           "plan": {
@@ -943,6 +960,82 @@
                 ],
                 "notes": "Routines, approve and goal are already wired in gate.mjs (cases goal, routine, approve; exported approve()) and lifecycle.mjs; tests 7-12 in lifecycle.test.mjs pass. This task marks them built and proves them.",
                 "at": "2026-12-12T12:56"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 1500000,
+            "model": "opus",
+            "effort": "high",
+            "tools": [
+              "gistline"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "agents",
+      "title": "agents",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "agents-core",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "agentcore",
+              "title": "P4 agents-core",
+              "functions": [
+                "agent.input",
+                "agent.output",
+                "agent.hook"
+              ],
+              "budget": 1500000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "lifecycle.mjs",
+                  "agents.mjs",
+                  "test/agents.test.mjs",
+                  "test/lifecycle.test.mjs"
+                ],
+                "notes": "new agents.mjs adapter layer and its tests",
+                "at": "2026-12-12T13:19"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 1500000,
+            "model": "opus",
+            "effort": "high",
+            "tools": [
+              "gistline"
+            ]
+          }
+        },
+        {
+          "id": "agents-install",
+          "order": 2,
+          "tasks": [
+            {
+              "id": "agentinst",
+              "title": "P4 agents-install",
+              "functions": [
+                "agent.install",
+                "git.hooks"
+              ],
+              "budget": 1500000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "agents.mjs",
+                  "test/agents.test.mjs"
+                ],
+                "notes": "per-agent install entries, gate agents, gate githooks",
+                "at": "2026-12-12T13:25"
               }
             }
           ],
@@ -3405,6 +3498,12 @@
           "kind": "validation",
           "text": "Given --profile nope When gate install runs Then it is refused with the list",
           "test": "node-test:test/tokens.test.mjs::setup: a bad answer is refused"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given a flag written as --budget=day=3M When gate install or gate setup reads it Then the value is day=3M, not day",
+          "test": "node-test:test/tokens.test.mjs::setup: a flag value may hold an equals sign"
         }
       ]
     },
@@ -3919,6 +4018,188 @@
           "kind": "happy",
           "text": "Given gate goal g1 \"ship the export before the audit\" When gate next and gate start run for its task Then both print the goal",
           "test": "node-test:test/lifecycle.test.mjs::goal: a group goal shows in next and start"
+        }
+      ]
+    },
+    "agent.input": {
+      "feature": "agents",
+      "title": "an agent hook call is read into one shape",
+      "status": "proven",
+      "spec": "the adapter layer turns a Gemini CLI, Codex or Antigravity hook call into the one shape the gate checks read: the shell command or the files being written, the working folder, and the session id; a tool gate does not check gives nothing",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "agents.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a Gemini CLI run_shell_command call with a dir_path, an Antigravity run_command call and a Codex Bash call When each is read Then each gives its command, the working folder and the session id",
+          "test": "node-test:test/agents.test.mjs::input: shell calls from each agent read the same"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given a Codex apply_patch that adds one file and updates another, a Gemini write_file and an Antigravity edit_file When each is read Then the file paths are listed",
+          "test": "node-test:test/agents.test.mjs::input: edits from each agent name their files"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given an agent tool gate does not check, such as a Gemini read_file When it is read Then nothing is returned",
+          "test": "node-test:test/agents.test.mjs::input: an unchecked tool gives nothing"
+        }
+      ]
+    },
+    "agent.output": {
+      "feature": "agents",
+      "title": "a gate answer is written the way each agent expects",
+      "status": "proven",
+      "spec": "a refusal, a note, a stop and a session brief are written back in each agent's own form: exit 2 with the reason for Gemini CLI and Codex; JSON with decision deny or allow for Antigravity; a retry or continue decision at the end of a turn; the brief as the agent's start-of-session context",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "agents.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given a refusal When it is written for Gemini CLI, Codex and Antigravity Then Gemini and Codex exit 2 with the reason and Antigravity prints decision deny with the reason and exits 0",
+          "test": "node-test:test/agents.test.mjs::output: a refusal in each agent form"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given no problem When it is written for Antigravity Then it prints decision allow; and a session brief is written as the start-of-session context of each agent",
+          "test": "node-test:test/agents.test.mjs::output: allow and session brief in each agent form"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given an end-of-turn problem When it is written for Gemini CLI and Antigravity Then Gemini gets decision deny and Antigravity decision continue, each with the reason; and when a retry is already running Antigravity is not sent back again",
+          "test": "node-test:test/agents.test.mjs::output: end of turn in each agent form"
+        }
+      ]
+    },
+    "agent.hook": {
+      "feature": "agents",
+      "title": "gate checks run unchanged under another agent",
+      "status": "proven",
+      "spec": "gate hook <event> --agent=<gemini|codex|antigravity> reads that agent's input, runs the same edit, shell, stop and session checks as for Claude Code, and answers in that agent's form",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "agents.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given a gated repo with no open task When Gemini CLI writes a code file and Antigravity edits one through the hook Then both are refused with the same reason Claude Code would get",
+          "test": "node-test:test/agents.test.mjs::hook: an untasked code edit is refused under each agent"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given the same repo When Codex runs a read-only shell command through the hook Then it is let through",
+          "test": "node-test:test/agents.test.mjs::hook: a harmless shell call passes under Codex"
+        }
+      ]
+    },
+    "agent.install": {
+      "feature": "agents",
+      "title": "gate install --agent writes hooks into the other agent",
+      "status": "proven",
+      "spec": "gate install --agent=gemini|codex|antigravity (comma list or all) writes the gate hooks into that agent's own user hook file (~/.gemini/settings.json, ~/.codex/hooks.json, ~/.gemini/config/hooks.json) with a backup, keeping its other hooks; a rerun replaces the gate entries instead of adding more; gate agents lists each agent and whether it is hooked",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "agents.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given empty homes for the three agents When install runs with --agent=all Then each file holds the gate hooks in that agent's format and gate agents shows all three hooked",
+          "test": "node-test:test/agents.test.mjs::install: each agent gets its hooks"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given an agent file with a hook of its own When install runs twice Then its own hook is kept and the gate hooks appear once",
+          "test": "node-test:test/agents.test.mjs::install: a rerun keeps other hooks and does not duplicate"
+        }
+      ]
+    },
+    "git.hooks": {
+      "feature": "agents",
+      "title": "git hooks catch commits from agents without hooks",
+      "status": "proven",
+      "spec": "gate githooks writes pre-commit and pre-push hooks (into core.hooksPath when set) that run the same commit and push checks as the shell gate, so any agent or person committing in the repo is gated; GATE_OK in the environment is the excuse; a hook file gate did not write is left alone and named",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "agents.mjs",
+        "gate.mjs"
+      ],
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given a gated repo with a function built but not proven When git commit runs after gate githooks Then the commit is refused with the gate reason",
+          "test": "node-test:test/agents.test.mjs::githooks: a commit with an unproven function is refused"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given a pre-commit hook gate did not write When gate githooks runs Then that file is unchanged and the output names it",
+          "test": "node-test:test/agents.test.mjs::githooks: a foreign hook is left alone"
         }
       ]
     }
