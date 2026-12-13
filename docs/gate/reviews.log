@@ -6,3 +6,5 @@
 2026-12-12T12:07 dad993a [18 2228 + 27 -] self-review: 2 found, 2 fixed; decay: repo rules could pick rewrite with no fix (now refused); gate setup --yes reset earlier answers (now kept)
 2026-12-12T12:30 453de2b [14 1165 + 19 -] self-review: 2 found, 2 fixed; decay: Spend lags one turn since it counts logged rows only; gate rules does not yet show floored items.
 2026-12-12T13:03 e5733fd [14 1144 + 11 -] self-review: 2 found, 2 fixed; decay: approve facts sit on the code hash, so any change to an approved function needs a new signature
+2026-12-13T13:41 92d2d26 [16 1375 + 51 -] self-review: 1 found, 0 fixed; left: minor backup-overwrite on repeat install, logged in HANDOFF for the next release; decay: install --agent overwrites .bak-gate on every run, so a second install loses the original backup
+2026-12-13T13:42 f0791fd [3 194 +] self-review: 1 found, 0 fixed; left: minor backup-overwrite on repeat install, logged in HANDOFF for the next release; decay: install --agent overwrites .bak-gate on every run, so a second install loses the original backup
