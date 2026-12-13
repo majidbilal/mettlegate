@@ -1,0 +1,2 @@
+1. What: version 0.14.0 set in gate.mjs and package.json, and agents.mjs added to the published files. Why: the agent hooks ship in 0.14.0 and npm would have left agents.mjs out. Where: gate.mjs VERSION, package.json. How: a plain version bump plus one entry in "files".
+2. What: README has an "Other agents" section under Install and the current version line. Why: install --agent, gate agents and gate githooks were not documented. Where: README.md. How: the commands, each agent's hook file, and the note that Codex needs /hooks trust.
