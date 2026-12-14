@@ -48,6 +48,14 @@ function transcript(calls) {
 const push = (ctx, why, transcript_path) => fw.preBash(ctx, { transcript_path, tool_input: { command: `GATE_OK="${why}" git push` } });
 const READ = [['Bash', { command: 'node gate.mjs rules push.review' }]];
 const CAUSE = 'push.review: the only commit since the review adds the review log itself';
+// 0.16.0: a lifted excuse also needs the rule to have refused in this session, and proof the gate checks itself
+const PROVED = `${CAUSE} proof: exists src/a.js`;
+function refusedLog(R) {
+  const p = transcript(READ), refusal = fw.preBash(fw.load(R), { tool_input: { command: 'git push' } });
+  appendFileSync(p, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'r1', name: 'Bash', input: { command: 'git push' } }] } }) + '\n'
+    + JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r1', is_error: true, content: refusal }] } }) + '\n');
+  return p;
+}
 
 test('evidence: excuse without reading the rule is pushed back', () => {
   const { R } = gitProject();
@@ -59,7 +67,7 @@ test('evidence: excuse without reading the rule is pushed back', () => {
 
 test('evidence: excuse with evidence lifts the rule once', () => {
   const { R } = gitProject();
-  assert.equal(push(fw.load(R), CAUSE, transcript(READ)), null);
+  assert.equal(push(fw.load(R), PROVED, refusedLog(R)), null);
   assert.match(readFileSync(join(R, 'docs/gate/excuses.log'), 'utf8'), /refused=push\.review .*by=agent/);
   assert.match(fw.preBash(fw.load(R), { transcript_path: transcript(READ), tool_input: { command: 'git push' } }), /no recorded review/, 'the next push is gated again');
 });
@@ -85,13 +93,13 @@ test('mode: owner mode refuses agent excuses', () => {
 test('mode: default is agent with evidence', () => {
   const { R } = gitProject();
   const ctx = fw.load(R); assert.equal(ctx.adapter.excuseMode, undefined); assert.equal(fw.excuseMode(ctx), 'agent');
-  assert.equal(push(ctx, CAUSE, transcript(READ)), null);
+  assert.equal(push(ctx, PROVED, refusedLog(R)), null);
 });
 
 test('notice: unseen excuses print at session start', () => {
   const { R, cli } = gitProject();
   assert.doesNotMatch(fw.sessionText(fw.load(R)), /agent lifted/);
-  assert.equal(push(fw.load(R), CAUSE, transcript(READ)), null);
+  assert.equal(push(fw.load(R), PROVED, refusedLog(R)), null);
   assert.match(fw.sessionText(fw.load(R)), /Gates an agent lifted since you last looked \(1/);
   assert.match(fw.sessionText(fw.load(R)), /push\.review/, 'still shown next session');
   assert.equal(cli('excuses', '--seen').status, 0);

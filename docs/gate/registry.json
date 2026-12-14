@@ -1165,6 +1165,112 @@
           "goal": "an agent cannot forge an owner grant or switch gate off"
         }
       ]
+    },
+    {
+      "id": "refusal",
+      "title": "refusal",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "refusal",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "refusal",
+              "title": "refusals name their rule; excuses carry gate-validated proof; deps audit and deploy detection fixed",
+              "functions": [
+                "refusal.label",
+                "excuse.proof",
+                "pack.deps",
+                "deploy.detect"
+              ],
+              "budget": 700000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "packs/node-test/pack.json",
+                  "packs/node-web/pack.json",
+                  "test/consent.test.mjs"
+                ],
+                "notes": "preBash calls consentProblem for agent GATE_OK and rule() for each check; scan() runs pack security cmds; isDeploy marks state.deploy which stop.watch nags about; changing refusal text can break tests that match messages, and a strict proof check can lock out real excuses if the validator is wrong",
+                "at": "2026-12-14T12:15"
+              }
+            },
+            {
+              "id": "reviewfix",
+              "title": "review fixes: a printed refusal is not a refusal; an agent deploy clear is shown to the owner",
+              "functions": [
+                "excuse.proof",
+                "deploy.clear"
+              ],
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/refusal.test.mjs",
+                  "test/deployclear.test.mjs"
+                ],
+                "notes": "refusedInSession reads hook error results; an agent can print the refusal line itself and exit 1, so the command input must not contain it; deployClear runs from the CLI where byAgent is unset, so agentRuntime decides",
+                "at": "2026-12-14T12:33"
+              },
+              "budget": 200000,
+              "budgetWhy": "three gate.mjs edits, two test updates and one full prove at about 18k tokens a call, about 10 calls",
+              "status": "done"
+            }
+          ],
+          "plan": {
+            "budget": 700000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "Bash",
+              "Edit",
+              "Read"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "deployclear",
+      "title": "deployclear",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "deployclear",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "deployclear",
+              "title": "gate deploy clear with recheck, and JSON reads that accept a BOM",
+              "functions": [
+                "deploy.clear",
+                "json.bom"
+              ],
+              "budget": 500000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/deployclear.test.mjs"
+                ],
+                "notes": "shipped() records state.deploy with cmd cut at 120 chars, so a clear must refuse a cut record; isDeploy and deployMatch must be rechecked the same way preBash does; readJson is used for every state and config read, so a BOM strip there fixes all",
+                "at": "2026-12-14T12:28"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 500000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "Bash",
+              "Edit",
+              "Read"
+            ]
+          }
+        }
+      ]
     }
   ],
   "functions": {
@@ -4595,6 +4701,248 @@
       ],
       "code": [
         "gate.mjs"
+      ]
+    },
+    "refusal.label": {
+      "feature": "refusal",
+      "title": "every refusal names the rule that refused, why, and how it may be lifted",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "spec": "rule() and the list-of-problems refusals end with one line per refusing rule: Refused by rule <id>: <title>, then how it may be lifted (GATE_OK with proof, its own excuse for NO_EXCUSE rules, gate allow in owner mode); self-guard and secrets refusals say they are not liftable by GATE_OK",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given a push refused by push.review When the refusal is returned Then it has the line Refused by rule push.review with its title and how to lift it with proof",
+          "test": "node-test:test/refusal.test.mjs::label: a refusal names its rule and the lift"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given two rules refusing one push When the refusal is returned Then each rule has its own Refused by rule line",
+          "test": "node-test:test/refusal.test.mjs::label: every refusing rule is named"
+        },
+        {
+          "id": "c3",
+          "kind": "deny",
+          "text": "Given a NO_EXCUSE rule or owner mode When it refuses Then the lift line names its own excuse or gate allow, not GATE_OK",
+          "test": "node-test:test/refusal.test.mjs::label: the lift line fits the rule and mode"
+        }
+      ]
+    },
+    "excuse.proof": {
+      "feature": "refusal",
+      "title": "an agent excuse carries proofs the gate validates itself",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "spec": "in agent mode a GATE_OK must name a rule that refused in this session (its Refused by rule line is in an error tool result of the session log) and carry proof: items the gate checks itself, never running agent text: exists, missing, has, lacks, json, unchanged, output; paths stay inside the repo; any failed or missing proof pushes back listing each; passing proofs are logged with the excuse",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given agent mode When GATE_OK names a rule that has not refused in this session Then it is pushed back",
+          "test": "node-test:test/refusal.test.mjs::proof: a rule that never refused cannot be excused"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given a refused rule When GATE_OK has no proof or a proof that does not hold Then it is pushed back naming each failed proof",
+          "test": "node-test:test/refusal.test.mjs::proof: missing or false proof is pushed back"
+        },
+        {
+          "id": "c3",
+          "kind": "deny",
+          "text": "Given an output proof When the quoted text appears only in output the agent printed itself or not at all Then the proof fails",
+          "test": "node-test:test/refusal.test.mjs::proof: output proof must be real tool output"
+        },
+        {
+          "id": "c4",
+          "kind": "deny",
+          "text": "Given a proof path outside the repo or a bad git ref When it is checked Then the proof fails and nothing runs",
+          "test": "node-test:test/refusal.test.mjs::proof: paths stay in the repo and refs are checked"
+        },
+        {
+          "id": "c5",
+          "kind": "happy",
+          "text": "Given a refused rule and proofs that hold When the agent sets GATE_OK Then the rule is lifted once and the proofs are logged",
+          "test": "node-test:test/refusal.test.mjs::proof: valid proofs lift the rule once and are logged"
+        },
+        {
+          "id": "c6",
+          "kind": "deny",
+          "text": "Given an error result whose own command printed the refusal line When an agent excuses that rule Then the excuse is pushed back as no refusal",
+          "test": "node-test:test/refusal.test.mjs::proof: a rule that never refused cannot be excused"
+        }
+      ]
+    },
+    "pack.deps": {
+      "feature": "refusal",
+      "title": "a dependency audit is skipped only when the gate verifies there are no dependencies",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "packs/node-test/pack.json",
+        "packs/node-web/pack.json"
+      ],
+      "spec": "a pack security entry may carry unless: a proof (same validator as excuse.proof); when it holds the scanner is skipped and noted; node-test and node-web skip npm audit only when package.json has no dependencies",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given package.json with no dependencies When the ship scan runs Then npm audit is skipped and noted",
+          "test": "node-test:test/refusal.test.mjs::deps: no dependencies skips the audit"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given package.json with dependencies When the ship scan runs Then the audit still runs and its failure refuses",
+          "test": "node-test:test/refusal.test.mjs::deps: dependencies are still audited"
+        }
+      ]
+    },
+    "deploy.detect": {
+      "feature": "refusal",
+      "title": "a deploy is the command run, not text that mentions one",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "spec": "deploy patterns and deployMatch are tested on the command with quoted text and heredoc bodies blanked, so a sed, echo or note that mentions a deploy command is not a deploy",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given a sed, echo or heredoc that mentions a deploy command When the hook classifies it Then it is not a deploy",
+          "test": "node-test:test/refusal.test.mjs::deploy: a mention is not a deploy"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given a real deploy command, also after an env prefix or GATE_OK When the hook classifies it Then it is a deploy",
+          "test": "node-test:test/refusal.test.mjs::deploy: a real deploy is still caught"
+        }
+      ]
+    },
+    "deploy.clear": {
+      "feature": "deployclear",
+      "title": "clear a deploy mark only when the recorded command is not a deploy",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "spec": "gate deploy clear shows the recorded command, rechecks it with the current deploy detection, and clears the mark only when it is not a deploy and the record is whole; it logs each clear; a real deploy is refused and stays until gate watch",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a deploy mark whose whole recorded command only mentions a deploy in quotes When gate deploy clear runs Then it shows the command, clears the mark and logs the clear",
+          "test": "node-test:test/deployclear.test.mjs::clear: a mention is cleared and logged"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given a deploy mark whose recorded command is a real deploy When gate deploy clear runs Then it refuses and the mark stays",
+          "test": "node-test:test/deployclear.test.mjs::clear: a real deploy is refused"
+        },
+        {
+          "id": "c3",
+          "kind": "deny",
+          "text": "Given a deploy mark whose recorded command was cut short When gate deploy clear runs Then it refuses because the command cannot be rechecked",
+          "test": "node-test:test/deployclear.test.mjs::clear: a cut record is refused"
+        },
+        {
+          "id": "c4",
+          "kind": "state",
+          "text": "Given no deploy mark When gate deploy clear runs Then it says so and changes nothing",
+          "test": "node-test:test/deployclear.test.mjs::clear: no mark changes nothing"
+        },
+        {
+          "id": "c5",
+          "kind": "audit",
+          "text": "Given an agent clears a deploy mark When the clear is logged Then it is marked by=agent and shows at the next session start",
+          "test": "node-test:test/deployclear.test.mjs::clear: a mention is cleared and logged"
+        }
+      ]
+    },
+    "json.bom": {
+      "feature": "deployclear",
+      "title": "gate reads JSON files saved with a byte-order mark",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "spec": "readJson strips a leading UTF-8 byte-order mark, as Windows PowerShell 5.1 Set-Content -Encoding utf8 writes one, so a hand-edited state or config file does not break every hook",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "state",
+          "text": "Given a state file saved with a byte-order mark When gate loads the repo Then it reads the file",
+          "test": "node-test:test/deployclear.test.mjs::bom: a byte-order mark is read"
+        }
       ]
     }
   },

@@ -1,0 +1,2 @@
+1. What: gate deploy clear shows the recorded deploy and clears it only after a recheck. Why: nobody could see a deploy mark was false before clearing it. Where: gate.mjs deployClear. How: the whole recorded command is tested with the current deploy rules; a real or cut record is refused; each clear is logged.
+2. What: gate reads JSON files saved with a byte-order mark. Why: a state file saved by Windows PowerShell 5.1 broke every hook. Where: gate.mjs jsonText. How: a leading mark is stripped before every JSON file is parsed.
