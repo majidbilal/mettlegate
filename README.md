@@ -51,7 +51,7 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.16.0 (`gate --version`); 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.17.0 (`gate --version`); 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
 (see [Other agents](#other-agents-gemini-cli-codex-antigravity)).
 
 ```bash
@@ -118,6 +118,10 @@ log also records the diff size.
 You mostly do not type these yourself. The agent sees each refusal, and the refusal says which command comes next.
 
 ## Describe the work: actors and the registry
+
+One gate serves one repo. Run it from the project it gates: a code, test or study path outside that repo is refused
+(`Refused by rule one-repo`), and `gate check` lists any that an older registry still holds. Another project gets its
+own gate (`gate init` there). A task opened by mistake that never shipped leaves with `gate drop <task> why="..."`.
 
 Two files tell gate what the app is. Both are plain files in your repository, so the agent can write them and you can
 review them like code.
@@ -478,12 +482,14 @@ file that writes code is not seen.
 | `gate compact` | Drop superseded proof facts (default branch only) |
 | `gate guide` | Print every step from an empty repo to a finished task; shown after init and at session start in a repo not set up yet |
 | `gate install` | Copy gate to `~/.claude/gate` and register its hooks |
+| `gate agents` | Each coding agent, its hook file, and whether gate is in it |
 | `gate next` | The most valuable open task, and what each of its functions still needs |
 | `gate check [--ship\|--push]` | Registry is valid and every status is backed by what it needs; `--push` also refuses while `docs/gate/IMPROVEMENTS.md` has an entry still marked Open |
 | `gate trace [fn]` | One function from criteria to tests, code and proof |
 | `gate map <fn> feature=<f> title="..."` | Add a function at `mapped` |
 | `gate spec <fn> actor=.. workspace=.. perm=.. scope=.. data=a,b packs=p spec="..."` | Fill a function's fields; unknown fields are refused, and it lists what is still missing |
 | `gate criterion <fn> kind=<k> text="Given .. When .. Then .." test=<pack>:<file>::<name>` | Add an acceptance criterion with the test that proves it |
+| `gate criterion <fn> <cN> [kind=] [text=] [test=] \| drop` | Change or remove one criterion (it must be proven again) |
 | `gate task <task> group=<g> fn=<fn,fn> title="..."` | Add a task to a group (made if missing) without editing the registry by hand; refused if a function is in another open task |
 | `gate set <fn> <status> [code=a,b]` | Move a function, and record the files that implement it; refused without the evidence |
 | `gate plan <group> budget=... model=... effort=... tools=...` | The token plan a group needs before its first task opens |
@@ -499,6 +505,7 @@ file that writes code is not seen.
 | `gate renew why="..."` | Keep a stale task open (logged) |
 | `gate done` | Close the open task; needs a short summary in `docs/gate/summaries/<task>.md` |
 | `gate merge <keep> <drop>` | Join two tasks of a group that share code and tests |
+| `gate drop <task> why="..."` | Retire a task with nothing proven or shipped, and its own functions (logged) |
 | `gate scan [--stage commit\|ship]` | Run the packs' security scanners |
 | `gate qa <suite> pilot\|full budget=N tool=a,b -- <cmd>` | A test-tool run; a full run is refused until a pilot passes |
 | `gate preflight` / `gate traps` | Run the preflight checks / list known traps |
@@ -534,7 +541,7 @@ Remove the hook entries whose command contains `gate.mjs" hook` from `~/.claude/
 
 ## Status
 
-Version 0.13.0. Early. Its predecessor gates the author's own projects every day. 178 tests: `npm test`.
+Version 0.17.0. Early. Its predecessor gates the author's own projects every day. 232 tests: `npm test`.
 
 ## License
 

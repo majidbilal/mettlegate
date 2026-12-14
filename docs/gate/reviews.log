@@ -12,3 +12,4 @@
 2026-12-14T07:10 1eed539 [3 4 +] self-review: 0 found, 0 fixed; decay: docs-only commit: task summary, handoff line, registry status and review log; no code
 2026-12-14T07:14 47a2c0c [3 13 +] self-review: 0 found, 0 fixed; decay: docs-only: audit entry and handoff line; the audit goes stale at the next release, and the publish guard asks for a new dated entry
 2026-12-14T12:35 9f1a812 [18 1661 + 27 -] self-review: 2 found, 2 fixed; decay: a printed refusal line counted as a refusal, and an agent deploy clear was not shown to the owner; both fixed in task reviewfix with tests
+2026-12-14T12:35 c044c6a [1 1 +] self-review: 0 found, 0 fixed; decay: docs-only: one review log line; reviews.log grows one line a push

@@ -36,6 +36,17 @@ The audit ran on the 27 files `npm pack` lists from a clean export of tag v0.15.
 | 4 Auth, payments, input | Not applicable: no accounts, payments or server. No eval or new Function. `gate allow` needs an interactive terminal outside an agent and the typed rule id; it is a speed bump against agents, not an authentication. | gate.mjs allow() |
 | 5 Attacker review | Pass with a note. No new `shell: true` since 0.13.0; the one new child process is `git merge-base` with fixed arguments. The self-guard and agent detection read hook input and env vars only; an agent that edits files outside its hooks (or a runtime that hides its env marker) can still get past them, so they raise the cost of tampering, not make it impossible. The 0.13.0 note on `shell: true` still holds. | gate.mjs selfGuard(), agentRuntime(), ledger merge-base |
 
+## 2026-12-14: 0.17.0
+The audit ran on the code diff from v0.16.0 (about 30 added lines in gate.mjs, no pack changes) and on the files `npm pack` lists.
+
+| Check | Result | Where |
+|---|---|---|
+| 1 Secrets | Pass. No key-shaped strings, env values or owner paths added. package.json changes only the version. | gate.mjs, package.json |
+| 2 Personal data flow | Pass. Still no network code. `gate drop` adds one line to the repo's own docs/gate/excuses.log. | gate.mjs dropTask() |
+| 3 Production | Pass. No install or postinstall scripts, no dependencies; scripts holds only test. | package.json |
+| 4 Auth, payments, input | Not applicable: no accounts, payments or server. No eval or new Function. New input checks only narrow what is accepted: code, design, test and study paths must resolve inside the repo (the same inRepo check proofs use). | gate.mjs outsideRepo(), checkFn() |
+| 5 Attacker review | Pass. No new child processes or `shell: true`. `gate drop` deletes registry entries only for a task with nothing proven or shipped, refuses otherwise, and logs who dropped it, so it cannot erase proven work; an agent's drop shows in the hub's lifted-gates notice. | gate.mjs dropTask() |
+
 ## 2026-12-14: 0.16.0
 The audit ran on the code diff from v0.15.0 (129 added lines in gate.mjs and the two node packs) and on the files `npm pack` lists.
 
