@@ -11,7 +11,7 @@
   ],
   "security": {
     "secrets": [{ "cmd": "gitleaks git --staged --redact --no-banner", "stage": "commit" }],
-    "deps": [{ "cmd": "cd {base} && npm audit --omit=dev --audit-level=high", "stage": "ship" }],
+    "deps": [{ "cmd": "cd {base} && npm audit --omit=dev --audit-level=high", "stage": "ship", "unless": "json package.json dependencies empty" }],
     "static": [{ "cmd": "gate:rules", "stage": "commit" }]
   },
   "rules": [

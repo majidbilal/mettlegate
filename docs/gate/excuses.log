@@ -14,3 +14,6 @@
 2026-12-13T13:42 gate "push.review: HEAD 7485bbc only records the review of 92d2d26 and f0791fd; gate check --push reports 0 problems" task=none refused=push.review owner=majidbilal
 2026-12-14T06:43 gate "${id}: a long and careful reason" task=evidence refused=proof,registry,review owner=majidbilal
 2026-12-14T07:05 adhoc release 0.15.0: version bump, help lines, README, install, review, commit, tag, push task=adhoc owner=majidbilal
+2026-12-14T12:03 security "docs-only note, ships no code: audit 47a2c0c covers tag v0.15.0, and 0 of the files npm ships (mjs, package.json, packs, schema, contrib, bench, README, LICENSE) changed between v0.15.0 and HEAD" task=none owner=majidbilal
+2026-12-14T12:04 security "docs-only note, ships no code: audit 47a2c0c covers tag v0.15.0, and 0 of the files npm ships (mjs, package.json, packs, schema, contrib, bench, README, LICENSE) changed between v0.15.0 and HEAD" task=none owner=majidbilal by=agent
+2026-12-14T12:04 gate "ship.scan: npm audit failed with ENOLOCK because package.json has 0 dependencies and so no package-lock.json; with no dependencies there is nothing to audit, and this command only edits one docs line task=none refused=ship.scan owner=majidbilal by=agent

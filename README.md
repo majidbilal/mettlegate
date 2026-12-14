@@ -51,7 +51,7 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.15.0 (`gate --version`); 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.16.0 (`gate --version`); 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
 (see [Other agents](#other-agents-gemini-cli-codex-antigravity)).
 
 ```bash
@@ -108,6 +108,7 @@ gate review tool=code-review findings=2 fixed=2 decay="nothing new is stored"
 gate renew why="deny test still to write"   # a task open over 7 days, or idle 48 hours, must be renewed or closed
 git push                     # allowed now
 gate watch                   # after a deploy: run your production checks
+gate deploy clear            # a deploy mark that was only a mention: recheck it and clear it (logged)
 ```
 
 The review's `decay` answer says what the change piles up, lets go stale, or lets quietly become permanent over months,
@@ -304,6 +305,18 @@ at least four words, and come after it read that rule (`gate rules <rule>`). Wit
 is missing. Each skip by an agent is marked `by=agent` in the log. The next session start lists them, and so does the hub,
 until you run `gate excuses --seen`.
 
+Since 0.16.0, every refusal names its rule and how to lift it (`Refused by rule push.review: ...`). An agent may excuse only a
+rule that refused it in this session, and must hand over proof that the gate checks itself:
+
+```
+GATE_OK="ship.scan: npm audit needs a lockfile and there are no dependencies proof: json package.json dependencies empty; missing package-lock.json"
+```
+
+The checks are `exists`, `missing`, `has`, `lacks`, `json`, `unchanged <ref> <paths>` and `output <text>`; `gate rules proof`
+lists them. Proof is checked against the repo files, git and this session's real tool output. Nothing the agent writes is run.
+Paths must stay inside the repo, and `output` text only counts if it came from a command that did not print it itself. A
+false or missing check pushes the excuse back, naming each one. The checks that passed are kept in the log (`proofs=`).
+
 If you want to approve every skip yourself, choose owner mode in `gate setup` (`excuses: owner`). Then an agent's
 `GATE_OK` is refused, and the agent has to explain the block to you. You lift it in your own terminal:
 
@@ -491,6 +504,7 @@ file that writes code is not seen.
 | `gate preflight` / `gate traps` | Run the preflight checks / list known traps |
 | `gate ship` | Mark every proven function whose evidence is current as `shipped`; refused while a flaw entry is open |
 | `gate watch` | Run the production checks after a deploy |
+| `gate deploy clear` | Show the recorded deploy, recheck it with the current rules, and clear it only if it was not a deploy (a cut or real one is refused); each clear is logged in excuses.log |
 | `gate goal <group> "<text>"` | A goal for a group, shown in every brief of its tasks |
 | `gate routine add\|rm\|export` | Scheduled checks written as cron, Task Scheduler or GitHub Actions entries |
 | `gate approve <fn> [cN] by=<name>` | A person signs a function's approve criteria (needs a terminal) |

@@ -1,0 +1,2 @@
+1. What: a refusal the agent printed itself no longer counts as a refusal. Why: echo "Refused by rule x:" with exit 1 made an error result that looked like one. Where: gate.mjs refusedInSession. How: the result only counts when the command that got it does not contain the refusal line.
+2. What: a deploy clear run by an agent is marked by=agent. Why: the owner must see a clear the agent did. Where: gate.mjs deployClear. How: the agent runtime is read from the environment, so the clear shows at the next session start until gate excuses --seen.

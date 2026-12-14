@@ -35,3 +35,14 @@ The audit ran on the 27 files `npm pack` lists from a clean export of tag v0.15.
 | 3 Production | Pass. No install or postinstall scripts, no dependencies; scripts holds only test. | package.json |
 | 4 Auth, payments, input | Not applicable: no accounts, payments or server. No eval or new Function. `gate allow` needs an interactive terminal outside an agent and the typed rule id; it is a speed bump against agents, not an authentication. | gate.mjs allow() |
 | 5 Attacker review | Pass with a note. No new `shell: true` since 0.13.0; the one new child process is `git merge-base` with fixed arguments. The self-guard and agent detection read hook input and env vars only; an agent that edits files outside its hooks (or a runtime that hides its env marker) can still get past them, so they raise the cost of tampering, not make it impossible. The 0.13.0 note on `shell: true` still holds. | gate.mjs selfGuard(), agentRuntime(), ledger merge-base |
+
+## 2026-12-14: 0.16.0
+The audit ran on the code diff from v0.15.0 (129 added lines in gate.mjs and the two node packs) and on the files `npm pack` lists.
+
+| Check | Result | Where |
+|---|---|---|
+| 1 Secrets | Pass. No key-shaped strings, env values or owner paths added. package.json changes only the version. | gate.mjs, package.json |
+| 2 Personal data flow | Pass. Still no network code. The excuse log gains `proofs=` (the checks an agent handed over) and `deploy-clear` lines, both in the repo's own docs/gate. A deploy mark keeps up to 4000 characters of the command, locally in the repo's gate state. | gate.mjs excuse(), deployClear() |
+| 3 Production | Pass. No install or postinstall scripts, no dependencies; scripts holds only test. | package.json |
+| 4 Auth, payments, input | Not applicable: no accounts, payments or server. No eval or new Function. Proof checks never run agent text: paths must resolve inside the repo, a git ref must match a plain ref pattern (no leading dash) and `git rev-parse --verify` before use, and git gets an argument array. | gate.mjs checkProof() |
+| 5 Attacker review | Pass with notes. No new `shell: true`; the two new child processes are `git rev-parse` and `git diff --quiet` with fixed arguments. An `output` check proves the text appeared in a tool result of the session from a command that did not contain it; an agent that builds the text indirectly (a script that joins pieces) can still produce it, so it raises the cost of a made-up proof rather than making one impossible. `has`/`lacks` only answer yes or no, so they leak no file content. A pack's `unless` can skip its scanner, but packs already define the commands the gate runs, so it gives a pack author nothing new. | gate.mjs checkProof(), scan() |
