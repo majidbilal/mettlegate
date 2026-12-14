@@ -1050,13 +1050,13 @@ const inRepo = (R, p) => { const abs = resolve(R, unq(p)), rel = relative(R, abs
 export const outsideRepo = (R, paths) => (paths || []).map((p) => String(p).trim()).filter((p) => p && !inRepo(R, p));
 const testFiles = (crits) => (crits || []).map((c) => parseTest(c.test)).filter((t) => t && t.pack !== L.APPROVE_PACK).map((t) => t.file);
 export const fnPaths = (fn) => [...new Set([...(fn.code || []), ...(fn.design ? [fn.design] : []), ...testFiles(fn.criteria)])];
-const oneRepo = (R, bad) => `refused by rule one-repo: ${bad.join(', ')} ${bad.length > 1 ? 'are' : 'is'} outside this repo (${norm(R)}). One gate serves one repo: run gate from the project that owns the file (gate init there first).\n  lift: none; use that project's own gate`;
+const oneRepo = (R, bad) => `Refused by rule one-repo: ${bad.join(', ')} ${bad.length > 1 ? 'are' : 'is'} outside this repo (${norm(R)}). One gate serves one repo: run gate from the project that owns the file (gate init there first).\n  lift: none; use that project's own gate`;
 // gate drop (v0.17.0): a task with nothing proven or shipped leaves the registry with its own functions; the drop is logged
 export function dropTask(ctx, id, why, env = process.env) {
   const x = groupOf(ctx.reg, id); if (!x) return { code: 1, out: 'unknown task ' + id };
-  if (taskDone(ctx, x.t)) return { code: 1, out: `refused by rule drop: ${id} is done.\n  lift: none; a done task stays in the record` };
+  if (taskDone(ctx, x.t)) return { code: 1, out: `Refused by rule drop: ${id} is done.\n  lift: none; a done task stays in the record` };
   const fns = x.t.functions || []; const kept = fns.filter((n) => rank(ctx.reg.functions[n]?.status) >= rank('proven'));
-  if (kept.length) return { code: 1, out: `refused by rule drop: ${kept.join(', ')} ${kept.length > 1 ? 'are' : 'is'} proven or shipped; only a task with nothing proven or shipped can be dropped.\n  lift: none; close it with gate done` };
+  if (kept.length) return { code: 1, out: `Refused by rule drop: ${kept.join(', ')} ${kept.length > 1 ? 'are' : 'is'} proven or shipped; only a task with nothing proven or shipped can be dropped.\n  lift: none; close it with gate done` };
   const gone = fns.filter((n) => ctx.reg.functions[n] && !tasks(ctx.reg).some((y) => y.t.id !== id && (y.t.functions || []).includes(n)));
   ctx.byAgent = !!agentRuntime(env); excuse(ctx, 'drop', `${id} (${gone.join(', ') || 'no functions'}): ${why}`);
   gone.forEach((n) => delete ctx.reg.functions[n]); x.g.tasks = x.g.tasks.filter((t) => t.id !== id); writeJson(ctx.regPath, ctx.reg);
