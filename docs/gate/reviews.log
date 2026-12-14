@@ -8,3 +8,4 @@
 2026-12-12T13:03 e5733fd [14 1144 + 11 -] self-review: 2 found, 2 fixed; decay: approve facts sit on the code hash, so any change to an approved function needs a new signature
 2026-12-13T13:41 92d2d26 [16 1375 + 51 -] self-review: 1 found, 0 fixed; left: minor backup-overwrite on repeat install, logged in HANDOFF for the next release; decay: install --agent overwrites .bak-gate on every run, so a second install loses the original backup
 2026-12-13T13:42 f0791fd [3 194 +] self-review: 1 found, 0 fixed; left: minor backup-overwrite on repeat install, logged in HANDOFF for the next release; decay: install --agent overwrites .bak-gate on every run, so a second install loses the original backup
+2026-12-14T07:10 608be9b [16 2269 + 16 -] self-review: 1 found, 1 fixed; decay: self-guard rm check named any settings.json or hooks.json, so deleting a project file of that name was refused; it now names only .claude, .gemini and .codex config paths

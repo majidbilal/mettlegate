@@ -1,0 +1,2 @@
+1. What: released 0.15.0 (version, README "Who may skip", help lines, schema, install, commit 608be9b, review). Why: the owner asked to publish the consent work. Where: gate.mjs, package.json, README.md. How: full suite proven, installed copy at 0.15.0, self-review found and fixed one false positive.
+2. What: self-guard rm check narrowed to .claude, .gemini and .codex config paths. Why: it refused deleting any project file named settings.json or hooks.json. Where: gate.mjs selfGuard. How: the path must sit in an agent's config folder.
