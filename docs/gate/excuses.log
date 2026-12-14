@@ -11,3 +11,6 @@
 2026-12-12T10:15 gate "no-rm-rf: build dir is generated" task=rulecustom refused=proof,registry owner=majidbilal
 2026-12-12T12:02 adhoc release 0.11.0: version bump and docs task=adhoc owner=majidbilal
 2026-12-13T13:36 adhoc release 0.14.0: version bump and package files task=adhoc owner=majidbilal
+2026-12-13T13:42 gate "push.review: HEAD 7485bbc only records the review of 92d2d26 and f0791fd; gate check --push reports 0 problems" task=none refused=push.review owner=majidbilal
+2026-12-14T06:43 gate "${id}: a long and careful reason" task=evidence refused=proof,registry,review owner=majidbilal
+2026-12-14T07:05 adhoc release 0.15.0: version bump, help lines, README, install, review, commit, tag, push task=adhoc owner=majidbilal

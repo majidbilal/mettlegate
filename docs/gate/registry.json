@@ -877,6 +877,27 @@
                 "notes": "Managed floor in load via budgets.applyFloor, gate import guard maps guard.json, agent and model caps in budgetLines and spendCheck.",
                 "at": "2026-12-12T12:25"
               }
+            },
+            {
+              "id": "budgetfix",
+              "title": "budget hard-stop escape and prove registry race",
+              "functions": [
+                "budget.closing",
+                "prove.merge"
+              ],
+              "budget": 400000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/budgetfix.test.mjs"
+                ],
+                "notes": "closing() feeds readOnly in budgetGate and spendGate; it must keep quoted args whole, allow 2>&1 and a pipe to gistline (not gistline run) or Select-Object, and refuse a chained second command. proveRun writes ctx.reg loaded at start, so it overwrites raises made during a long run: re-read and set only touched statuses.",
+                "at": "2026-12-14T06:59"
+              },
+              "raises": 1,
+              "budget0": 200000,
+              "budgetWhy": "context is 138k so each call costs 14k, and the full suite found a quoted gate.mjs path case the new closing check broke, which needs one more fix and a full re-prove"
             }
           ],
           "plan": {
@@ -1047,6 +1068,101 @@
               "gistline"
             ]
           }
+        }
+      ]
+    },
+    {
+      "id": "consent",
+      "title": "consent",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "consent-core",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "ledger",
+              "title": "P5 push review survives review-record commit",
+              "functions": [
+                "review.ledger"
+              ],
+              "budget": 600000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/consent.test.mjs"
+                ],
+                "notes": "reviewProblem in gate.mjs: allow HEAD whose diff from the reviewed commit is only docs/gate/reviews.log",
+                "at": "2026-12-13T14:19"
+              },
+              "raises": 2,
+              "budget0": 150000,
+              "budgetWhy": "spend is already 417k so 300k still leaves the task stopped, and closing needs the proof read, the summary and gate done at about 10k per call"
+            },
+            {
+              "id": "evidence",
+              "title": "P5 excuses need evidence; owner mode; notices",
+              "functions": [
+                "excuse.evidence",
+                "excuse.mode",
+                "excuse.notice"
+              ],
+              "budget": 700000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/consent.test.mjs"
+                ],
+                "notes": "preBash takes GATE_OK and namedExcuse decides the rule; hookCore passes the hook input with transcript_path, so agent calls are told apart from direct test calls; excuse() writes docs/gate/excuses.log, and projectStatus and sessionText read it. ctx.adapter.excuses is already the log path, so the mode goes in excuseMode. Risk: older tests call preBash with a bare GATE_OK and no transcript, so the evidence check applies only when transcript_path is present.",
+                "at": "2026-12-14T06:41"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 1200000,
+            "model": "opus",
+            "effort": "high",
+            "tools": [
+              "gistline"
+            ]
+          },
+          "goal": "an agent lifts a gate only with real evidence, and the owner sees every lift"
+        },
+        {
+          "id": "consent-guard",
+          "order": 2,
+          "tasks": [
+            {
+              "id": "grant",
+              "title": "P5 owner grants and gate self-protection",
+              "functions": [
+                "excuse.grant",
+                "gate.selfguard"
+              ],
+              "budget": 1000000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "agents.mjs",
+                  "test/consent.test.mjs"
+                ],
+                "notes": "rule() is the single door for every refusal, so a grant is used up there; grants live in HOME_GATE/grants.json, outside any repo. hookRun runs before project lookup, so selfGuard runs there for pre-edit and pre-bash. install() and installAgents write the agent settings, so they record hooked.json, and preBash on push checks it. Risk: tests that call install with temp paths must still push, so hooked.json stores the real path written.",
+                "at": "2026-12-14T06:49"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 1000000,
+            "model": "opus",
+            "effort": "high",
+            "tools": [
+              "gistline"
+            ]
+          },
+          "goal": "an agent cannot forge an owner grant or switch gate off"
         }
       ]
     }
@@ -4201,6 +4317,284 @@
           "text": "Given a pre-commit hook gate did not write When gate githooks runs Then that file is unchanged and the output names it",
           "test": "node-test:test/agents.test.mjs::githooks: a foreign hook is left alone"
         }
+      ]
+    },
+    "review.ledger": {
+      "feature": "consent",
+      "title": "push review survives the review-record commit",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "spec": "push.review passes when every file changed between the reviewed commit and HEAD is docs/gate/reviews.log; any other change still needs a new review",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a review of commit A When HEAD is A plus a commit changing only docs/gate/reviews.log Then the push review check passes",
+          "test": "node-test:test/consent.test.mjs::ledger: a review-log-only commit keeps the review"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given a review of commit A When HEAD adds a code change after A Then the push is refused for a missing review",
+          "test": "node-test:test/consent.test.mjs::ledger: a code change after review is refused"
+        }
+      ]
+    },
+    "excuse.evidence": {
+      "feature": "consent",
+      "title": "an agent excuse needs evidence or is pushed back",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "spec": "in agent mode a GATE_OK must name the rule, give a cause of at least a sentence, and the session log must show the agent read the rule's code (gate rules <id> or the source lines); otherwise the excuse is refused with a list of exactly what is missing; NO_EXCUSE rules are never lifted",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given agent mode When an agent sets GATE_OK without having read the rule's code Then the excuse is refused and the message lists what evidence is missing",
+          "test": "node-test:test/consent.test.mjs::evidence: excuse without reading the rule is pushed back"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given agent mode When the agent read the rule and GATE_OK names the rule and a real cause Then the rule is lifted once and logged",
+          "test": "node-test:test/consent.test.mjs::evidence: excuse with evidence lifts the rule once"
+        },
+        {
+          "id": "c3",
+          "kind": "deny",
+          "text": "Given any mode When GATE_OK names a NO_EXCUSE rule Then it is refused",
+          "test": "node-test:test/consent.test.mjs::evidence: no-excuse rules never lift"
+        }
+      ]
+    },
+    "excuse.mode": {
+      "feature": "consent",
+      "title": "setup chooses who may lift a gate",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "lifecycle.mjs"
+      ],
+      "spec": "install wizard and gate setup ask excuses=agent (with evidence) or owner (only gate allow); stored in user config; missing value means agent with evidence; in owner mode an agent GATE_OK is refused with: explain the block to the owner and ask them to run gate allow <rule>",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "state",
+          "text": "Given gate setup excuses=owner When an agent sets GATE_OK Then it is refused and told to explain and ask the owner to run gate allow",
+          "test": "node-test:test/consent.test.mjs::mode: owner mode refuses agent excuses"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given no excuses setting When an agent excuse with evidence is used Then agent mode applies",
+          "test": "node-test:test/consent.test.mjs::mode: default is agent with evidence"
+        }
+      ]
+    },
+    "excuse.notice": {
+      "feature": "consent",
+      "title": "agent excuses shown to the owner next session",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "spec": "every excuse an agent used since the owner last looked is printed at session start and in gate hub until gate excuses --seen",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "audit",
+          "text": "Given an agent used an excuse When the next session starts Then the excuse is printed until gate excuses --seen",
+          "test": "node-test:test/consent.test.mjs::notice: unseen excuses print at session start"
+        }
+      ]
+    },
+    "excuse.grant": {
+      "feature": "consent",
+      "title": "gate allow: owner grant an agent cannot forge",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "spec": "gate allow <rule> needs an interactive terminal, refuses when an agent runtime is among its parent processes, asks the owner to type the rule id, and writes a one-use grant tied to repo, rule and HEAD that expires in 30 minutes and is used up by the first matching check",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given stdin is not a terminal When gate allow runs Then it is refused and no grant is written",
+          "test": "node-test:test/consent.test.mjs::grant: no terminal, no grant"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given an interactive terminal and the typed rule id When gate allow runs Then a one-use grant for this repo, rule and HEAD is written and the next matching check uses it up",
+          "test": "node-test:test/consent.test.mjs::grant: typed grant is used once"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given a grant older than 30 minutes or for another HEAD When the check runs Then the grant is ignored",
+          "test": "node-test:test/consent.test.mjs::grant: stale or other-HEAD grant is ignored"
+        }
+      ]
+    },
+    "gate.selfguard": {
+      "feature": "consent",
+      "title": "agents cannot edit or remove gate itself",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs",
+        "agents.mjs"
+      ],
+      "spec": "pre-edit and pre-bash refuse agent writes to gate state, grants, agent hook settings and gate uninstall; pre-push checks gate hooks are still registered and refuses when they are missing",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given an agent session When it edits gate state, a grant file or an agent hook settings file Then the edit is refused",
+          "test": "node-test:test/consent.test.mjs::selfguard: agent cannot edit gate files"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given the gate hooks were removed from settings When git push runs Then pre-push refuses and names the missing hook",
+          "test": "node-test:test/consent.test.mjs::selfguard: missing hooks block push"
+        },
+        {
+          "id": "c3",
+          "kind": "deny",
+          "text": "Given the owner set owner mode in the user config When a repo config sets agent mode Then an agent excuse is still refused",
+          "test": "node-test:test/consent.test.mjs::selfguard: repo config cannot undo owner mode"
+        }
+      ]
+    },
+    "budget.closing": {
+      "feature": "budgets",
+      "title": "past the hard stop, gate budget and gate done pass with quoted reasons and output pipes",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "the hard-stop escape reads a gate budget or gate done command with its quoted arguments as one unit, allows 2>&1 and an output-only pipe to gistline or Select-Object, and still refuses any second command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given the hard stop When gate budget runs with a semicolon inside why= Then it passes",
+          "test": "node-test:test/budgetfix.test.mjs::closing: quoted semicolon passes"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given the hard stop When gate budget or done is piped to gistline with 2>&1 Then it passes",
+          "test": "node-test:test/budgetfix.test.mjs::closing: output pipe passes"
+        },
+        {
+          "id": "c3",
+          "kind": "deny",
+          "text": "Given the hard stop When gate budget is chained with another command Then it is refused",
+          "test": "node-test:test/budgetfix.test.mjs::closing: chained command refused"
+        }
+      ],
+      "code": [
+        "gate.mjs"
+      ]
+    },
+    "prove.merge": {
+      "feature": "budgets",
+      "title": "gate prove keeps registry changes made while it ran",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "gate prove re-reads the registry before writing and changes only the statuses it decided, so a budget raise or other edit made during a long run is kept",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "state",
+          "text": "Given gate prove is running When a budget is raised meanwhile Then the raise is still in the registry after prove writes",
+          "test": "node-test:test/budgetfix.test.mjs::merge: raise during prove is kept"
+        }
+      ],
+      "code": [
+        "gate.mjs"
       ]
     }
   },

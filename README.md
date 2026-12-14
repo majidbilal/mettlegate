@@ -51,7 +51,7 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.14.0 (`gate --version`); 0.14.0 adds hooks for other coding agents
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.15.0 (`gate --version`); 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
 (see [Other agents](#other-agents-gemini-cli-codex-antigravity)).
 
 ```bash
@@ -297,6 +297,26 @@ Each logged skip names an owner: `GATE_OWNER="<name>"` in the command, otherwise
 
 Each `GATE_OK` line also records which checks it overrode (`refused=review,proof`; `none` if the skip was not needed).
 
+### Who may skip (0.15.0)
+
+By default a coding agent may skip a gate, but only with evidence. Its `GATE_OK` has to name the rule, give a reason of
+at least four words, and come after it read that rule (`gate rules <rule>`). Without these, the gate tells the agent what
+is missing. Each skip by an agent is marked `by=agent` in the log. The next session start lists them, and so does the hub,
+until you run `gate excuses --seen`.
+
+If you want to approve every skip yourself, choose owner mode in `gate setup` (`excuses: owner`). Then an agent's
+`GATE_OK` is refused, and the agent has to explain the block to you. You lift it in your own terminal:
+
+```
+gate allow push.review
+```
+
+You type the rule name to confirm. The skip then works once, for this repo and the current commit, within 30 minutes.
+It does not work when run inside an agent or without a terminal. A repo's own config cannot switch owner mode off.
+
+An agent also cannot switch gate off. It may not write gate's state or the owner's grants, remove gate's hooks from an
+agent's settings, or uninstall gate. A push is refused if an agent's hooks were removed since `gate install`.
+
 `gate hub` counts excuses per check, not across the repo. A check skipped 3 or more times in a week, or 4 or more times
 in 30 days, is flagged by name: that check or its test needs fixing. A task that needed 3 or more skips is flagged too.
 
@@ -427,6 +447,9 @@ file that writes code is not seen.
 |---------|--------------|
 | `gate --version` | Print the installed version |
 | `gate rules [test]` | List every rule with its action and the layer that set it / test repo rules against their fixtures |
+| `gate rules <rule>` | One rule: what it checks, its action, and where gate.mjs applies it |
+| `gate allow <rule>` | Owner only, in your own terminal: lift one rule once for this repo and commit (30 minutes) |
+| `gate excuses [--seen]` | Gates an agent skipped that you have not seen yet / mark them seen |
 | `gate rule <id> block\|rewrite\|warn\|observe\|off [key=value]` | Set one rule's action, and its numbers |
 | `gate setup [--yes] [--profile p] [--tokens on\|watch] [--budget day=3M]` | Ask the setup questions again (hooks untouched) |
 | `<cmd> \| gate squeeze [--label l]` / `gate run [--label l] -- <cmd>` | Shorten long output and save the full copy |
