@@ -32,7 +32,7 @@ test('one-repo: outside paths are refused and not stored', () => {
   for (const args of [['spec', 'x.a', 'feature=f', 'title=t', `code=${O}/b.js`], ['spec', 'x.c', 'feature=f', 'title=t', 'code=../elsewhere/c.js'],
     ['criterion', 'x.b', 'kind=happy', TXT, `test=node-test:${O}/b.test.mjs::n`], ['set', 'x.b', 'mapped', `code=${O}/b.js`],
     ['study', 't1', `files=${O}/**`, 'notes=it edits a file in another project folder']]) {
-    const r = gate(R, ...args); assert.equal(r.code, 1, args.join(' ')); assert.match(r.out, /refused by rule one-repo/, args.join(' '));
+    const r = gate(R, ...args); assert.equal(r.code, 1, args.join(' ')); assert.match(r.out, /Refused by rule one-repo/, args.join(' '));
   }
   const g = reg(R); assert.equal(g.functions['x.a'], undefined); assert.equal(g.functions['x.c'], undefined);
   assert.deepEqual(g.functions['x.b'].criteria || [], []); assert.deepEqual(g.functions['x.b'].code || [], []);
@@ -69,7 +69,7 @@ test('drop: a task with proven work is refused', () => {
   const R = project(); withTask(R);
   const g = reg(R); g.functions['x.b'].status = 'proven'; put(join(R, 'docs/gate/registry.json'), JSON.stringify(g));
   const r = gate(R, 'drop', 't1', 'why=opened in the wrong repo, it never ships here');
-  assert.equal(r.code, 1); assert.match(r.out, /refused by rule drop: x\.b is proven or shipped/);
+  assert.equal(r.code, 1); assert.match(r.out, /Refused by rule drop: x\.b is proven or shipped/);
   assert.ok(taskIds(R).includes('t1')); assert.equal(reg(R).functions['x.b'].status, 'proven');
   assert.ok(!existsSync(join(R, 'docs/gate/excuses.log')) || !/ drop /.test(readFileSync(join(R, 'docs/gate/excuses.log'), 'utf8')));
 });

@@ -1,0 +1,5 @@
+1. What: version 0.17.0 in gate.mjs and package.json. Why: one-repo and gate drop ship as a release. Where: gate.mjs VERSION, package.json. How: both read 0.17.0; gate install and gate --version show it.
+2. What: README covers the one-repo rule, gate drop, gate agents, criterion change or drop, the 0.17.0 note and 232 tests. Why: the README listed none of these. Where: README.md. How: each command in gate help now has a README row.
+3. What: gate help lists 7 lines for commands it lacked, such as deploy clear, preflight, guide, rule and token tools. Why: help and README disagreed. Where: gate.mjs header. How: comment lines that gate help prints.
+4. What: the new refusals read "Refused by rule" like all others. Why: the self-review found them lowercase. Where: gate.mjs oneRepo, dropTask. How: same casing; tests match it; npm test 232 of 232 pass.
+5. What: security audit entry for 0.17.0. Why: every npm release needs one. Where: docs/SECURITY_AUDIT.md. How: the five checks on the diff from v0.16.0, all pass.
