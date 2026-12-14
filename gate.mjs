@@ -41,6 +41,9 @@
 //   gate study <task> files=<globs> notes="..."  record what a task touches and depends on (needed before its first code edit)
 //   gate review tool=<t> findings=<n> fixed=<n> decay="<a>" record the review of HEAD (a push needs one)
 //   gate renew why="<what is left>"               keep a task open past 7 days or 48 idle hours (logged)
+//   gate rules <rule>                            one rule: what it checks, its action, where gate.mjs applies it
+//   gate allow <rule>                            owner, own terminal: lift one rule once for this repo and HEAD (30 min)
+//   gate excuses [--seen]                        gates an agent lifted that the owner has not seen / mark them seen
 //   gate left ok why="<reason>"                  acknowledge review findings left over 30 days ago (logged)
 //   gate watch                                  run the adapter's production checks after a deploy
 //   gate hub [--all] [--json]                   what needs action: work, tokens, release, review, production, connectors
@@ -65,7 +68,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.14.0';
+export const VERSION = '0.15.0';
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
 export const SCHEMA = 1;
@@ -597,11 +600,12 @@ export function liveSpend(ctx, input = {}, now = Date.now()) {
   const v = past + (t ? cost(t) : 0); ctx.state.live = { task: a.id, key, since: a.at, when: now, v }; writeJson(ctx.statePath, ctx.state); return v;
 }
 // commands that only read, or run gate itself, stay allowed past the hard stop
-const READ_ONLY = /^\s*(cd|pwd|echo|cat|head|tail|wc|ls|grep|rg|find|sed -n|git (status|diff|log|show|rev-parse|branch)|gate|mettlegate|fw|node \S*(?:gate|fw)\.mjs|sh scripts\/fw\.sh|npx( -y)? gistline|python3? \S*docsec\.py)\b/;
+const READ_ONLY = /^\s*(cd|pwd|echo|cat|head|tail|wc|ls|grep|rg|find|sed -n|git (status|diff|log|show|rev-parse|branch)|gate|mettlegate|fw|node \S*(?:gate|fw)\.mjs|sh scripts\/fw\.sh|(?:npx(?: -y)? )?gistline(?!\s+run\b)|Select-Object|python3? \S*docsec\.py)\b/;
 export const readOnly = (cmd) => !/[^2]>|>>/.test(cmd) && cmd.replace(/"[^"]*"|'[^']*'/g, '""').split(/&&|\|\||;|\||\n/).filter((s) => s.trim()).every((s) => READ_ONLY.test(s.replace(/^\s*\w+=("[^"]*"|'[^']*'|\S*)\s+/, '')));
 const BUDGET_FILES = ['docs/gate/IMPROVEMENTS.md', 'docs/HANDOFF.md'];
 // past the hard stop the open task can still close: its summary and gate done (or a raise) pass
-const closing = (cmd) => cmd.replace(/(?:node\s+"?[^\s"]*gate\.mjs"?|\bgate)\s+(?:done|budget)\b[^;&|\n]*/g, 'ls');
+// v0.15.0: quoted arguments are one unit (a ; or | inside why= no longer cuts the command) and 2>&1 is output only; a second command is still refused
+export const closing = (cmd) => cmd.replace(/\s2>&1\b/g, ' ').replace(/(?:node\s+"?[^\s"]*gate\.mjs"?|\bgate)\s+(?:done|budget)\b(?:"[^"]*"|'[^']*'|[^;&|<>\n"'])*/g, 'ls');
 // the context the last call carried: every call re-reads it, so a big one is the usual cause of an overrun
 export function lastContext(path) {
   if (!path || !existsSync(path)) return 0; const lines = readFileSync(path, 'utf8').trimEnd().split('\n');
@@ -688,7 +692,7 @@ export function spendGate(ctx, input, cmd = null) {
   const who = { project: ctx.R, session: String(input.session_id || ''), agent: B.agentOf(input) };
   const r = B.spendCheck(bud, B.budgetLines(bud, B.readSpend(), who), s.asked, who);
   if (r.notes.length) { (ctx.notes = ctx.notes || []).push(...r.notes); try { writeJson(ctx.statePath, s); } catch { /* read-only */ } }
-  if (!r.stop || (cmd !== null && (readOnly(cmd) || closing(cmd) !== cmd))) return null;
+  if (!r.stop || (cmd !== null && readOnly(closing(cmd)))) return null;
   return r.stop;
 }
 // gate budget set <scope> <amount> [per=] [warn=] [stop=] [layer=user|repo|local]; gate budget show
@@ -810,6 +814,9 @@ export function prove(ctx, packName, from, run = false, write = true) {
   }
   if (!write) return out;
   if (add.length) { mkdirSync(dirname(ctx.evPath), { recursive: true }); appendFileSync(ctx.evPath, add.join('\n') + '\n'); ensureAttrs(ctx.R, LO(ctx).docs); }
+  // v0.15.0: a run can take minutes; re-read the registry and set only the statuses decided here, so a raise made meanwhile is kept
+  const fresh = readJson(ctx.regPath, null);
+  if (fresh) { for (const [id, fn] of Object.entries(ctx.reg.functions || {})) if (fresh.functions?.[id]) fresh.functions[id].status = fn.status; ctx.reg = fresh; }
   writeJson(ctx.regPath, ctx.reg);
   return out;
 }
@@ -994,8 +1001,92 @@ function excuseOwner(ctx, cmd = '') {
 }
 function excuse(ctx, kind, text, cmd = '', refused = null) {
   const p = join(ctx.R, ctx.adapter.excuses || `${LO(ctx).docs}/excuses.log`); mkdirSync(dirname(p), { recursive: true });
-  appendFileSync(p, `${new Date().toISOString().slice(0, 16)} ${kind} ${text.replace(/\s+/g, ' ').slice(0, 200)} task=${ctx.state.active?.id || 'none'}${refused ? ` refused=${refused.join(',')}` : ''} owner=${excuseOwner(ctx, cmd)}\n`);
+  appendFileSync(p, `${new Date().toISOString().slice(0, 16)} ${kind} ${text.replace(/\s+/g, ' ').slice(0, 200)} task=${ctx.state.active?.id || 'none'}${refused ? ` refused=${refused.join(',')}` : ''} owner=${excuseOwner(ctx, cmd)}${ctx.byAgent ? ' by=agent' : ''}\n`);
 }
+// ---------- consent (v0.15.0) ----------
+// who may lift a gate: agent (the default; only with evidence) or owner (only gate allow, typed by the owner)
+// owner mode wins from any layer, so a repo or local file (which an agent can write) never turns it back to agent
+export const excuseMode = (ctx) => (ctx.adapter.excuseMode === 'owner' || [managedPath(), join(HOME_GATE, 'config.json')].some((p) => readJson(p, {}).excuseMode === 'owner') ? 'owner' : 'agent');
+// the session log shows the agent looked at the rule: gate rules <id> run, or a search or read that names it
+export function readRule(path, id) {
+  if (!path || !existsSync(path)) return false;
+  const esc = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), rules = new RegExp(`\\brules\\s+${esc}\\b`);
+  for (const l of readFileSync(path, 'utf8').split('\n')) {
+    if (!l.includes(id)) continue; let o; try { o = JSON.parse(l); } catch { continue; }
+    for (const c of (Array.isArray(o.message?.content) ? o.message.content : [])) {
+      if (c?.type !== 'tool_use' || !c.input) continue; const cmd = String(c.input.command || '');
+      if (cmd && !/\b(?:GATE|FW)_OK=/.test(cmd) && rules.test(cmd)) return true;
+      if (/^(?:Grep|Read)$/.test(c.name) && JSON.stringify(c.input).includes(id)) return true;
+    }
+  }
+  return false;
+}
+// null when an agent's GATE_OK may stand, else the push-back naming exactly what is missing
+export function consentProblem(ctx, input, text) {
+  const n = namedExcuse(text, allRuleIds(ctx));
+  if (n?.bad) return `GATE_OK refused: ${n.bad}.`;
+  if (excuseMode(ctx) === 'owner') return `GATE_OK refused: this setup lets only the owner lift a gate. Explain the block to the owner (which rule fired, what it caught, why it is wrong here) and ask them to run: gate allow ${n?.id || '<rule>'}`;
+  const miss = [], cause = (n?.id ? text.replace(/^["']?[\w-]+(?:\.[\w-]+)?:\s*/, '') : text).trim();
+  if (!n?.id) miss.push('name the rule it lifts: GATE_OK="<rule>: <cause>" (gate rules lists them)');
+  if (cause.length < 20 || cause.split(/\s+/).length < 4) miss.push('give the cause in a full sentence (20+ characters, 4+ words): what the rule caught and why it does not apply here');
+  if (n?.id && !readRule(input.transcript_path, n.id)) miss.push(`read the rule's code first: gate rules ${n.id} (this session has not looked at it)`);
+  return miss.length ? `GATE_OK pushed back: an agent excuse needs evidence.\n  ${miss.join('\n  ')}` : null;
+}
+// agent excuses the owner has not seen yet (gate excuses --seen clears them)
+const excusesPath = (ctx) => join(ctx.R, ctx.adapter.excuses || `${LO(ctx).docs}/excuses.log`);
+export const unseenExcuses = (ctx) => readLines(excusesPath(ctx)).slice(ctx.state.excusesSeen || 0).filter((l) => / by=agent\s*$/.test(l));
+// gate allow <rule>: the owner, at their own terminal, lifts one rule once for this repo and HEAD for 30 minutes
+export const GRANTS = () => join(HOME_GATE, 'grants.json');
+export const GRANT_MS = 30 * 60000;
+// a coding agent's runtime leaves one of these in the environment of every shell it starts
+const AGENT_ENV = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'GEMINI_CLI', 'ANTIGRAVITY_AGENT'];
+export const agentRuntime = (env = process.env) => AGENT_ENV.find((k) => env[k]) || null;
+export function allow(ctx, id, { tty = !!process.stdin.isTTY, env = process.env, typed = null, now = Date.now() } = {}) {
+  if (!id || !allRuleIds(ctx).includes(id)) return { error: `gate allow <rule>: unknown rule ${id || ''} (gate rules lists them)` };
+  if (NO_EXCUSE.has(id)) return { error: `${id} is not lifted by a grant: ${RULES.find((r) => r.id === id).title}` };
+  if (!tty) return { error: 'gate allow needs the owner at an interactive terminal; nothing was written' };
+  const ag = agentRuntime(env); if (ag) return { error: `gate allow refused: it is running inside a coding agent (${ag} is set); the owner runs it in their own terminal` };
+  const t = typed ?? askLine(`Type the rule id to lift ${id} once for this repo and HEAD (30 minutes):`, '');
+  if (String(t).trim() !== id) return { error: 'the typed rule id does not match; nothing was written' };
+  const head = gitOut(ctx.R, 'rev-parse', 'HEAD'), g = readJson(GRANTS(), []).filter((x) => now - Date.parse(x.at) < GRANT_MS);
+  g.push({ repo: norm(ctx.R), rule: id, head, at: new Date(now).toISOString() }); mkdirSync(HOME_GATE, { recursive: true }); writeJson(GRANTS(), g);
+  return { ok: `${id} lifted once for ${basename(ctx.R)} at ${String(head).slice(0, 7)}, until ${new Date(now + GRANT_MS).toISOString().slice(11, 16)} UTC` };
+}
+// the first check of that rule in that repo at that HEAD uses the grant up; an old or other-HEAD grant does nothing
+export function useGrant(ctx, id, now = Date.now()) {
+  if (!existsSync(GRANTS())) return false; const g = readJson(GRANTS(), []);
+  const mine = (x) => x.repo === norm(ctx.R) && x.rule === id && now >= Date.parse(x.at) && now - Date.parse(x.at) < GRANT_MS;
+  if (!g.some(mine)) return false; const head = gitOut(ctx.R, 'rev-parse', 'HEAD'), i = g.findIndex((x) => mine(x) && x.head === head);
+  if (i < 0) return false; g.splice(i, 1); writeJson(GRANTS(), g); return true;
+}
+// ---------- self-guard (v0.15.0) ----------
+// an agent may not write gate's state or the owner's grants, take gate's hooks out of an agent's settings, or uninstall gate
+const GUARDED = /\/\.claude\/(?:gate|fw)\/(?!packs\/)/i;
+const HOOK_FILE = /\/(?:\.claude\/settings(?:\.local)?\.json|\.gemini\/settings\.json|\.gemini\/config\/hooks\.json|\.codex\/hooks\.json)$/i;
+const hookCount = (s) => (String(s || '').match(/(?:fw|gate)\.mjs\\?"? hook /g) || []).length;
+function removesHooks(which, abs, ti) {
+  const before = existsSync(abs) ? readFileSync(abs, 'utf8') : ''; if (!hookCount(before)) return false;
+  if (which === 'pre-bash') return true; // a shell write cannot be read line by line
+  if (ti.content !== undefined) return hookCount(ti.content) < hookCount(before);
+  return (ti.edits || [{ old_string: ti.old_string, new_string: ti.new_string }]).some((e) => hookCount(e.new_string) < hookCount(e.old_string));
+}
+export function selfGuard(which, input) {
+  const ti = input.tool_input || {}, base = input.cwd || process.cwd(), cmd = String(ti.command || '');
+  if (which === 'pre-bash') {
+    if (/\bgate(?:\.mjs"?)?\s+(?:uninstall\b|githooks\s+--remove\b)/.test(cmd)) return 'Self-guard: an agent may not uninstall gate or remove its git hooks; the owner does that in their own terminal.';
+    if (/\b(?:rm|del|rmdir|Remove-Item|mv|move|Move-Item|unlink)\b[^|;&\n]*(?:\.claude[\\/](?:gate|fw)\b|grants\.json|\.(?:claude|gemini|codex)[\\/](?:config[\\/])?(?:settings(?:\.local)?|hooks)\.json)/i.test(cmd)) return 'Self-guard: an agent may not delete or move gate\'s files or an agent\'s hook settings.';
+  }
+  const files = which === 'pre-edit' ? [ti.file_path || ti.notebook_path].filter(Boolean) : shellWrites(cmd);
+  for (const f of files) { const abs = norm(resolve(base, f));
+    const hg = norm(HOME_GATE).toLowerCase() + '/', inHome = abs.toLowerCase().startsWith(hg) && !abs.toLowerCase().startsWith(hg + 'packs/');
+    if (GUARDED.test(abs) || inHome) return `Self-guard: ${abs} is gate's own state or the owner's grants; an agent may not write it (gate's commands change it).`;
+    if (HOOK_FILE.test(abs) && removesHooks(which, abs, ti)) return `Self-guard: this takes gate's hooks out of ${abs}; an agent may not switch gate off. Change the rest of the file, or ask the owner.`; }
+  return null;
+}
+// the agents gate was installed for, and the settings file each was written to; a push checks they are still hooked
+export const HOOKED = () => join(HOME_GATE, 'hooked.json');
+function noteHooked(agent, path) { try { const h = readJson(HOOKED(), {}); h[agent] = norm(path); mkdirSync(HOME_GATE, { recursive: true }); writeJson(HOOKED(), h); } catch { /* read-only home */ } }
+export const missingHooks = () => Object.entries(readJson(HOOKED(), {})).filter(([a, p]) => A.AGENTS.includes(a) && !A.hooked(a, readJson(p, null))).map(([a, p]) => `${A.NAMES[a]} (${p})`);
 const INIT = 'node "' + norm(join(HOME_GATE, 'gate.mjs')) + '" init';
 const GATE = 'node "' + norm(join(HOME_GATE, 'gate.mjs')) + '"';
 
@@ -1038,7 +1129,7 @@ export const RULES = [
   ['edit.spec', 'the open task\'s functions are specced before code'], ['edit.study', 'a task is studied before its first code edit'],
   ['edit.design', 'screens come after design'], ['commit.secrets', 'no secrets in a commit (SECURITY_OK only)'],
   ['commit.handoff', 'a commit updates the handoff file'], ['ship.registry', 'the registry checks out'], ['ship.proof', 'statuses are backed by proof'],
-  ['push.review', 'a push needs a review of HEAD'], ['push.protect', 'team mode: no push to a protected branch'], ['push.open-task', 'a push closes the open task first'],
+  ['push.review', 'a push needs a review of HEAD'], ['push.hooks', 'a push needs gate\'s hooks still in every agent it was installed for'], ['push.protect', 'team mode: no push to a protected branch'], ['push.open-task', 'a push closes the open task first'],
   ['ship.standards', 'project standards pass before a push or deploy'], ['ship.scan', 'the packs\' security scanners pass'],
   ['deploy.uncommitted', 'a deploy ships committed code only'], ['deploy.preflight', 'the adapter\'s preflight checks pass before a deploy'],
   ['deploy.audit', 'the five security checks are current before a deploy (SECURITY_OK only)'],
@@ -1070,7 +1161,10 @@ export const rulesLogPath = (ctx) => join(dirname(ctx.statePath), 'rules.jsonl')
 export function rule(ctx, id, msg) {
   if (!msg) return null;
   const act = ruleAction(ctx, id);
-  if (act === 'block' && !(ctx.excused && ctx.excused.has(id))) return msg;
+  if (act === 'block' && !(ctx.excused && ctx.excused.has(id))) {
+    // v0.15.0: an owner grant (gate allow) lifts this one check and is used up; its log line is the owner's, not an agent's
+    if (!useGrant(ctx, id)) return msg; const b = ctx.byAgent; ctx.byAgent = false; excuse(ctx, 'grant', `owner grant (gate allow ${id})`, '', [id]); ctx.byAgent = b; return null;
+  }
   if (act === 'off') return null;
   try { mkdirSync(dirname(rulesLogPath(ctx)), { recursive: true });
     appendFileSync(rulesLogPath(ctx), JSON.stringify({ at: new Date().toISOString().slice(0, 16), rule: id, action: act === 'block' ? 'excused' : act, msg: String(msg).slice(0, 200) }) + '\n'); } catch { /* a log must never break a gate */ }
@@ -1223,7 +1317,7 @@ export function addonProblems(ctx) {
 
 // ---------- settings commands (v0.10.0) ----------
 // the keys the code reads; gate config set refuses anything else, so a typo is caught where it is made
-export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'bases', 'override', 'registry', 'evidence', 'excuses', 'deployMatch', 'scanOnCommit', 'screenCode',
+export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'bases', 'override', 'registry', 'evidence', 'excuses', 'excuseMode', 'deployMatch', 'scanOnCommit', 'screenCode',
   'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'handoff', 'handoffDays', 'services', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch',
   'budgets', 'prices', 'stack', 'outMaxMB'];
 export const SCHEMA_URL = 'https://unpkg.com/mettlegate/schema/gate.schema.json';
@@ -1380,6 +1474,8 @@ export function preBash(ctx, input) {
   const over = rule(ctx, 'budget', budgetGate(ctx, input, null)); if (over) return over;
   if (!readOnly(String(input.tool_input?.command || ''))) { const cx = rule(ctx, 'context', contextGate(ctx, input)); if (cx) return cx; }
   { const sp = rule(ctx, 'spend', spendGate(ctx, input, String(input.tool_input?.command || ''))); if (sp) return sp; }
+  // v0.15.0: a call with a session log is an agent's; its GATE_OK needs evidence, or the owner when setup says so
+  if (ok && input.transcript_path !== undefined) { ctx.byAgent = true; const why = consentProblem(ctx, input, ok[1].slice(1, -1)); if (why) return why; }
   // a repo rule may be lifted by naming it: GATE_OK="<rule>: why"
   const named = ok && namedExcuse(ok[1].slice(1, -1), allRuleIds(ctx));
   if (named?.id && !RULE_IDS.includes(named.id)) { ctx.excused = new Set([named.id]); excuse(ctx, 'gate', ok[1], cmd, [named.id]); }
@@ -1413,7 +1509,9 @@ export function preBash(ctx, input) {
   const c = check(ctx, mode);
   const p = [...keep('ship.registry', c.filter((x) => !/not proven/.test(x))), ...keep('ship.proof', c.filter((x) => /not proven/.test(x)))];
   if (commit) { const h = handoffProblem(ctx, /\bcommit\b[^|;&\n]*\s-(a\w*|-all)\b/.test(cmd)); if (h) p.push(...keep('commit.handoff', [h])); }
-  if (push) { const r = reviewProblem(ctx); if (r) p.push(...keep('push.review', [r])); const pr = protectProblem(ctx, cmd); if (pr) p.push(...keep('push.protect', [pr]));
+  if (push) { const r = reviewProblem(ctx); if (r) p.push(...keep('push.review', [r]));
+    // v0.15.0: a push with gate's hooks gone from an agent it was installed for means gate was switched off
+    const mh = missingHooks(); if (mh.length) p.push(...keep('push.hooks', [`gate's hooks are missing for ${mh.join(', ')}: the owner runs gate install --agent=<agent> again, or says why they were removed`])); const pr = protectProblem(ctx, cmd); if (pr) p.push(...keep('push.protect', [pr]));
     // v0.8.3: a push ships closed work; an open task would keep charging its budget after the work is out
     const o = ctx.state.active; if (o) p.push(...keep('push.open-task', [`task ${o.id} is still open: close it first (summary in ${LO(ctx).docs}/summaries/, then gate done)`])); }
   if (!p.length && (push || deploy)) p.push(...keep('ship.standards', standardsProblems(ctx, true)));
@@ -1475,6 +1573,8 @@ export function sessionText(ctx) {
   } else if (n) L.push(`Next: ${n.t.id} (${n.t.title}), group ${n.g.id}.${n.g.plan ? '' : ' No token plan yet: decide budget, model, effort and tools (gate plan) before starting.'}`);
   else L.push('No open tasks in the registry.');
   L.push(...batchHints(ctx));
+  // v0.15.0: the owner sees every gate an agent lifted, until they mark them seen
+  const ux = unseenExcuses(ctx); if (ux.length) L.push(`Gates an agent lifted since you last looked (${ux.length}; gate excuses --seen clears):`, ...ux.slice(-10).map((l) => '  ' + l));
   try { const act = projectStatus(ctx).action.filter((i) => !i.source); if (act.length) L.push('Needs action (gate hub): ' + act.map((i) => i.title).join('; ')); } catch { /* the hub never blocks a session */ }
   return L.join('\n');
 }
@@ -1509,8 +1609,15 @@ export function reviewProblem(ctx) {
   if (ctx.adapter.review !== true || teamMode(ctx)) return null;
   const head = gitOut(ctx.R, 'rev-parse', 'HEAD'); if (!head) return null;
   const r = ctx.state.review;
-  if (!r || r.head !== head) return `review: HEAD ${head.slice(0, 7)} has no recorded review. Review the commits being pushed (e.g. /code-review), fix what it finds, answer the decay question (${DECAY_Q}), then: gate review tool=<what reviewed it> findings=<n> fixed=<n> decay="<answer>"`;
+  if (!r || (r.head !== head && !onlyReviewLogSince(ctx, r.head))) return `review: HEAD ${head.slice(0, 7)} has no recorded review. Review the commits being pushed (e.g. /code-review), fix what it finds, answer the decay question (${DECAY_Q}), then: gate review tool=<what reviewed it> findings=<n> fixed=<n> decay="<answer>"`;
   return null;
+}
+// v0.15.0: recording a review is itself a commit; a HEAD whose only change since the reviewed commit is the review log keeps that review,
+// so releases do not need an excuse (excuses that become routine train agents to reach for them)
+function onlyReviewLogSince(ctx, reviewed) {
+  if (!reviewed || spawnSync('git', ['merge-base', '--is-ancestor', reviewed, 'HEAD'], { cwd: ctx.R }).status !== 0) return false;
+  const names = gitOut(ctx.R, 'diff', '--name-only', reviewed, 'HEAD').split('\n').map((f) => norm(f.trim())).filter(Boolean);
+  return names.length > 0 && names.every((f) => f === norm(join(LO(ctx).docs, 'reviews.log')));
 }
 // step 7: a commit with app code also updates the handoff
 export function handoffProblem(ctx, all = false) {
@@ -1592,6 +1699,7 @@ export function projectStatus(ctx, now = Date.now()) {
   if (s.watch && !s.watch.ok) act.push({ severity: 'high', title: `production check failing: ${s.watch.fails[0]}` });
   if (s.audit !== 'current' && (s.deploy || ctx.adapter.deployMatch)) act.push({ severity: 'normal', title: `security audit: ${s.audit}` });
   if (unreviewed) act.push({ severity: 'normal', title: unreviewed < 0 ? 'no review recorded yet' : `${unreviewed} commit(s) not reviewed` });
+  { const ux = unseenExcuses(ctx); if (ux.length) act.push({ severity: 'high', title: `${ux.length} gate(s) lifted by an agent, not yet seen: gate excuses, then gate excuses --seen` }); }
   if (s.handoffDays === null && ctx.adapter.handoff) act.push({ severity: 'normal', title: `${ctx.adapter.handoff} is missing` });
   // v0.8.0: a stale handoff misleads the next session as much as a missing one
   else if (s.handoffDays > (ctx.adapter.handoffDays || 7)) act.push({ severity: 'normal', title: `${s.handoffFile} is ${s.handoffDays} days old; bring it up to date` });
@@ -1651,7 +1759,7 @@ export function install(settingsPath = join(dirname(HOME_GATE), 'settings.json')
   // Claude Code compacts on its own once the context reaches this many tokens (docs: env-vars, CLAUDE_CODE_AUTO_COMPACT_WINDOW, min 100000)
   s.env = s.env || {}; if (!s.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || s.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW === '200000') s.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = String(AUTO_COMPACT);
   if (existsSync(settingsPath)) copyFileSync(settingsPath, settingsPath + '.bak-gate');
-  writeJson(settingsPath, s);
+  writeJson(settingsPath, s); noteHooked('claude', settingsPath);
   return settingsPath;
 }
 // v0.11.0: the token rules see reads, shell calls, web, subagents and browser reads and screenshots
@@ -1682,15 +1790,17 @@ export function setup(args, { install: inst = false } = {}) {
   const budgetRaw = q('budget', 'Daily token budget, e.g. day=3M (none to skip)?', c.budgets?.day ? `day=${c.budgets.day}` : 'none');
   const day = budgetRaw === 'none' ? null : parseBudget(budgetRaw);
   if (budgetRaw !== 'none' && !day) { console.log(`gate setup: budget is day=<number>[k|M], e.g. day=3M, not ${budgetRaw}`); return 1; }
+  const excuses = q('excuses', 'Who may lift a gate: agent (only with evidence, you see each one next session) or owner (only you, with gate allow)?', c.excuseMode || 'agent');
+  if (!['agent', 'owner'].includes(excuses)) { console.log(`gate setup: --excuses is agent or owner, not ${excuses}`); return 1; }
   const stack = f.stack !== undefined ? String(f.stack) : null;
-  c.profile = profile;
+  c.profile = profile; c.excuseMode = excuses;
   if (day) c.budgets = { ...(c.budgets || {}), day };
   if (stack) c.stack = stack;
   c.rules = { ...(c.rules || {}) };
   if (tokens === 'watch') c.rules['tokens.*'] = 'observe'; else if (c.rules['tokens.*'] === 'observe') delete c.rules['tokens.*'];
   if (!Object.keys(c.rules).length) delete c.rules;
   try { mkdirSync(dirname(target), { recursive: true }); writeJson(target, c); } catch (e) { console.log(`gate setup: could not write ${norm(target)}: ${e.message}${role === 'admin' ? ' (the organisation layer needs an administrator)' : ''}`); return 1; }
-  console.log(`gate setup: profile ${profile}, token rules ${tokens === 'watch' ? 'watch (log only; gate learn after 5 sessions)' : 'on'}${day ? `, daily budget ${day.toLocaleString('en-US')} tokens` : ''}${stack ? `, stack ${stack}` : ''}; written to ${norm(target)}${inst ? '' : ' (hooks unchanged; gate install registers them)'}`);
+  console.log(`gate setup: profile ${profile}, excuses ${excuses}, token rules ${tokens === 'watch' ? 'watch (log only; gate learn after 5 sessions)' : 'on'}${day ? `, daily budget ${day.toLocaleString('en-US')} tokens` : ''}${stack ? `, stack ${stack}` : ''}; written to ${norm(target)}${inst ? '' : ' (hooks unchanged; gate install registers them)'}`);
   return 0;
 }
 export function init(R) {
@@ -1781,7 +1891,7 @@ export function installAgents(list) {
     if (a === 'claude') { done.push({ agent: a, path: norm(install(process.env.GATE_AGENT_HOME ? A.agentPath('claude', home) : undefined)) }); continue; }
     const p = A.agentPath(a, home); mkdirSync(dirname(p), { recursive: true });
     if (existsSync(p)) copyFileSync(p, p + '.bak-gate');
-    writeJson(p, A.withHooks(a, readJson(p, {}), node)); done.push({ agent: a, path: p });
+    writeJson(p, A.withHooks(a, readJson(p, {}), node)); noteHooked(a, p); done.push({ agent: a, path: p });
   }
   return done;
 }
@@ -1816,6 +1926,7 @@ export function hookCore(which, input) {
 }
 function hookRun(which, input, io) {
   if (which === 'tokens') { const r = T.tokensHook(input); if (r.out) io.o(r.out); if (r.err) io.e(r.err); return r.code; }
+  if (which === 'pre-edit' || which === 'pre-bash') { const g = selfGuard(which, input); if (g) { io.e(g + '\n'); return 2; } }
   if (which === 'pre-bash') { const moved = cmdCwd(input.cwd || process.cwd(), String(input.tool_input?.command || '')); if (moved) input.cwd = moved;
     // v0.8.2: a shell write by absolute path lands in the repo that owns the file, not the one the command runs from
     const base = input.cwd || process.cwd(), here = findRoot(base);
@@ -1965,11 +2076,22 @@ export function main(argv) {
       if (args[0] === 'test') { const t = rulesTest(ctx); t.fails.forEach((x) => console.log('  FAIL ' + x));
         if (t.none.length) console.log(`  no fixtures: ${t.none.join(', ')}`);
         console.log(`gate rules test: ${t.ran.length} rule(s) tested, ${t.fails.length} failure(s)`); return t.fails.length ? 1 : 0; }
+      // v0.15.0: gate rules <id> shows one rule and the code that checks it, the evidence an agent reads before an excuse
+      if (args[0] && allRuleIds(ctx).includes(args[0])) { const id = args[0], r = RULES.find((x) => x.id === id) || customRules(ctx).find((x) => x.id === id);
+        console.log(`${id}: ${r.title || r.message} [${ruleAction(ctx, id)}]${NO_EXCUSE.has(id) ? ' (GATE_OK never lifts it)' : ''}`);
+        const src = readFileSync(join(FW, 'gate.mjs'), 'utf8').split('\n'); src.forEach((l, i) => { if (l.includes(`'${id}'`)) console.log(`  gate.mjs:${i + 1} ${l.trim().slice(0, 220)}`); });
+        console.log(`excuse it only with a cause: GATE_OK="${id}: <what it caught and why that does not apply here>"`); return 0; }
       console.log(`profile ${profileOf(ctx)} (${ctx.sources?.profile || 'default'}): ${PROFILES[profileOf(ctx)].about}`);
       for (const r of RULES) console.log(`  ${ruleAction(ctx, r.id).padEnd(7)} ${r.id.padEnd(18)} ${r.title} [${ruleSource(ctx, r.id)}]`);
       for (const r of customRules(ctx)) console.log(`  ${(r.bad ? 'BROKEN' : ruleAction(ctx, r.id)).padEnd(7)} ${r.id.padEnd(18)} ${r.bad || r.message} [repo rule, ${ctx.sources?.['rules.' + r.id]}]`);
       const pr = rulesProblems(ctx); pr.forEach((x) => console.log('  ' + x));
       console.log(`set one: gate rule <id> <${ACTIONS.join('|')}> [--local|--user]; all: gate profile <${Object.keys(PROFILES).join('|')}>`); return pr.length ? 1 : 0;
+    }
+    case 'allow': { const r = allow(ctx, args[0]); console.log(r.error || r.ok); return r.error ? 1 : 0; }
+    case 'excuses': { // v0.15.0: the gates agents lifted; --seen marks them read so the session notice stops
+      const ux = unseenExcuses(ctx);
+      if (args.includes('--seen')) { ctx.state.excusesSeen = readLines(excusesPath(ctx)).length; writeJson(ctx.statePath, ctx.state); console.log(`marked ${ux.length} agent excuse(s) seen`); return 0; }
+      ux.forEach((l) => console.log('  ' + l)); console.log(`${ux.length} agent excuse(s) not yet seen${ux.length ? ' (gate excuses --seen when read)' : ''}; mode ${excuseMode(ctx)}`); return 0;
     }
     case 'schema': { const p = join(FW, 'schema', 'gate.schema.json'); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, JSON.stringify(buildSchema(), null, 2) + '\n'); console.log('wrote ' + norm(p)); return 0; }
     case 'addon': case 'addons': {

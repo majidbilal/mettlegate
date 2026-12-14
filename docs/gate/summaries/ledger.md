@@ -1,0 +1,2 @@
+1. What: a commit that only adds the review log keeps the review before it. Why: recording a review is a commit, so every release needed an excuse. Where: gate.mjs reviewProblem, test/consent.test.mjs. How: if only docs/gate/reviews.log changed since the reviewed commit, the review stands.
+2. What: any code change after the review is still refused. Why: the log must not carry unreviewed code. Where: gate.mjs onlyReviewLogSince. How: a commit touching the log and code together counts as unreviewed.

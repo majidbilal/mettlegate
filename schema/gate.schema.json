@@ -425,6 +425,37 @@
             }
           ]
         },
+        "push.hooks": {
+          "description": "a push needs gate's hooks still in every agent it was installed for",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
         "push.protect": {
           "description": "team mode: no push to a protected branch",
           "oneOf": [
@@ -1262,6 +1293,7 @@
       "registry",
       "evidence",
       "excuses",
+      "excuseMode",
       "deployMatch",
       "scanOnCommit",
       "screenCode",
