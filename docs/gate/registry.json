@@ -1271,6 +1271,57 @@
           }
         }
       ]
+    },
+    {
+      "id": "companions",
+      "title": "companions",
+      "value": "medium",
+      "groups": []
+    },
+    {
+      "id": "onerepo",
+      "title": "onerepo",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "onerepo",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "onerepo",
+              "title": "one gate serves one repo, and gate drop",
+              "functions": [
+                "repo.one",
+                "task.drop"
+              ],
+              "budget": 400000,
+              "budgetWhy": "edits to gate.mjs in five handlers plus checkFn, a new drop command, a new test file run from temp repos, README and docs; calls cost about 30k each at this context size",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/onerepo.test.mjs",
+                  "README.md",
+                  "docs/gate/IMPROVEMENTS.md",
+                  "docs/HANDOFF.md",
+                  "docs/gate/summaries/onerepo.md"
+                ],
+                "notes": "gate.mjs CLI handlers study, spec, criterion, set store paths in docs/gate/registry.json; checkFn is called by set, check and done; a new drop case edits the registry and state.active; could break: relative globs, approve-pack tests, existing registries with odd paths",
+                "at": "2026-12-14T13:03"
+              },
+              "status": "done"
+            }
+          ],
+          "plan": {
+            "budget": 400000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "Bash",
+              "Edit"
+            ]
+          }
+        }
+      ]
     }
   ],
   "functions": {
@@ -4942,6 +4993,84 @@
           "kind": "state",
           "text": "Given a state file saved with a byte-order mark When gate loads the repo Then it reads the file",
           "test": "node-test:test/deployclear.test.mjs::bom: a byte-order mark is read"
+        }
+      ]
+    },
+    "repo.one": {
+      "feature": "onerepo",
+      "title": "one gate serves one repo: paths outside the repo are refused",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "spec": "study files=, spec code=, set code= and criterion test= refuse any path outside the repo gate runs from; gate check lists any such path already in the registry",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given a project repo When spec, set, study or criterion names a file in another folder Then gate refuses by rule one-repo and stores nothing",
+          "test": "node-test:test/onerepo.test.mjs::one-repo: outside paths are refused and not stored"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given a project repo When the same commands name files inside it Then they are accepted as before",
+          "test": "node-test:test/onerepo.test.mjs::one-repo: inside paths are accepted"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given a registry that already holds an outside path When gate check runs Then the path is listed as a problem",
+          "test": "node-test:test/onerepo.test.mjs::one-repo: check lists an outside path already stored"
+        }
+      ]
+    },
+    "task.drop": {
+      "feature": "onerepo",
+      "title": "gate drop retires a task that never shipped",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "spec": "gate drop <task> why= removes a task, and its functions no other task uses, only when none of them is proven or shipped; it ends the task if active and logs the drop in excuses.log",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given an open task with nothing proven When gate drop runs with a reason Then the task and its own functions leave the registry, it is no longer active, and the drop is logged",
+          "test": "node-test:test/onerepo.test.mjs::drop: an unproven task is removed and logged"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given a task with a proven function When gate drop runs Then it is refused by rule drop and nothing changes",
+          "test": "node-test:test/onerepo.test.mjs::drop: a task with proven work is refused"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given no reason or a short one When gate drop runs Then it prints usage and changes nothing",
+          "test": "node-test:test/onerepo.test.mjs::drop: a reason is required"
         }
       ]
     }

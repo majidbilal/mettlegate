@@ -28,6 +28,7 @@
 //   gate start <task> | start adhoc "<reason>"  open a task (refused without a token plan); adhoc is logged
 //   gate set <fn> <status> [code=a,b]           move a function (and record the files that implement it); refused unless it checks out
 //   gate tests <pack> [since=<rev>]             test files to run first: the open task's, plus those changed since the last gate ship
+//   gate drop <task> why=".."                   retire a task with nothing proven or shipped (logged)
 //   gate merge <keep> <drop>                    join two tasks of a group (shared code/tests: one context load, one deploy)
 //   gate budget <task> <tokens>                 a token budget for one task; the stop hook flags overruns (group budget still applies)
 //   gate scaffold <fn>                          write failing test stubs for its criteria from the pack template
@@ -45,6 +46,13 @@
 //   gate allow <rule>                            owner, own terminal: lift one rule once for this repo and HEAD (30 min)
 //   gate excuses [--seen]                        gates an agent lifted that the owner has not seen / mark them seen
 //   gate left ok why="<reason>"                  acknowledge review findings left over 30 days ago (logged)
+//   gate deploy clear                           recheck the recorded deploy; clear it only if it was not one (logged)
+//   gate preflight | traps                      run the adapter's preflight checks / list known traps
+//   gate guide                                  every step from an empty repo to a finished task
+//   gate rule <id> block|rewrite|warn|observe|off [key=value]   set one rule's action and its numbers
+//   gate setup | profile <name> | config set <key> <value>   the setup questions, a profile, any other setting
+//   gate run | out | squeeze | learn | stats    token tools: run and save output, search it, what the rules save
+//   gate import guard [--write]                 map a Claude Guard config to gate rules
 //   gate watch                                  run the adapter's production checks after a deploy
 //   gate hub [--all] [--json]                   what needs action: work, tokens, release, review, production, connectors
 //   gate hook pre-edit|pre-bash|stop|session    Claude Code hooks (hook JSON on stdin)
@@ -68,7 +76,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.16.0';
+export const VERSION = '0.17.0';
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
 export const SCHEMA = 1;
@@ -371,6 +379,7 @@ export function checkFn(ctx, id, fn, status = fn.status, strict = false) {
   if (r < 0) return [`${id}: unknown status "${status}" (${STATUSES.join(', ')})`];
   if (!ctx.reg.features.some((f) => f.id === fn.feature)) p.push(fn.feature ? `${id}: feature "${fn.feature}" not in the registry` : `${id}: no "feature"; name the feature it belongs to`);
   if (!fn.title) p.push(`${id}: no title`);
+  const out = outsideRepo(ctx.R, fnPaths(fn)); if (out.length) p.push(`${id}: outside this repo (one gate serves one repo): ${out.join(', ')}`);
   p.push(...actorProblems(ctx, id, fn));
   if (r >= rank('specced')) {
     for (const k of ['perm', 'scope', 'spec']) if (!fn[k]) p.push(`${id}: specced needs "${k}"`);
@@ -1037,6 +1046,23 @@ export const PROOF_KINDS = {
 };
 const unq = (s) => String(s).trim().replace(/^(["'])(.*)\1$/, '$2');
 const inRepo = (R, p) => { const abs = resolve(R, unq(p)), rel = relative(R, abs); return p && !rel.startsWith('..') && !/^[a-z]:|^[\\/]/i.test(rel) ? abs : null; };
+// v0.17.0: one gate serves one repo. A path a command stores must be inside the repo gate runs from
+export const outsideRepo = (R, paths) => (paths || []).map((p) => String(p).trim()).filter((p) => p && !inRepo(R, p));
+const testFiles = (crits) => (crits || []).map((c) => parseTest(c.test)).filter((t) => t && t.pack !== L.APPROVE_PACK).map((t) => t.file);
+export const fnPaths = (fn) => [...new Set([...(fn.code || []), ...(fn.design ? [fn.design] : []), ...testFiles(fn.criteria)])];
+const oneRepo = (R, bad) => `refused by rule one-repo: ${bad.join(', ')} ${bad.length > 1 ? 'are' : 'is'} outside this repo (${norm(R)}). One gate serves one repo: run gate from the project that owns the file (gate init there first).\n  lift: none; use that project's own gate`;
+// gate drop (v0.17.0): a task with nothing proven or shipped leaves the registry with its own functions; the drop is logged
+export function dropTask(ctx, id, why, env = process.env) {
+  const x = groupOf(ctx.reg, id); if (!x) return { code: 1, out: 'unknown task ' + id };
+  if (taskDone(ctx, x.t)) return { code: 1, out: `refused by rule drop: ${id} is done.\n  lift: none; a done task stays in the record` };
+  const fns = x.t.functions || []; const kept = fns.filter((n) => rank(ctx.reg.functions[n]?.status) >= rank('proven'));
+  if (kept.length) return { code: 1, out: `refused by rule drop: ${kept.join(', ')} ${kept.length > 1 ? 'are' : 'is'} proven or shipped; only a task with nothing proven or shipped can be dropped.\n  lift: none; close it with gate done` };
+  const gone = fns.filter((n) => ctx.reg.functions[n] && !tasks(ctx.reg).some((y) => y.t.id !== id && (y.t.functions || []).includes(n)));
+  ctx.byAgent = !!agentRuntime(env); excuse(ctx, 'drop', `${id} (${gone.join(', ') || 'no functions'}): ${why}`);
+  gone.forEach((n) => delete ctx.reg.functions[n]); x.g.tasks = x.g.tasks.filter((t) => t.id !== id); writeJson(ctx.regPath, ctx.reg);
+  if (ctx.state.active?.id === id) { delete ctx.state.active; writeJson(ctx.statePath, ctx.state); }
+  return { code: 0, out: `dropped ${id}${gone.length ? ' and ' + gone.join(', ') : ''}; logged in excuses.log` };
+}
 // the cause and the proof items of an excuse text: "<rule>: <cause> proof: <check>; <check>"
 export function splitProof(text) {
   const i = String(text).search(/\bproofs?:\s*/i); if (i < 0) return { cause: String(text), items: [] };
@@ -2137,6 +2163,7 @@ export function main(argv) {
     case 'study': {
       const x = groupOf(ctx.reg, args[0]); const o = kv(args.slice(1));
       if (!x || !o.files || String(o.notes || '').trim().length < 20) { console.log('gate study <task> files=<glob,glob> notes="<who calls it, what data it moves, what could break; 20+ chars>"'); return 1; }
+      { const bad = outsideRepo(ctx.R, o.files.split(',')); if (bad.length) { console.log(oneRepo(ctx.R, bad)); return 1; } }
       x.t.study = { files: o.files.split(',').map((g) => g.trim()).filter(Boolean), notes: o.notes, at: new Date().toISOString().slice(0, 16) }; save();
       console.log(`studied ${x.t.id}: edits allowed in ${x.t.study.files.join(', ')}`);
       studyShapes(ctx.R, x.t.study.files, o.notes).forEach((l) => console.log('  shape: ' + l)); return 0;
@@ -2295,6 +2322,7 @@ export function main(argv) {
       const FIELDS = ['feature', 'title', 'actor', 'workspace', 'perm', 'scope', 'spec', 'route', ...LIST];
       const bad = Object.keys(o).filter((k) => !FIELDS.includes(k));
       if (!id || !Object.keys(o).length || bad.length) { console.log(`${bad.length ? 'unknown field(s): ' + bad.join(', ') + '\n' : ''}gate spec <fn> ${FIELDS.map((k) => k + '=').join(' ')} (lists comma-separated)`); return 1; }
+      { const bad = outsideRepo(ctx.R, String(o.code || '').split(',')); if (bad.length) { console.log(oneRepo(ctx.R, bad)); return 1; } }
       let f = ctx.reg.functions[id];
       if (!f) { if (!o.feature || !o.title) { console.log(`unknown function ${id}; give feature= and title= to add it`); return 1; } f = ctx.reg.functions[id] = { feature: o.feature, title: o.title, status: 'mapped' }; }
       // v0.10.0: a new feature named here is added too, as gate map does, so gate task can find it
@@ -2307,6 +2335,7 @@ export function main(argv) {
       const [id, ...rest] = args; const o = kv(rest); const f = ctx.reg.functions[id];
       const use = `gate criterion <fn> kind=<${KINDS.join('|')}> text="Given ... When ... Then ..." test=<pack>:<file>::<test name>`;
       if (!f) { console.log(`unknown function ${id}\n${use}`); return 1; }
+      { const bad = outsideRepo(ctx.R, testFiles([{ test: o.test }])); if (bad.length) { console.log(oneRepo(ctx.R, bad)); return 1; } }
       // v0.9.0: gate criterion <fn> <cN> [kind= text= test=] changes one, gate criterion <fn> <cN> drop removes it; its proof
       // is keyed by the criterion's text, so a changed criterion must be proven again
       if (/^c\d+$/.test(rest[0] || '')) {
@@ -2377,6 +2406,11 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
       const [id, ...rest] = args; const r = approve(ctx, id, rest.find((w) => /^c\d+$/.test(w)), kv(rest).by, !!process.stdin.isTTY);
       if (r.error) { console.log(r.error); return 1; } save(); console.log(r.text); return 0;
     }
+    case 'drop': {
+      const o = kv(args.slice(1));
+      if (!args[0] || String(o.why || '').trim().length < 20) { console.log('gate drop <task> why="<why it never ships, 20+ chars>"   retire a task with nothing proven or shipped (logged)'); return 1; }
+      const r = dropTask(ctx, args[0], o.why); console.log(r.out); return r.code;
+    }
     case 'merge': {
       const e = merge(ctx, args[0], args[1]); if (e) { console.log(e); return 1; }
       save(); console.log(`merged ${args[1]} into ${args[0]}`); return 0;
@@ -2426,7 +2460,8 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
     }
     case 'set': {
       const [id, st] = args; const fn = ctx.reg.functions[id]; if (!fn) { console.log('unknown function ' + id); return 1; }
-      const o = kv(args.slice(2)); if (o.code) fn.code = [...new Set([...(fn.code || []), ...o.code.split(',').map((c) => c.trim()).filter(Boolean)])];
+      const o = kv(args.slice(2)); { const bad = outsideRepo(ctx.R, String(o.code || '').split(',')); if (bad.length) { console.log(oneRepo(ctx.R, bad)); return 1; } }
+      if (o.code) fn.code = [...new Set([...(fn.code || []), ...o.code.split(',').map((c) => c.trim()).filter(Boolean)])];
       if (rank(st) >= rank('proven')) { console.log('proven comes only from gate prove, shipped only from gate ship after a deploy'); return 1; }
       const p = checkFn(ctx, id, fn, st); if (p.length) { p.forEach((x) => console.log('  ' + x)); return 1; }
       fn.status = st; save(); console.log(`${id}: ${st}`); return 0;
