@@ -24,3 +24,14 @@ The audit ran on the 26 files `npm pack` lists from a clean export of tag v0.13.
 | 3 Production | Pass. There are no install or postinstall scripts and no dependencies. Child processes have timeouts. | package.json scripts holds only test |
 | 4 Auth, payments, input | Not applicable: no accounts, payments or server. Hook input is JSON from the local agent, read and never evaluated. There is no eval or new Function. | gate.mjs hook dispatch |
 | 5 Attacker review | Pass with a note. `shell: true` runs only commands the repo owner configured: pack test commands, gate.json checks and routines. This is the same trust as `npm test` in a cloned repo, so do not run gate prove in a repo you don't trust. No input from a hook payload reaches a shell. The tokens rewrite wraps the agent's own command, which the agent was already going to run. | gate.mjs:774, 869, 1319, 1488, 1522, 1551, 1749; tokens.mjs:119 |
+
+## 2026-12-14: 0.15.0 (covers 0.14.0 and 0.15.0; 0.14.0 was never on npm)
+The audit ran on the 27 files `npm pack` lists from a clean export of tag v0.15.0, and on the code diff from v0.13.0.
+
+| Check | Result | Where |
+|---|---|---|
+| 1 Secrets | Pass. The only key-shaped strings are the redaction patterns. No env values, keys or owner paths. The author name and email in package.json are the same public ones as on 0.13.0. | gate.mjs:907, tokens.mjs:37, package.json author |
+| 2 Personal data flow | Pass. Still no network code. New local files only: `grants.json` (repo, rule, HEAD, time of an owner grant) and `hooked.json` (which agents have hooks), both under ~/.claude/gate. The excuse log marks who skipped a gate (agent or owner) in the repo's own docs/gate. | gate.mjs allow(), noteHooked() |
+| 3 Production | Pass. No install or postinstall scripts, no dependencies; scripts holds only test. | package.json |
+| 4 Auth, payments, input | Not applicable: no accounts, payments or server. No eval or new Function. `gate allow` needs an interactive terminal outside an agent and the typed rule id; it is a speed bump against agents, not an authentication. | gate.mjs allow() |
+| 5 Attacker review | Pass with a note. No new `shell: true` since 0.13.0; the one new child process is `git merge-base` with fixed arguments. The self-guard and agent detection read hook input and env vars only; an agent that edits files outside its hooks (or a runtime that hides its env marker) can still get past them, so they raise the cost of tampering, not make it impossible. The 0.13.0 note on `shell: true` still holds. | gate.mjs selfGuard(), agentRuntime(), ledger merge-base |
