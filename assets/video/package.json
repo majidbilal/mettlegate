@@ -1,0 +1,10 @@
+{
+  "name": "mettlegate-video",
+  "private": true,
+  "type": "module",
+  "description": "Builds the how-it-works video. Not part of the npm package.",
+  "devDependencies": {
+    "playwright": "^1.66.0",
+    "three": "^0.187.0"
+  }
+}
