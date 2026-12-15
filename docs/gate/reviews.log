@@ -18,3 +18,5 @@
 2026-12-15T04:02 4cc2228 [18 720 +] self-review: 1 found, 1 fixed; decay: narration.py names a private local folder, so it stays out of the repo; the MP4 and m4a add about 14 MB to clone size, and each re-render adds another copy to history
 2026-12-15T04:02 7163618 [1 2 +] self-review: 0 found, 0 fixed; decay: docs-only: one review log line; reviews.log grows one line a push
 2026-12-15T04:07 5c7612e [2 27 +] self-review: 1 found, 1 fixed; decay: docs-only: the tools list goes stale when a tool is added without a row; the stop hook asks for a row on each package change
+2026-12-15T04:07 d5a0b44 [1 2 +] self-review: 0 found, 0 fixed; decay: docs-only: one review log line; reviews.log grows one line a push
+2026-12-15T05:16 22f22d6 [2 37 + 1 -] self-review: 1 found, 1 fixed; decay: README test count was stale (232, now 235); checked anchors #stacks and #other-agents resolve
