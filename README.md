@@ -546,7 +546,40 @@ Remove the hook entries whose command contains `gate.mjs" hook` from `~/.claude/
 
 ## Status
 
-Version 0.17.0. Early. Its predecessor gates the author's own projects every day. 232 tests: `npm test`.
+Version 0.17.0. Early. Its predecessor gates the author's own projects every day. 235 tests: `npm test`.
+
+## Contributing
+
+Contributions are welcome, small or large. A bug fix needs no permission: just send it. For a bigger change, open an
+[issue](https://github.com/majidbilal/mettlegate/issues) first, so we can agree on the shape before you spend time on
+it.
+
+**Good places to start**
+
+- **A pack for your stack** (Rails, .NET, PHP, Rust, anything): copy `packs/_template/pack.json`, fill in where the code
+  and tests live and how to run them. See [Stacks](#stacks).
+- **Hooks for another coding agent**: see [Other agents](#other-agents-gemini-cli-codex-antigravity).
+- **A bug report**: what you ran, what you expected, what happened, and the output of `gate status`. Remove secrets and
+  personal data first.
+- **Docs**: anything in this README that confused you is worth fixing.
+
+**How to send a change**
+
+1. Fork the repo and clone your fork. You need Node 20.15 or newer. There is nothing to install: mettlegate has no
+   dependencies.
+2. Make a branch: `git checkout -b my-change`.
+3. Make your change, and add a test for it in `test/`.
+4. Run `npm test`. Every test must pass.
+5. Open a pull request. Say what changed, why, and how you tested it.
+
+**What gets a pull request merged**
+
+- One change per pull request.
+- All tests pass, and new behaviour has its own test.
+- No new dependencies, unless there is truly no other way.
+- Plain words in code comments, messages and docs.
+
+By contributing, you agree that your work is released under the MIT license.
 
 ## License
 
