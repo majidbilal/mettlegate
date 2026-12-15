@@ -6,6 +6,11 @@
 
 **Your AI coding agent says "done, all tests pass". mettlegate makes it prove it.**
 
+<p align="center">
+  <a href="assets/video/mettlegate-how-it-works.mp4"><img src="assets/video/poster.png" alt="How it works, a 72-second narrated video: proof before done, no way around the gates, only you can skip one, token control, and shipping with a review and a security audit. Click to play." width="720"></a><br>
+  <sub>How it works in 72 seconds, narrated, with captions. Every claim in it cites a proven function; <code>test/media.test.mjs</code> checks that.</sub>
+</p>
+
 mettlegate (command: `gate`) plugs into Claude Code as hooks. It sits between the agent and your repository, and it refuses
 an edit, commit, push or deploy until the work behind it is real: planned, understood, tested on actual output, reviewed
 and checked for security. No server, no account, no dependencies. One Node file.

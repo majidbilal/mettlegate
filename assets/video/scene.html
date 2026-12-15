@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mettlegate: how it works</title>
+<style>
+  :root { --bg: #0b0f14; --text: #eef2f5; --muted: #aab4bf; --amber: #f0c45a; --red: #ff5d6c; --green: #3ddc97; --cyan: #5ad1ff; --gold: #ffcf5a; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body { font-family: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif; color: var(--text); }
+  #stage { position: relative; width: 1920px; height: 1080px; }
+  canvas { display: block; position: absolute; inset: 0; }
+  .ui { position: absolute; inset: 0; pointer-events: none; }
+  .panel { position: absolute; left: 96px; bottom: 88px; max-width: 1100px; }
+  .kicker { font-size: 1.5rem; letter-spacing: .18em; text-transform: uppercase; color: var(--cyan); font-weight: 600; }
+  .title { font-size: 4rem; line-height: 1.1; font-weight: 700; margin: 14px 0 16px; text-shadow: 0 4px 30px rgba(0,0,0,.6); }
+  .caption { font-size: 1.85rem; line-height: 1.5; color: var(--muted); max-width: 1000px; }
+  .label { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-size: 1.45rem; font-weight: 600;
+           padding: 10px 18px; border-radius: 999px; background: rgba(10,14,20,.78); border: 2px solid var(--line, #4a5562);
+           box-shadow: 0 0 24px color-mix(in srgb, var(--line, #4a5562) 45%, transparent); }
+  .label code, .mono { font-family: "Cascadia Mono", Consolas, monospace; font-weight: 500; }
+  .label small { display: block; font-size: 1.1rem; font-weight: 500; color: var(--muted); margin-top: 2px; }
+  .bubble { border-radius: 18px; font-size: 1.7rem; }
+  .list { position: absolute; right: 120px; top: 250px; font-size: 1.7rem; line-height: 2.1; }
+  .list div { display: flex; gap: 16px; align-items: center; }
+  .tick { width: 40px; height: 40px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--green); color: #07120d; font-weight: 800; }
+  .end { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+  .end h1 { font-size: 8rem; margin: 0; letter-spacing: -.02em; background: linear-gradient(90deg, #5ad1ff, #3ddc97 55%, #ffcf5a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .end p { font-size: 2.2rem; color: var(--muted); margin: 18px 0 0; }
+  .end .cmd { margin-top: 36px; font-size: 2rem; padding: 16px 32px; border-radius: 14px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.16); color: var(--text); display: inline-block; }
+  .vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(0,0,0,.55)); }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="stage">
+  <div class="vignette"></div>
+  <div class="ui" id="ui"></div>
+</div>
+<script type="module" src="./scene.js"></script>
+</body>
+</html>

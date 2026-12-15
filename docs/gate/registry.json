@@ -1322,6 +1322,68 @@
           }
         }
       ]
+    },
+    {
+      "id": "media",
+      "title": "media",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "media",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "video",
+              "title": "Three.js video of the proven strengths",
+              "functions": [
+                "media.claims"
+              ],
+              "budget": 900000,
+              "study": {
+                "files": [
+                  "assets/video/*",
+                  "README.md",
+                  "test/media.test.mjs"
+                ],
+                "notes": "scenes.mjs: scene claims with registry fn ids; claims.mjs checks them against registry.json; scene.html: three.js page drawing time t; render3d.mjs: playwright frames + ffmpeg mp4; README poster.png links to the mp4",
+                "at": "2026-12-14T13:32"
+              },
+              "status": "done",
+              "raises": 1,
+              "budget0": 700000,
+              "budgetWhy": "each call costs about 14k at a 140k context, and the scene needed three still-render rounds (bloom, wall facing, token colors) plus two summary-length retries; only close and commit remain"
+            },
+            {
+              "id": "voice",
+              "title": "Narrated video, natural robot walk, clearer look",
+              "functions": [
+                "media.claims"
+              ],
+              "study": {
+                "files": [
+                  "assets/video/*",
+                  "README.md",
+                  "test/media.test.mjs"
+                ],
+                "notes": "narration.py (Fish Audio s2.1-pro-free, key from CashBook .env by name) makes one continuous take; scenes retimed to the voice; robot walk and bloom fixed in scene.js; render3d.mjs muxes the audio",
+                "at": "2026-12-14T15:14"
+              },
+              "budget": 700000,
+              "status": "done"
+            }
+          ],
+          "plan": {
+            "budget": 1400000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "Bash",
+              "Edit",
+              "Write"
+            ]
+          }
+        }
+      ]
     }
   ],
   "functions": {
@@ -5072,6 +5134,46 @@
           "text": "Given no reason or a short one When gate drop runs Then it prints usage and changes nothing",
           "test": "node-test:test/onerepo.test.mjs::drop: a reason is required"
         }
+      ]
+    },
+    "media.claims": {
+      "feature": "media",
+      "title": "every claim in the video cites a proven function",
+      "status": "proven",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given the video scenes When the claim check runs Then every claim cites a function that is proven in the registry",
+          "test": "node-test:test/media.test.mjs::media: every scene claim cites a proven function"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given a claim citing an unknown or unproven function When the claim check runs Then it fails and names that function",
+          "test": "node-test:test/media.test.mjs::media: an unproven claim is refused"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given the README When it is checked Then its video poster exists and links to a video file that exists",
+          "test": "node-test:test/media.test.mjs::media: README poster links to the video"
+        }
+      ],
+      "actor": "Developer",
+      "workspace": "terminal",
+      "packs": [
+        "node-test"
+      ],
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "spec": "A scene in the how-it-works video may only state what a proven registry function backs; claims.mjs checks each cited id against docs/gate/registry.json",
+      "code": [
+        "assets/video/claims.mjs",
+        "assets/video/scenes.mjs"
       ]
     }
   },
