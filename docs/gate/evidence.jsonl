@@ -6962,3 +6962,6 @@
 {"fn":"media.claims","c":"c1","ch":"0a103ddc","h":"bac59203835f6924","pack":"node-test","ok":true}
 {"fn":"media.claims","c":"c2","ch":"f244e970","h":"bac59203835f6924","pack":"node-test","ok":true}
 {"fn":"media.claims","c":"c3","ch":"71d8e565","h":"bac59203835f6924","pack":"node-test","ok":true}
+{"fn":"media.claims","c":"c1","ch":"0a103ddc","h":"34bdfa1d15ad4463","pack":"node-test","ok":true}
+{"fn":"media.claims","c":"c2","ch":"f244e970","h":"34bdfa1d15ad4463","pack":"node-test","ok":true}
+{"fn":"media.claims","c":"c3","ch":"71d8e565","h":"34bdfa1d15ad4463","pack":"node-test","ok":true}
