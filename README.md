@@ -56,7 +56,7 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.17.0 (`gate --version`); 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.18.0 (`gate --version`); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
 (see [Other agents](#other-agents-gemini-cli-codex-antigravity)).
 
 ```bash
@@ -336,11 +336,32 @@ gate allow push.review
 You type the rule name to confirm. The skip then works once, for this repo and the current commit, within 30 minutes.
 It does not work when run inside an agent or without a terminal. A repo's own config cannot switch owner mode off.
 
+In owner mode a `gate-ok:` (or `fw-ok:`) marker on a source line lifts a scan rule only after you approved that exact
+line (0.18.0). Run `gate allow lines` in your own terminal: it lists each marker line not yet approved and you type
+`approve N`. A changed line needs approving again. Approvals live in `~/.claude/gate/approved-lines.json`.
+
 An agent also cannot switch gate off. It may not write gate's state or the owner's grants, remove gate's hooks from an
 agent's settings, or uninstall gate. A push is refused if an agent's hooks were removed since `gate install`.
 
 `gate hub` counts excuses per check, not across the repo. A check skipped 3 or more times in a week, or 4 or more times
 in 30 days, is flagged by name: that check or its test needs fixing. A task that needed 3 or more skips is flagged too.
+
+## Audit findings (0.18.0)
+
+An audit, a QA run or a review finds flaws. They are tracked by the gate, not in a loose notes file:
+
+```
+gate finding add j-save-bill sev=high src="write journeys 2026-12-10" text="Save on Add bill does nothing"
+gate findings
+gate finding fix j-save-bill proof='output "journey save-bill passed"'
+```
+
+A finding belongs to a task: the open one, or `task=<id>` for a planned one (`gate finding move` hands it on).
+`gate done` is refused while the task has an open finding. A push is refused while any open finding has no open task to
+fix it, and a deploy also while any `high` finding is open. A finding closes only on proof the gate checks (the same checks
+as a skip). `gate finding reopen <id> why=...` opens it again. Calling a finding "not a flaw" is the owner's call: `gate
+finding drop <id> why=...` works only in your own terminal, typing the id. The log is `<docs>/findings.jsonl`, append-only,
+and an agent may not write it by hand.
 
 ## What else the hub flags over time
 
@@ -471,6 +492,9 @@ file that writes code is not seen.
 | `gate rules [test]` | List every rule with its action and the layer that set it / test repo rules against their fixtures |
 | `gate rules <rule>` | One rule: what it checks, its action, and where gate.mjs applies it |
 | `gate allow <rule>` | Owner only, in your own terminal: lift one rule once for this repo and commit (30 minutes) |
+| `gate allow lines` | Owner only, in your own terminal: approve the `gate-ok:` marker lines (owner mode) |
+| `gate finding add\|fix\|move\|reopen\|drop <id> ...` | Track an audit finding until proof closes it (drop: owner only) |
+| `gate findings [--all]` | List open findings (or all) |
 | `gate excuses [--seen]` | Gates an agent skipped that you have not seen yet / mark them seen |
 | `gate rule <id> block\|rewrite\|warn\|observe\|off [key=value]` | Set one rule's action, and its numbers |
 | `gate setup [--yes] [--profile p] [--tokens on\|watch] [--budget day=3M]` | Ask the setup questions again (hooks untouched) |
@@ -546,7 +570,7 @@ Remove the hook entries whose command contains `gate.mjs" hook` from `~/.claude/
 
 ## Status
 
-Version 0.17.0. Early. Its predecessor gates the author's own projects every day. 235 tests: `npm test`.
+Version 0.18.0. Early. Its predecessor gates the author's own projects every day. 243 tests: `npm test`.
 
 ## Contributing
 

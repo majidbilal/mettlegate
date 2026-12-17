@@ -45,6 +45,9 @@
 //   gate rules <rule>                            one rule: what it checks, its action, where gate.mjs applies it
 //   gate allow <rule>                            owner, own terminal: lift one rule once for this repo and HEAD (30 min)
 //   gate excuses [--seen]                        gates an agent lifted that the owner has not seen / mark them seen
+//   gate finding add|fix|move|drop|reopen <id> ..  audit findings: owned by a task, closed on checked proof, dropped by the owner only
+//   gate findings [--all]                        the open findings (all: closed ones too)
+//   gate allow lines                             owner, own terminal: approve the gate-ok: marker lines a scan honours in owner mode
 //   gate left ok why="<reason>"                  acknowledge review findings left over 30 days ago (logged)
 //   gate deploy clear                           recheck the recorded deploy; clear it only if it was not one (logged)
 //   gate preflight | traps                      run the adapter's preflight checks / list known traps
@@ -76,7 +79,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.17.0';
+export const VERSION = '0.18.0';
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
 export const SCHEMA = 1;
@@ -874,11 +877,12 @@ jobs:
 }
 
 // ---------- security scanners ----------
-function rulesScan(ctx, pack) {
+export function rulesScan(ctx, pack) {
   const hits = [];
   for (const f of listFiles(ctx.R, pack.codeGlobs, pack.ignoreGlobs)) {
     const lines = readFileSync(join(ctx.R, f), 'utf8').split('\n');
-    lines.forEach((l, i) => { if (l.includes('gate-ok:') || l.includes('fw-ok:')) return; for (const r of pack.rules || []) if (new RegExp(r.re).test(l)) hits.push(`${f}:${i + 1} ${r.msg}`); });
+    lines.forEach((l, i) => { const mark = l.includes('gate-ok:') || l.includes('fw-ok:'); if (mark && lineApproved(ctx, f, l)) return;
+      for (const r of pack.rules || []) if (new RegExp(r.re).test(l)) hits.push(`${f}:${i + 1} ${r.msg}${mark ? ' (its marker is not approved: the owner runs gate allow lines)' : ''}`); });
   }
   return hits;
 }
@@ -1174,7 +1178,7 @@ export function useGrant(ctx, id, now = Date.now()) {
 }
 // ---------- self-guard (v0.15.0) ----------
 // an agent may not write gate's state or the owner's grants, take gate's hooks out of an agent's settings, or uninstall gate
-const GUARDED = /\/\.claude\/(?:gate|fw)\/(?!packs\/)/i;
+const GUARDED = /\/\.claude\/(?:gate|fw)\/(?!packs\/)|\/findings\.jsonl$/i;
 const HOOK_FILE = /\/(?:\.claude\/settings(?:\.local)?\.json|\.gemini\/settings\.json|\.gemini\/config\/hooks\.json|\.codex\/hooks\.json)$/i;
 const hookCount = (s) => (String(s || '').match(/(?:fw|gate)\.mjs\\?"? hook /g) || []).length;
 function removesHooks(which, abs, ti) {
@@ -1242,7 +1246,7 @@ export const RULES = [
   ['edit.spec', 'the open task\'s functions are specced before code'], ['edit.study', 'a task is studied before its first code edit'],
   ['edit.design', 'screens come after design'], ['commit.secrets', 'no secrets in a commit (SECURITY_OK only)'],
   ['commit.handoff', 'a commit updates the handoff file'], ['ship.registry', 'the registry checks out'], ['ship.proof', 'statuses are backed by proof'],
-  ['push.review', 'a push needs a review of HEAD'], ['push.hooks', 'a push needs gate\'s hooks still in every agent it was installed for'], ['push.protect', 'team mode: no push to a protected branch'], ['push.open-task', 'a push closes the open task first'],
+  ['push.review', 'a push needs a review of HEAD'], ['push.findings', 'every open finding has an open task to fix it'], ['ship.findings', 'a deploy has no open high finding and none without a task'], ['push.hooks', 'a push needs gate\'s hooks still in every agent it was installed for'], ['push.protect', 'team mode: no push to a protected branch'], ['push.open-task', 'a push closes the open task first'],
   ['ship.standards', 'project standards pass before a push or deploy'], ['ship.scan', 'the packs\' security scanners pass'],
   ['deploy.uncommitted', 'a deploy ships committed code only'], ['deploy.preflight', 'the adapter\'s preflight checks pass before a deploy'],
   ['deploy.audit', 'the five security checks are current before a deploy (SECURITY_OK only)'],
@@ -1638,6 +1642,7 @@ export function preBash(ctx, input) {
     const mh = missingHooks(); if (mh.length) p.push(...keep('push.hooks', [`gate's hooks are missing for ${mh.join(', ')}: the owner runs gate install --agent=<agent> again, or says why they were removed`])); const pr = protectProblem(ctx, cmd); if (pr) p.push(...keep('push.protect', [pr]));
     // v0.8.3: a push ships closed work; an open task would keep charging its budget after the work is out
     const o = ctx.state.active; if (o) p.push(...keep('push.open-task', [`task ${o.id} is still open: close it first (summary in ${LO(ctx).docs}/summaries/, then gate done)`])); }
+  if (push || deploy) { const fp = findingProblems(ctx, deploy); if (fp.length) p.push(...keep(deploy ? 'ship.findings' : 'push.findings', fp)); }
   if (!p.length && (push || deploy)) p.push(...keep('ship.standards', standardsProblems(ctx, true)));
   if (!p.length && (deploy || (commit && ctx.adapter.scanOnCommit !== false))) p.push(...keep('ship.scan', scan(ctx, deploy ? 'ship' : 'commit')));
   if (!p.length) return shipped(null);
@@ -1796,6 +1801,107 @@ export function leftFindings(ctx, now = Date.now()) {
   const cut = new Date(now - 30 * 86400000).toISOString().slice(0, 16); const seen = ctx.state.leftSeen || '';
   return readLog(p).filter((l) => l.slice(0, 16) < cut && l.slice(0, 16) > seen && l.includes('; left: ')).map((l) => l.split('; left: ')[1].split('; decay: ')[0]);
 }
+// ---------- audit findings (v0.18.0, owner 2026-12-17) ----------
+// What an audit, QA run or review turns up is a finding the gate tracks, not a line in a document: it belongs to a task,
+// gate done refuses while that task has one open, a push or deploy refuses one with no open task to fix it, and it closes
+// only on proof the gate checks itself (a test's output in this session, a file that changed). Dropping one as not a flaw
+// is the owner's call at their own terminal. The log is append-only lines (merge=union), folded in order.
+export const FINDING_SEV = ['high', 'normal', 'low'];
+export const findingsPath = (ctx) => join(ctx.R, LO(ctx).docs, 'findings.jsonl');
+export function findings(ctx) {
+  const out = {};
+  for (const l of readLines(findingsPath(ctx))) { let e; try { e = JSON.parse(l); } catch { continue; } if (!e?.id) continue;
+    if (e.op === 'add' && !out[e.id]) out[e.id] = { id: e.id, sev: e.sev, src: e.src, text: e.text, task: e.task, at: e.at, status: 'open' };
+    else if (out[e.id] && e.op === 'move') out[e.id].task = e.task;
+    else if (out[e.id] && (e.op === 'fix' || e.op === 'drop')) Object.assign(out[e.id], { status: e.op === 'fix' ? 'fixed' : 'dropped', closedAt: e.at, proof: e.proof, why: e.why, by: e.by });
+    else if (out[e.id] && e.op === 'reopen') Object.assign(out[e.id], { status: 'open', why: e.why }); }
+  return out;
+}
+export const openFindings = (ctx) => Object.values(findings(ctx)).filter((f) => f.status === 'open');
+// the task a new finding belongs to: the open task (an ad hoc one by its start time, so the next ad hoc task is not it)
+export const taskKey = (a) => (a ? (a.id === 'adhoc' ? `adhoc@${a.at}` : a.id) : null);
+function logFinding(ctx, e) { const p = findingsPath(ctx); mkdirSync(dirname(p), { recursive: true });
+  appendFileSync(p, JSON.stringify({ at: new Date().toISOString().slice(0, 16), ...e }) + '\n'); ensureAttrs(ctx.R, LO(ctx).docs); }
+// a finding is owned while its task is the open one or a registry task not done yet
+export function findingOwned(ctx, f) {
+  if (f.task && f.task === taskKey(ctx.state.active)) return true;
+  const x = f.task && !f.task.startsWith('adhoc@') ? groupOf(ctx.reg, f.task) : null; return !!(x && !taskDone(ctx, x.t));
+}
+// push: every open finding has a task that will fix it; deploy: and no high one is open
+export function findingProblems(ctx, deploy = false) {
+  const p = [];
+  for (const f of openFindings(ctx)) {
+    if (!findingOwned(ctx, f)) p.push(`finding ${f.id} (${f.sev}) is open with no open task to fix it (its task ${f.task || 'none'} is closed): gate finding move ${f.id} task=<planned task>, or fix it`);
+    else if (deploy && f.sev === 'high') p.push(`finding ${f.id} (high) is open: fix it before a deploy (gate finding fix ${f.id} proof="<check>")`);
+  }
+  return p;
+}
+// the owner, at their own terminal (never inside a coding agent): the same test gate allow uses
+export function ownerAtTerminal({ tty = !!process.stdin.isTTY, env = process.env } = {}) {
+  if (!tty) return 'needs the owner at an interactive terminal; nothing was written';
+  const ag = agentRuntime(env); return ag ? `refused: it is running inside a coding agent (${ag} is set); the owner runs it in their own terminal` : null;
+}
+export function findingCmd(ctx, args, { tty = !!process.stdin.isTTY, env = process.env, typed = null, transcript = undefined } = {}) {
+  const [op, id, ...rest] = args; const o = kv(rest); const all = findings(ctx); const f = all[id]; const by = whoSlug(excuseOwner(ctx));
+  const use = 'gate finding add <id> sev=high|normal|low src="<audit or run>" text="<what is wrong>" [task=<task>]\n  gate finding fix <id> proof="<check>; <check>"   (checks: ' + Object.keys(PROOF_KINDS).join(', ') + ')\n  gate finding move <id> task=<task>\n  gate finding drop <id> why="<why it is not a flaw>"   (owner, own terminal)\n  gate finding reopen <id> why="<what came back>"\n  gate findings [--all]';
+  if (op === 'add') {
+    if (!id || !/^[\w.-]{2,60}$/.test(id)) return { code: 1, out: 'a finding id is 2-60 letters, digits, dot, dash or underscore\n' + use };
+    if (f) return { code: 1, out: `finding ${id} exists (${f.status})` };
+    if (!FINDING_SEV.includes(o.sev)) return { code: 1, out: `sev= is one of ${FINDING_SEV.join(', ')}` };
+    if (String(o.text || '').trim().length < 12 || !String(o.src || '').trim()) return { code: 1, out: 'give src= (which audit or run found it) and text= (what is wrong, 12+ characters)' };
+    const task = o.task || taskKey(ctx.state.active);
+    if (!task) return { code: 1, out: 'no open task: open the task doing the audit first (gate start), or name one with task=<task>' };
+    if (o.task && !groupOf(ctx.reg, o.task)) return { code: 1, out: `task ${o.task} is not in the registry` };
+    logFinding(ctx, { op: 'add', id, sev: o.sev, src: String(o.src).slice(0, 120), text: String(o.text).replace(/\s+/g, ' ').slice(0, 300), task, by });
+    return { code: 0, out: `finding ${id} (${o.sev}) open, owned by ${task}` };
+  }
+  if (!['fix', 'move', 'drop', 'reopen'].includes(op)) return { code: 1, out: use };
+  if (!f) return { code: 1, out: `no finding ${id || ''} (gate findings lists them)` };
+  if (op === 'reopen') { if (f.status === 'open') return { code: 1, out: `finding ${id} is open` };
+    if (String(o.why || '').trim().length < 8) return { code: 1, out: 'gate finding reopen <id> why="<what came back>"' };
+    logFinding(ctx, { op: 'reopen', id, why: o.why, by }); return { code: 0, out: `finding ${id} open again` }; }
+  if (f.status !== 'open') return { code: 1, out: `finding ${id} is ${f.status}` };
+  if (op === 'move') { if (!o.task || !groupOf(ctx.reg, o.task)) return { code: 1, out: 'gate finding move <id> task=<a task in the registry>' };
+    const x = groupOf(ctx.reg, o.task); if (taskDone(ctx, x.t)) return { code: 1, out: `task ${o.task} is done; give the finding to a task still open` };
+    logFinding(ctx, { op: 'move', id, task: o.task, by }); return { code: 0, out: `finding ${id} now owned by ${o.task}` }; }
+  if (op === 'fix') {
+    const items = splitProof('proof: ' + String(o.proof || '')).items;
+    if (!items.length) return { code: 1, out: `gate finding fix ${id} proof="<check>; <check>": what shows it is fixed, checked by the gate (${Object.keys(PROOF_KINDS).join(', ')}); a test's output is the usual one: output "<a line the passing run printed>"` };
+    const res = checkProofs(ctx.R, items, transcript === undefined ? currentTranscript(ctx.R) : transcript), bad = res.filter((r) => r.why);
+    if (bad.length) return { code: 1, out: `finding ${id} not closed: ${bad.map((r) => `"${r.it}" does not hold: ${r.why}`).join('; ')}` };
+    logFinding(ctx, { op: 'fix', id, proof: items.join('; ').slice(0, 300), by }); return { code: 0, out: `finding ${id} fixed (proof checked: ${items.length})` };
+  }
+  // drop: calling a finding no flaw is a skip, so only the owner may do it
+  const no = ownerAtTerminal({ tty, env }); if (no) return { code: 1, out: `gate finding drop ${no}. Explain to the owner why ${id} is not a flaw and ask them to run: gate finding drop ${id} why="<reason>"` };
+  if (String(o.why || '').trim().length < 12) return { code: 1, out: 'gate finding drop <id> why="<why it is not a flaw, 12+ characters>"' };
+  const t = typed ?? askLine(`Type the finding id to drop ${id} as not a flaw:`, '');
+  if (String(t).trim() !== id) return { code: 1, out: 'the typed id does not match; nothing was written' };
+  logFinding(ctx, { op: 'drop', id, why: String(o.why).slice(0, 300), by: 'owner' }); return { code: 0, out: `finding ${id} dropped by the owner` };
+}
+export function findingsList(ctx, all = false) {
+  const list = Object.values(findings(ctx)).filter((f) => all || f.status === 'open');
+  list.sort((a, b) => FINDING_SEV.indexOf(a.sev) - FINDING_SEV.indexOf(b.sev) || String(a.at).localeCompare(String(b.at)));
+  return list.map((f) => `${f.id} [${f.sev}${f.status === 'open' ? '' : ', ' + f.status}] ${f.text} (src ${f.src}; task ${f.task}${f.status === 'open' && !findingOwned(ctx, f) ? ', unowned' : ''})`);
+}
+// v0.18.0: in owner mode a scan marker (gate-ok:, fw-ok:) on a line lifts a rule only when the owner approved that line
+export const LINE_GRANTS = () => join(HOME_GATE, 'approved-lines.json');
+export const lineKey = (R, file, text) => createHash('sha1').update(`${norm(R)}|${file}|${String(text).trim()}`).digest('hex').slice(0, 16);
+export const lineApproved = (ctx, file, text) => excuseMode(ctx) !== 'owner' || readJson(LINE_GRANTS(), []).some((g) => g.key === lineKey(ctx.R, file, text));
+export function markerLines(ctx) {
+  const out = []; for (const pack of Object.values(ctx.packs)) for (const f of listFiles(ctx.R, pack.codeGlobs, pack.ignoreGlobs)) {
+    readFileSync(join(ctx.R, f), 'utf8').split('\n').forEach((l, i) => { if (l.includes('gate-ok:') || l.includes('fw-ok:')) out.push({ file: f, line: i + 1, text: l }); }); }
+  return out;
+}
+export function allowLines(ctx, { tty = !!process.stdin.isTTY, env = process.env, typed = null } = {}) {
+  const no = ownerAtTerminal({ tty, env }); if (no) return { error: `gate allow lines ${no}` };
+  const g = readJson(LINE_GRANTS(), []), have = new Set(g.map((x) => x.key));
+  const todo = markerLines(ctx).filter((m) => !have.has(lineKey(ctx.R, m.file, m.text)));
+  if (!todo.length) return { ok: 'every marker line here is approved' };
+  const t = typed ?? askLine(`${todo.map((m) => `${m.file}:${m.line} ${m.text.trim().slice(0, 140)}`).join('\n')}\nType "approve ${todo.length}" to let these ${todo.length} line(s) lift the scan rules they name:`, '');
+  if (String(t).trim() !== `approve ${todo.length}`) return { error: 'the typed words do not match; nothing was written' };
+  for (const m of todo) g.push({ repo: norm(ctx.R), file: m.file, key: lineKey(ctx.R, m.file, m.text), at: new Date().toISOString().slice(0, 16) });
+  mkdirSync(HOME_GATE, { recursive: true }); writeJson(LINE_GRANTS(), g); return { ok: `${todo.length} marker line(s) approved for ${basename(ctx.R)}` };
+}
 export function projectStatus(ctx, now = Date.now()) {
   const fns = Object.values(ctx.reg.functions); const counts = Object.fromEntries(STATUSES.map((s) => [s, fns.filter((f) => f.status === s).length]));
   const a = ctx.state.active; const n = next(ctx); const L = ledger(ctx);
@@ -1816,6 +1922,7 @@ export function projectStatus(ctx, now = Date.now()) {
     audit: auditProblem(ctx, now) || 'current', excusesWeek: excuses.length, excusesByCheck: excuseCounts(excuses), excusesByCheck30: excuseCounts(excuses30), lastExcuse: excuses.at(-1) || null,
     mode: teamMode(ctx) ? 'team' : 'solo', claims: teamMode(ctx) ? claims(ctx) : [], unreviewed, handoffFile: hfile, handoffDays: hp && existsSync(hp) ? Math.floor((now - statSync(hp).mtimeMs) / 86400000) : null,
     deploy: ctx.state.deploy || null, watch: ctx.state.watch || null, leftOld: leftFindings(ctx, now),
+    findings: (() => { const o = openFindings(ctx); return { open: o.length, high: o.filter((f) => f.sev === 'high').length, unowned: o.filter((f) => !findingOwned(ctx, f)).length }; })(),
   };
   const act = [];
   if (s.budget && s.spent > 0.8 * s.budget.budget) act.push({ severity: 'high', title: `task ${s.budget.task} spent ${spent} of ${s.budget.budget} tokens` });
@@ -1827,6 +1934,8 @@ export function projectStatus(ctx, now = Date.now()) {
   if (s.handoffDays === null && ctx.adapter.handoff) act.push({ severity: 'normal', title: `${ctx.adapter.handoff} is missing` });
   // v0.8.0: a stale handoff misleads the next session as much as a missing one
   else if (s.handoffDays > (ctx.adapter.handoffDays || 7)) act.push({ severity: 'normal', title: `${s.handoffFile} is ${s.handoffDays} days old; bring it up to date` });
+  if (s.findings?.unowned) act.push({ severity: 'high', title: `${s.findings.unowned} open finding(s) have no open task to fix them: gate findings, then gate finding move <id> task=<task>` });
+  if (s.findings?.open) act.push({ severity: s.findings.high ? 'high' : 'normal', title: `${s.findings.open} audit finding(s) open${s.findings.high ? ` (${s.findings.high} high)` : ''}: gate findings` });
   if (s.leftOld.length) act.push({ severity: 'normal', title: `${s.leftOld.length} review finding(s) left over 30 days ago, e.g. "${s.leftOld[0].slice(0, 80)}": fix them, or keep them with gate left ok why="<reason>"` });
   // flagged per check, not repo-wide, so the check that keeps getting overridden names itself (v0.7.3)
   // v0.8.0: also over a rolling 30 days, so a check overridden twice every week still names itself, and per task
@@ -2220,7 +2329,7 @@ export function main(argv) {
       const pr = rulesProblems(ctx); pr.forEach((x) => console.log('  ' + x));
       console.log(`set one: gate rule <id> <${ACTIONS.join('|')}> [--local|--user]; all: gate profile <${Object.keys(PROFILES).join('|')}>`); return pr.length ? 1 : 0;
     }
-    case 'allow': { const r = allow(ctx, args[0]); console.log(r.error || r.ok); return r.error ? 1 : 0; }
+    case 'allow': { const r = args[0] === 'lines' ? allowLines(ctx) : allow(ctx, args[0]); console.log(r.error || r.ok); return r.error ? 1 : 0; }
     case 'excuses': { // v0.15.0: the gates agents lifted; --seen marks them read so the session notice stops
       const ux = unseenExcuses(ctx);
       if (args.includes('--seen')) { ctx.state.excusesSeen = readLines(excusesPath(ctx)).length; writeJson(ctx.statePath, ctx.state); console.log(`marked ${ux.length} agent excuse(s) seen`); return 0; }
@@ -2291,12 +2400,13 @@ export function main(argv) {
     case 'compact': { const c = compact(ctx); if (c.error) { console.log(c.error); return 1; } console.log(`gate compact: ${c.before} -> ${c.after} proof facts`); return 0; }
     case 'check': { const p = check(ctx, args[0] || ''); p.forEach((x) => console.log('  ' + x)); console.log(`gate check${args[0] ? ' ' + args[0] : ''}: ${p.length} problem(s), ${Object.keys(ctx.reg.functions).length} function(s)`); return p.length ? 1 : 0; }
     case 'next': {
-      const n = next(ctx); if (!n) { console.log('nothing open'); return 0; }
+      const n = next(ctx); if (!n) { const o = openFindings(ctx); console.log(o.length ? `no task open; ${o.length} finding(s) open: gate findings` : 'nothing open'); return 0; }
       console.log(`${n.t.id}: ${n.t.title}  [group ${n.g.id}, feature ${n.f.id}]`);
       if (n.g.goal) console.log(`  goal: ${n.g.goal}`);
       if (!n.g.plan) console.log(`  no token plan: gate plan ${n.g.id} budget=<tokens> model=<m> effort=<e> tools=<a,b>`);
       for (const id of n.t.functions) console.log(`  ${id} (${ctx.reg.functions[id].status}): ${needs(ctx, id)}`);
       batchHints(ctx).forEach((h) => console.log('  ' + h));
+      { const o = openFindings(ctx); if (o.length) console.log(`  findings open: ${o.length} (${o.filter((f) => !findingOwned(ctx, f)).length} with no open task): gate findings`); }
       return 0;
     }
     case 'trace': {
@@ -2509,6 +2619,8 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
       if (!ctx.packs[args[0]]) { console.log('gate tests <pack> [since=<rev>]'); return 1; }
       list.forEach((f) => console.log(f)); return 0;
     }
+    case 'finding': { const r = findingCmd(ctx, args); console.log(r.out); return r.code; }
+    case 'findings': { const l = findingsList(ctx, args.includes('--all')); l.forEach((x) => console.log(x)); console.log(`${l.length} finding(s)${args.includes('--all') ? '' : ' open'}`); return 0; }
     case 'left': {
       const o = kv(args.slice(1)); if (args[0] !== 'ok' || String(o.why || '').trim().length < 8) { console.log('gate left ok why="<why the findings kept over 30 days still stay>"'); return 1; }
       ctx.state.leftSeen = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 16); writeJson(ctx.statePath, ctx.state); excuse(ctx, 'left', `"${o.why}"`);
@@ -2524,6 +2636,7 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
       const a = ctx.state.active; if (!a) { console.log('no open task'); return 1; }
       try { T.pruneOut(); B.pruneSpend(); } catch { /* the saved output is tidied next time */ }
       const sp = summaryPath(ctx, a); const bad = summaryCheck(existsSync(sp) ? readFileSync(sp, 'utf8') : '');
+      { const mine = openFindings(ctx).filter((f) => f.task === taskKey(a)); if (mine.length) { console.log(`gate done refused: ${mine.length} finding(s) of this task are open: fix each (gate finding fix <id> proof=...), or give it to a planned task (gate finding move <id> task=<task>):\n  ${mine.slice(0, 10).map((f) => `${f.id} [${f.sev}] ${f.text.slice(0, 100)}`).join('\n  ')}`); return 1; } }
       if (bad) { console.log(`gate done needs the owner's summary in ${relative(ctx.R, sp).replace(/\\/g, '/')}: ${bad}\n${SUMMARY_FORMAT}`); return 1; }
       if (a.id !== 'adhoc') { const x = groupOf(ctx.reg, a.id); const short = x.t.functions.filter((n) => rank(ctx.reg.functions[n].status) < rank('proven'));
         if (short.length) { console.log('not proven yet: ' + short.join(', ')); return 1; } x.t.status = 'done'; save();
