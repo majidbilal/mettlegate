@@ -79,7 +79,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.18.0';
+export const VERSION = '0.18.1';
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
 export const SCHEMA = 1;
@@ -234,9 +234,11 @@ export function ensureAttrs(R, docs, extra = []) { // extra: v0.13.0, the handof
   appendFileSync(p, (cur.endsWith('\n') || !cur ? '' : '\n') + '# mettlegate: shared facts merge line by line\n' + add.join('\n') + '\n'); return true;
 }
 export function readLines(p) {
-  if (!existsSync(p)) return []; const seen = new Set(); const out = [];
-  for (const l of readFileSync(p, 'utf8').split('\n')) { const t = l.trim(); if (t && !seen.has(t)) { seen.add(t); out.push(t); } }
-  return out;
+  // A repeated line keeps its LAST place: facts are "latest wins", so pass, fail, pass must end on pass (a kept-first
+  // duplicate let an older fail outrank a newer identical pass).
+  if (!existsSync(p)) return []; const seen = new Map(); let i = 0;
+  for (const l of readFileSync(p, 'utf8').split('\n')) { const t = l.trim(); if (t) { seen.delete(t); seen.set(t, i++); } }
+  return [...seen.keys()];
 }
 // a log line starts with its time, so after a union merge the lines are put back in time order
 export const readLog = (p) => readLines(p).map((l, i) => [l, i]).sort((a, b) => (a[0].slice(0, 16) < b[0].slice(0, 16) ? -1 : a[0].slice(0, 16) > b[0].slice(0, 16) ? 1 : a[1] - b[1])).map((x) => x[0]);
