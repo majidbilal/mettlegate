@@ -1887,7 +1887,14 @@ export function findingsList(ctx, all = false) {
 }
 // v0.18.0: in owner mode a scan marker (gate-ok:, fw-ok:) on a line lifts a rule only when the owner approved that line
 export const LINE_GRANTS = () => join(HOME_GATE, 'approved-lines.json');
-export const lineKey = (R, file, text) => createHash('sha1').update(`${norm(R)}|${file}|${String(text).trim()}`).digest('hex').slice(0, 16);
+// A pre-commit hook may scan a snapshot of the index in a temp folder (GIT_WORK_TREE=<snapshot>, GIT_DIR=<repo>/.git):
+// key the grant to the real repo then, or no approved line would ever match inside the hook.
+export const grantRepo = (R, env = process.env) => {
+  const gd = env.GIT_DIR, wt = env.GIT_WORK_TREE;
+  if (gd && wt && basename(gd) === '.git' && norm(resolve(wt)).toLowerCase() === norm(resolve(R)).toLowerCase()) return dirname(resolve(gd));
+  return R;
+};
+export const lineKey = (R, file, text, env = process.env) => createHash('sha1').update(`${norm(grantRepo(R, env))}|${file}|${String(text).trim()}`).digest('hex').slice(0, 16);
 export const lineApproved = (ctx, file, text) => excuseMode(ctx) !== 'owner' || readJson(LINE_GRANTS(), []).some((g) => g.key === lineKey(ctx.R, file, text));
 export function markerLines(ctx) {
   const out = []; for (const pack of Object.values(ctx.packs)) for (const f of listFiles(ctx.R, pack.codeGlobs, pack.ignoreGlobs)) {
