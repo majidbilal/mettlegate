@@ -14,3 +14,12 @@ test('a repeated pass after a fail is the latest fact', () => {
   const m = new Map(); for (const x of readFacts(p)) m.set(factKey(x), x);
   assert.equal(m.get('a.b|c1|x|y|p').ok, true);
 });
+
+test('a line grant keyed in the repo matches inside a pre-commit snapshot of it', async () => {
+  const { lineKey } = await import('../gate.mjs');
+  const repo = mkdtempSync(join(tmpdir(), 'repo-')), snap = mkdtempSync(join(tmpdir(), 'snap-'));
+  const text = '@frappe.whitelist(allow_guest=True)  # gate-ok: owner';
+  const k = lineKey(repo, 'a.py', text, {});
+  assert.equal(lineKey(snap, 'a.py', text, { GIT_DIR: join(repo, '.git'), GIT_WORK_TREE: snap }), k);
+  assert.notEqual(lineKey(snap, 'a.py', text, {}), k);  // no hook env: a different folder is a different repo
+});
