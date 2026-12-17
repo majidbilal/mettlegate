@@ -36,6 +36,18 @@ The audit ran on the 27 files `npm pack` lists from a clean export of tag v0.15.
 | 4 Auth, payments, input | Not applicable: no accounts, payments or server. No eval or new Function. `gate allow` needs an interactive terminal outside an agent and the typed rule id; it is a speed bump against agents, not an authentication. | gate.mjs allow() |
 | 5 Attacker review | Pass with a note. No new `shell: true` since 0.13.0; the one new child process is `git merge-base` with fixed arguments. The self-guard and agent detection read hook input and env vars only; an agent that edits files outside its hooks (or a runtime that hides its env marker) can still get past them, so they raise the cost of tampering, not make it impossible. The 0.13.0 note on `shell: true` still holds. | gate.mjs selfGuard(), agentRuntime(), ledger merge-base |
 
+## 2026-12-17: 0.18.1 (covers 0.18.0, never on npm)
+
+Shipped files, from `npm pack --dry-run`: same list as 0.17.0 (gate.mjs, agents/budgets/lifecycle/tokens.mjs, bench, packs, schema, contrib, README, LICENSE). Code change since 0.17.0 (6c29de7): gate.mjs only: `gate finding` add/fix/move/drop, owner-approved `gate-ok:` lines (`gate allow lines`), readLines keeping a repeated line's last place, and line grants matching inside a pre-commit index snapshot. `assets/video/*` (spawns ffmpeg, a 127.0.0.1 render server) changed too but is not in `files`, so it does not ship.
+
+| Check | Result | Where |
+|---|---|---|
+| 1 Secrets | Pass. No keys, tokens or env values added; diff scanned for key/token/secret/password literals: 0. | gate.mjs diff 6c29de7..HEAD |
+| 2 Personal data flow | Pass. Findings and line grants stay on disk (`docs/fw/findings.jsonl` in the repo, `~/.claude/gate/approved-lines.json`); a grant holds repo path, file, a line hash and a time, no line content or user identity. Nothing is sent anywhere. | gate.mjs `allowLines`, `LINE_GRANTS` |
+| 3 Production | Pass. No network calls, child processes or eval added to shipped code (scan: 0 in gate.mjs). Refusals print short text, no stack data. | gate.mjs |
+| 4 Auth/input | Pass. `gate allow lines` and finding drop need the owner at a real terminal (`ownerAtTerminal`) and typed words (`approve N`, exact). A grant is keyed to the exact line text, so an edited line needs approval again. The snapshot match uses the real repo only when GIT_WORK_TREE is the folder being scanned and GIT_DIR is a `.git` folder, as git sets them in a hook. Finding text is stored as JSON, never evaluated. | gate.mjs `allowLines`, `grantRepo`, `lineKey` |
+| 5 Attacker review | Pass with a known limit: an agent could hand-write approved-lines.json; it sits outside the repo at the same trust level as the installed gate. An agent setting GIT_DIR/GIT_WORK_TREE gains nothing: the key still needs the owner's grant for that exact repo, file and line. 245/245 tests pass, including test/readlines.test.mjs for both changes. | test/ |
+
 ## 2026-12-14: 0.17.0
 The audit ran on the code diff from v0.16.0 (about 30 added lines in gate.mjs, no pack changes) and on the files `npm pack` lists.
 
