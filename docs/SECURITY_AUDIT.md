@@ -48,6 +48,8 @@ Shipped files, from `npm pack --dry-run`: same list as 0.17.0 (gate.mjs, agents/
 | 4 Auth/input | Pass. `gate allow lines` and finding drop need the owner at a real terminal (`ownerAtTerminal`) and typed words (`approve N`, exact). A grant is keyed to the exact line text, so an edited line needs approval again. The snapshot match uses the real repo only when GIT_WORK_TREE is the folder being scanned and GIT_DIR is a `.git` folder, as git sets them in a hook. Finding text is stored as JSON, never evaluated. | gate.mjs `allowLines`, `grantRepo`, `lineKey` |
 | 5 Attacker review | Pass with a known limit: an agent could hand-write approved-lines.json; it sits outside the repo at the same trust level as the installed gate. An agent setting GIT_DIR/GIT_WORK_TREE gains nothing: the key still needs the owner's grant for that exact repo, file and line. 245/245 tests pass, including test/readlines.test.mjs for both changes. | test/ |
 
+Shipped code: commit f8b9e2f (gate.mjs as of 83721a4). Audit re-read against it before the npm release; nothing changed since the checks above.
+
 ## 2026-12-14: 0.17.0
 The audit ran on the code diff from v0.16.0 (about 30 added lines in gate.mjs, no pack changes) and on the files `npm pack` lists.
 
