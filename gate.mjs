@@ -41,6 +41,7 @@
 //   gate ci [--json]                            CI: run every pack's tests itself, ignore committed evidence, exit 1 on a gap (gate init --ci writes the workflow)
 //   gate study <task> files=<globs> notes="..."  record what a task touches and depends on (needed before its first code edit)
 //   gate review tool=<t> findings=<n> fixed=<n> decay="<a>" record the review of HEAD (a push needs one)
+//   gate retro <feature>                         record a shipped feature's retro (needs its dated 'Retro <feature>:' line in IMPROVEMENTS.md)
 //   gate renew why="<what is left>"               keep a task open past 7 days or 48 idle hours (logged)
 //   gate rules <rule>                            one rule: what it checks, its action, where gate.mjs applies it
 //   gate allow <rule>                            owner, own terminal: lift one rule once for this repo and HEAD (30 min)
@@ -79,7 +80,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.18.1';
+export const VERSION = '0.18.2';
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
 export const SCHEMA = 1;
@@ -1683,7 +1684,7 @@ export function stopHook(ctx, input) {
     for (const f of ctx.reg.features) {
       const fns = Object.values(ctx.reg.functions).filter((v) => v.feature === f.id);
       if (fns.length && fns.every((v) => v.status === 'shipped') && !f.retro && !s.asked['retro:' + f.id]) { s.asked['retro:' + f.id] = true;
-        say('stop.retro', `Retro due: feature ${f.id} shipped. Add what escaped, tokens against budget and hook misfires to ${LO(ctx).docs}/IMPROVEMENTS.md, then set "retro" on the feature.`); }
+        say('stop.retro', `Retro due: feature ${f.id} shipped. Add what escaped, tokens against budget and hook misfires to ${LO(ctx).docs}/IMPROVEMENTS.md, then: gate retro ${f.id}`); }
     }
     // v0.8.3: a finished task left open keeps charging its budget with unrelated work; ask once to close it
     const fin = a && a.id !== 'adhoc' && tasks(ctx.reg).find((x) => x.t.id === a.id)?.t.functions;
@@ -2640,6 +2641,17 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
       const o = kv(args); if (String(o.why || '').trim().length < 8) { console.log('gate renew why="<what is left of this task>"'); return 1; }
       a.renewed = new Date().toISOString(); writeJson(ctx.statePath, ctx.state); excuse(ctx, 'renew', `${a.id} "${o.why}"`);
       console.log(`renewed ${a.id}; the clock restarts (budget unchanged: gate budget ${a.id} <tokens> to change it)`); return 0;
+    }
+    case 'retro': {
+      // v0.18.2: the stop hook asks for a retro once a feature ships; this records it, so nobody hand-edits the registry
+      const id = args[0]; const f = id && ctx.reg.features.find((x) => x.id === id);
+      if (!f) { console.log(`gate retro <feature>: ${id ? `no feature "${id}"` : 'name the feature'} (${ctx.reg.features.map((x) => x.id).join(', ')})`); return 1; }
+      const fns = Object.entries(ctx.reg.functions).filter(([, v]) => v.feature === id); const open = fns.filter(([, v]) => v.status !== 'shipped').map(([n]) => n);
+      if (!fns.length || open.length) { console.log(`feature ${id} is not shipped yet${open.length ? ': ' + open.join(', ') : ''}; a retro follows shipping`); return 1; }
+      const ip = join(ctx.R, LO(ctx).docs, 'IMPROVEMENTS.md'); const esc = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const line = (existsSync(ip) ? readFileSync(ip, 'utf8') : '').split('\n').reverse().find((l) => new RegExp(`^- \\d{4}-\\d{2}-\\d{2} Retro ${esc}\\b`).test(l));
+      if (!line || line.length < 80) { console.log(`gate retro ${id} needs a line in ${LO(ctx).docs}/IMPROVEMENTS.md: "- YYYY-MM-DD Retro ${id}: what escaped, tokens against budget, hook misfires" (80+ characters)`); return 1; }
+      f.retro = line.slice(2, 12); save(); console.log(`retro recorded for ${id} (${f.retro})`); return 0;
     }
     case 'done': {
       const a = ctx.state.active; if (!a) { console.log('no open task'); return 1; }

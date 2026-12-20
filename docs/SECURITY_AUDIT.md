@@ -71,3 +71,13 @@ The audit ran on the code diff from v0.15.0 (129 added lines in gate.mjs and the
 | 3 Production | Pass. No install or postinstall scripts, no dependencies; scripts holds only test. | package.json |
 | 4 Auth, payments, input | Not applicable: no accounts, payments or server. No eval or new Function. Proof checks never run agent text: paths must resolve inside the repo, a git ref must match a plain ref pattern (no leading dash) and `git rev-parse --verify` before use, and git gets an argument array. | gate.mjs checkProof() |
 | 5 Attacker review | Pass with notes. No new `shell: true`; the two new child processes are `git rev-parse` and `git diff --quiet` with fixed arguments. An `output` check proves the text appeared in a tool result of the session from a command that did not contain it; an agent that builds the text indirectly (a script that joins pieces) can still produce it, so it raises the cost of a made-up proof rather than making one impossible. `has`/`lacks` only answer yes or no, so they leak no file content. A pack's `unless` can skip its scanner, but packs already define the commands the gate runs, so it gives a pack author nothing new. | gate.mjs checkProof(), scan() |
+
+## 2026-12-20: 0.18.2 (gate retro)
+
+| Check | Result | Where |
+|---|---|---|
+| 1 Secrets | Pass. No keys, env values or owner paths added; package.json changes only the version. | gate.mjs, package.json |
+| 2 Personal data flow | Pass. No network code; the command reads IMPROVEMENTS.md and writes one date to the registry. | gate.mjs case retro |
+| 3 Production | Pass. No install scripts or dependencies added. | package.json |
+| 4 Auth, payments, input | Not applicable: no accounts or payments. The feature id is regex-escaped before it is matched; no eval or child process. | gate.mjs case retro |
+| 5 Attacker review | Pass. The flag needs the feature shipped and a dated 80+ character retro line, so it cannot be set to silence the stop hook with nothing written. | gate.mjs, test/gate.test.mjs |

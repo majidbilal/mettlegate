@@ -532,6 +532,7 @@ file that writes code is not seen.
 | `gate prove --pack <p> [--run \| --from <file>]` | Record evidence from real test output |
 | `gate review tool=... findings=N fixed=N decay="..."` | Record the review of HEAD; a push needs one |
 | `gate renew why="..."` | Keep a stale task open (logged) |
+| `gate retro <feature>` | Record a shipped feature's retro; needs its dated `Retro <feature>:` line in IMPROVEMENTS.md |
 | `gate done` | Close the open task; needs a short summary in `docs/gate/summaries/<task>.md` |
 | `gate merge <keep> <drop>` | Join two tasks of a group that share code and tests |
 | `gate drop <task> why="..."` | Retire a task with nothing proven or shipped, and its own functions (logged) |

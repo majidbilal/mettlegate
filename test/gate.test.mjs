@@ -1483,3 +1483,17 @@ test('flaws: gate task refuses bad input', () => {
   assert.match(cliIn(R, 'task', 'ty', 'group=gx', `fn=${inT1}`, 'title=t').stdout, new RegExp(`${inT1.replace('.', '\\.')} is already in open task t1`));
   assert.equal(reg(), before);
 });
+
+test('gate retro: records a shipped feature\'s retro only with its dated IMPROVEMENTS line', () => {
+  const { R, cli } = gitProject();
+  const rp = join(R, 'docs/gate/registry.json'); const reg = JSON.parse(readFileSync(rp, 'utf8'));
+  assert.match(cli('retro', 'nope').stdout, /no feature "nope"/);
+  assert.match(cli('retro', 'admin').stdout, /not shipped yet/, 'a retro follows shipping');
+  for (const v of Object.values(reg.functions)) v.status = 'shipped'; writeFileSync(rp, JSON.stringify(reg));
+  assert.match(cli('retro', 'admin').stdout, /needs a line/, 'no retro line, no flag');
+  appendFileSync(join(R, 'docs/gate/IMPROVEMENTS.md'), '\n- 2026-12-20 Retro admin: short\n');
+  assert.match(cli('retro', 'admin').stdout, /needs a line/, 'a stock line is too short');
+  appendFileSync(join(R, 'docs/gate/IMPROVEMENTS.md'), '- 2026-12-20 Retro admin: the clerk deny case escaped review; tokens 900 of 1000; no hook misfires this time\n');
+  const r = cli('retro', 'admin'); assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /retro recorded for admin \(2026-12-20\)/);
+  assert.equal(JSON.parse(readFileSync(rp, 'utf8')).features[0].retro, '2026-12-20');
+});
