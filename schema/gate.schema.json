@@ -518,6 +518,37 @@
             }
           ]
         },
+        "close.design": {
+          "description": "a task closes with its design check recorded",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
         "ship.registry": {
           "description": "the registry checks out",
           "oneOf": [

@@ -1488,7 +1488,20 @@
                 "close.design"
               ],
               "budget": 700000,
-              "budgetWhy": "one small rule with tests at a long context"
+              "budgetWhy": "one small rule with tests at a long context",
+              "status": "done",
+              "study": {
+                "files": [
+                  "closing.mjs",
+                  "gate.mjs",
+                  "test/closing.test.mjs",
+                  "test/project.mjs",
+                  "schema/gate.schema.json",
+                  "package.json"
+                ],
+                "notes": "gate done checks findings, summary and proof before it sets the task done, refusedByRules prints and refuses, tasks are kept in the registry",
+                "at": "2026-12-27T11:45"
+              }
             },
             {
               "id": "release",
@@ -5542,7 +5555,7 @@
     "close.design": {
       "feature": "principles",
       "title": "closing a task records its design check",
-      "status": "specced",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",

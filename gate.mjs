@@ -33,7 +33,8 @@
 //   gate budget <task> <tokens>                 a token budget for one task; the stop hook flags overruns (group budget still applies)
 //   gate scaffold <fn>                          write failing test stubs for its criteria from the pack template
 //   gate prove --pack <p> [--from <file>] [--run]   record evidence from real test output
-//   gate ship | done | report
+//   gate done simpler=".."                       close the open task; the note says what its design check made simpler
+//   gate ship | report
 //   gate scan [--stage commit|ship]             run the packs' security scanners
 //   gate qa <suite> pilot|full budget=N tool=a,b -- <cmd>   test-tool run: full refused until a pilot of the same tool code passed;
 //                                             exit 3 from the tool = flaw in the method (logged, blocks full runs); step token budget enforced
@@ -78,6 +79,7 @@ import * as N from './names.mjs';
 import * as S from './simple.mjs';
 import * as P from './planning.mjs';
 import * as F from './proof.mjs';
+import * as C from './closing.mjs';
 
 const FW = dirname(fileURLToPath(import.meta.url));
 export const HOME_GATE = join(process.env.GATE_HOME || process.env.FW_HOME || join(homedir(), '.claude'), 'gate');
@@ -1261,6 +1263,7 @@ export const RULES = [
   ['commit.simple', 'new code repeats no function that exists and keeps lines readable'],
   ['start.questions', 'a task starts with its questions answered'], ['start.size', 'a task has at most three functions'],
   ['spec.screen', 'what people use is proven on a screen'], ['spec.expected', 'a money figure is checked against a worked example'],
+  ['close.design', 'a task closes with its design check recorded'],
   ['ship.registry', 'the registry checks out'], ['ship.proof', 'statuses are backed by proof'],
   ['push.review', 'a push needs a review of HEAD'], ['push.findings', 'every open finding has an open task to fix it'], ['ship.findings', 'a deploy has no open high finding and none without a task'], ['push.hooks', 'a push needs gate\'s hooks still in every agent it was installed for'], ['push.protect', 'team mode: no push to a protected branch'], ['push.open-task', 'a push closes the open task first'],
   ['ship.standards', 'project standards pass before a push or deploy'], ['ship.scan', 'the packs\' security scanners pass'],
@@ -1275,6 +1278,7 @@ export const RULES = [
 export const RULE_IDS = RULES.map((r) => r.id);
 const PRINCIPLES = { // v0.19.0: new rules warn until a project blocks them
   'commit.names': 'warn', 'commit.simple': 'warn', 'start.questions': 'warn', 'start.size': 'warn', 'spec.screen': 'warn', 'spec.expected': 'warn',
+  'close.design': 'warn',
 };
 export const RULE_DEFAULT = { context: 'warn', 'docs.services': 'warn', ...PRINCIPLES, ...TOKEN_DEFAULTS }; // a rule whose own default is not block
 const NO_EXCUSE = new Set(['budget', 'commit.secrets', 'deploy.audit']); // GATE_OK never lifts these (their own excuse is above)
@@ -1463,7 +1467,8 @@ export function addonProblems(ctx) {
 
 // ---------- settings commands (v0.10.0) ----------
 // the keys the code reads; gate config set refuses anything else, so a typo is caught where it is made
-export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'bases', 'override', 'registry', 'evidence', 'excuses', 'excuseMode', 'deployMatch', 'scanOnCommit', 'screenCode', 'screenTests',
+export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'bases', 'override', 'registry', 'evidence', 'excuses', 'excuseMode', 'deployMatch', 'scanOnCommit',
+  'screenCode', 'screenTests',
   'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'glossary', 'handoff', 'handoffDays', 'services', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch',
   'budgets', 'prices', 'stack', 'outMaxMB'];
 export const SCHEMA_URL = 'https://unpkg.com/mettlegate/schema/gate.schema.json';
@@ -2756,7 +2761,11 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
       { const mine = openFindings(ctx).filter((f) => f.task === taskKey(a)); if (mine.length) { console.log(`gate done refused: ${mine.length} finding(s) of this task are open: fix each (gate finding fix <id> proof=...), or give it to a planned task (gate finding move <id> task=<task>):\n  ${mine.slice(0, 10).map((f) => `${f.id} [${f.sev}] ${f.text.slice(0, 100)}`).join('\n  ')}`); return 1; } }
       if (bad) { console.log(`gate done needs the owner's summary in ${relative(ctx.R, sp).replace(/\\/g, '/')}: ${bad}\n${SUMMARY_FORMAT}`); return 1; }
       if (a.id !== 'adhoc') { const x = groupOf(ctx.reg, a.id); const short = x.t.functions.filter((n) => rank(ctx.reg.functions[n].status) < rank('proven'));
-        if (short.length) { console.log('not proven yet: ' + short.join(', ')); return 1; } x.t.status = 'done'; save();
+        if (short.length) { console.log('not proven yet: ' + short.join(', ')); return 1; }
+        const note = kv(args).simpler;
+        if (refusedByRules(ctx, [...taskProofProblems(ctx, x.t), ['close.design', C.designNoteProblem(note)]])) return 1;
+        if (note) x.t.simpler = note.trim();
+        x.t.status = 'done'; save();
         if (teamMode(ctx)) { const led = ledger(ctx).filter((r) => r.task === a.id).reduce((n, r) => n + (r.cost || 0), 0);
           const tokens = ctx.state.live?.task === a.id ? Math.max(led, ctx.state.live.v - teamSpent(ctx, (r) => r.task === a.id)) : led;
           appendFileSync(spendPath(ctx), JSON.stringify({ task: a.id, group: x.g.id, who: whoSlug(excuseOwner(ctx)), tokens, at: new Date().toISOString().slice(0, 10) }) + '\n'); } }

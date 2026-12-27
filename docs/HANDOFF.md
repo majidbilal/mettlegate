@@ -152,3 +152,4 @@ for 0.8.4 is in this tree and goes out with 0.9.0.
 - 2026-12-27 simple: a new function that repeats one already in the project is reported; new lines over 160 characters are reported; the name check no longer mistakes a call for a definition
 - 2026-12-27 questions: a task's open questions are listed before work starts, each with a recommended answer; a task with more than three functions is reported when it starts
 - 2026-12-27 screens: a function people use on a screen needs a test that uses the screen; a money function names the worked example behind its expected figures
+- 2026-12-27 closing: closing a task asks what its design check made simpler

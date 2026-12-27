@@ -1,0 +1,1 @@
+1. What: closing a task asks what its design check made simpler. Why: copies and unclear parts were left behind once the tests passed. Where: gate done, simpler=. How: the note is kept with the task in the registry, and a missing note is reported, or refused when the project blocks.
