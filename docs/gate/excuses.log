@@ -20,3 +20,4 @@
 2026-12-14T13:07 drop guardtest (guard.cmdtest): opened in mettlegate for Claude Guard code; one gate serves one repo, so the guard test is tracked in claude-guard's own gate task=none owner=majidbilal by=agent
 2026-12-14T13:09 adhoc release 0.17.0: version bump, README one-repo and gate drop, security audit entry, schema task=adhoc owner=majidbilal
 2026-12-17T07:41 adhoc owner 2026-12-17: gate tracks audit findings; skips need owner permission (scan markers) task=adhoc owner=majidbilal
+2026-12-27T11:51 adhoc review fix: gate answer without a number says how to use it task=adhoc owner=majidbilal

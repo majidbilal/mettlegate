@@ -1,0 +1,1 @@
+1. What: gate answer without a question number now says how to use it. Why: it replied that question NaN does not exist. Where: gate answer. How: the number is checked before the task is changed, with a test.

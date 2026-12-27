@@ -2154,7 +2154,7 @@ function questionCommand(ctx, [taskId, ...fields], save) {
 }
 function answerCommand(ctx, [taskId, number, ...answer], save) {
   const found = groupOf(ctx.reg, taskId);
-  const problem = found ? P.answerQuestion(found.t, Number(number), answer.join(' ')) : 'gate answer <task> <n> yes|"<answer>"';
+  const problem = found && Number(number) ? P.answerQuestion(found.t, Number(number), answer.join(' ')) : 'gate answer <task> <n> yes|"<answer>"';
   if (problem) { console.log(problem); return 1; }
   save();
   console.log(P.listQuestions(found.t)[number - 1]);

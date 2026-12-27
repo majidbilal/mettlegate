@@ -52,3 +52,8 @@ test('planning: answering a question that does not exist is refused', () => {
   assert.equal(answer.code, 1);
   assert.match(answer.out, /no question 2/);
 });
+test('planning: an answer without a question number says how to give one', () => {
+  const answer = gate(newProject(), 'answer', 't1', 'yes');
+  assert.equal(answer.code, 1);
+  assert.match(answer.out, /gate answer <task> <n>/);
+});
