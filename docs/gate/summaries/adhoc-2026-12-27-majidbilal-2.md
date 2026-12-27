@@ -1,0 +1,2 @@
+1. What: a file outline no longer depends on how busy the computer is. Why: it gave up after 20 ms, so a loaded computer got a shorter outline and one test failed once. Where: outline in tokens.mjs. How: the limit is now 200,000 lines instead of time.
+2. What: an outline cut short no longer claims lines it did not read. Why: its last symbol was shown as running to the end of the file. Where: outline in tokens.mjs. How: the last range ends where reading stopped, and the note names that line.

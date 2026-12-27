@@ -156,3 +156,4 @@ for 0.8.4 is in this tree and goes out with 0.9.0.
 - 2026-12-27 release: version 0.19.0 with the five principles is described, packaged and checked
 - 2026-12-27 adhoc: gate answer without a question number now says how to use it
 - 2026-12-27 testfirst: the gate records tests seen failing before their code and reports the ones that never did (rule test.first, warns first); version 0.20.0
+- 2026-12-27 adhoc: a file outline is limited by lines instead of time, so a busy computer gives the same answer, and a cut-short outline ends its last range where it stopped; part of 0.20.0

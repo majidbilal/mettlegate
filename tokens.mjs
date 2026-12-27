@@ -163,14 +163,16 @@ const SYMBOL = [
   /^\s{0,4}((public|private|protected|internal|static|final|abstract|override|open|suspend|sealed|data)\s+)*(fun|class|interface|object|enum class|struct|protocol|extension|func)\s+\w+/,
   /^\s{0,4}(public|private|protected|internal)\s+[\w<>[\],\s]+\s+\w+\s*\(/, /^#{1,4}\s+\S/, /^\s{0,2}(function|Function|filter)\s+[\w-]+/,
 ];
-export function outline(text, { maxMs = 20, max = 80 } = {}) {
-  const t0 = Date.now(); const lines = String(text).split(/\r?\n/); const hits = []; let stopped = '';
-  for (let i = 0; i < lines.length; i++) {
-    if ((i & 511) === 0 && Date.now() - t0 > maxMs) { stopped = ` (stopped at line ${i}: ${maxMs} ms)`; break; }
-    if (SYMBOL.some((re) => re.test(lines[i]))) { hits.push(i); if (hits.length >= max) { stopped = ` (first ${max} symbols)`; break; } }
-  }
-  if (!hits.length) return `no symbols found; ${lines.length} lines${stopped}`;
-  return hits.map((s, k) => { const e = k + 1 < hits.length ? hits[k + 1] : lines.length; return `  L${s + 1}-${e}  ${lines[s].trim().slice(0, 100)}`; }).join('\n') + stopped;
+// limits count lines and symbols, never time, so a busy computer gives the same outline; a cut-short outline ends its last range where it stopped
+export function outline(text, { maxLines = 200000, max = 80 } = {}) {
+  const lines = String(text).split(/\r?\n/); const starts = [];
+  const limit = Math.min(lines.length, maxLines);
+  for (let i = 0; i < limit && starts.length <= max; i++) if (SYMBOL.some((re) => re.test(lines[i]))) starts.push(i);
+  const end = starts.length > max ? starts.pop() : limit; // one symbol past the maximum only marks where the last one ends
+  const stopped = end === lines.length ? '' : end < limit ? ` (first ${max} symbols)` : ` (stopped at line ${limit} of ${lines.length})`;
+  if (!starts.length) return `no symbols found; ${lines.length} lines${stopped}`;
+  const range = (start, k) => `  L${start + 1}-${starts[k + 1] ?? end}  ${lines[start].trim().slice(0, 100)}`;
+  return starts.map(range).join('\n') + stopped;
 }
 
 // ---------- files and images ----------

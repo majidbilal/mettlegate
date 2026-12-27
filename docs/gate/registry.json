@@ -3722,8 +3722,25 @@
           "kind": "happy",
           "text": "Given a big .log When Read runs Then the input is rewritten to its last 400 lines",
           "test": "node-test:test/tokens.test.mjs::tok: a big log read is sliced to its tail"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given a computer busy enough to stall the clock When a big code file is outlined Then the outline is the same as on a calm one",
+          "test": "node-test:test/tokens.test.mjs::tok: an outline never depends on how busy the computer is"
+        },
+        {
+          "id": "c4",
+          "kind": "state",
+          "text": "Given a file too long to outline in full When its outline is cut short Then no range runs past the lines that were read",
+          "test": "node-test:test/tokens.test.mjs::tok: an outline cut short gives no range past what it read"
         }
-      ]
+      ],
+      "failedFirst": [
+        "bde90a80",
+        "c0de9bec"
+      ],
+      "nofail": "c1 and c2 were written and proven before the test-first rule existed"
     },
     "tok.outline": {
       "feature": "tokens",

@@ -141,6 +141,23 @@ test('tok: outline lists symbols with ranges', () => {
   for (const re of [/L2-4 +export function alpha/, /L5-7 +async function beta/, /L8-10 +export class Gamma/, /L11-12 +function delta/]) assert.match(o, re);
   assert.match(T.outline('no symbols here\njust text'), /no symbols found; 2 lines/);
 });
+test('tok: an outline never depends on how busy the computer is', () => {
+  const src = bigLines(3000, (i) => (i % 1000 === 0 ? `export function step${i}() {` : `  const v${i} = ${i};`));
+  const calm = T.outline(src); const realNow = Date.now; let clock = 0;
+  Date.now = () => (clock += 1000); // every look at the clock finds a second gone
+  try { assert.equal(T.outline(src), calm); } finally { Date.now = realNow; }
+  assert.match(calm, /L2001-3000 +export function step2000/);
+});
+test('tok: an outline cut short gives no range past what it read', () => {
+  const src = bigLines(100, (i) => (i % 10 === 0 ? `export function step${i}() {` : `  const v${i} = ${i};`));
+  const byLines = T.outline(src, { maxLines: 15 });
+  assert.match(byLines, /L1-10 +export function step0/); assert.match(byLines, /L11-15 +export function step10/);
+  assert.match(byLines, /stopped at line 15 of 100/); assert.doesNotMatch(byLines, /-100 /);
+  const bySymbols = T.outline(src, { max: 3 });
+  assert.match(bySymbols, /L21-30 +export function step20/); assert.match(bySymbols, /first 3 symbols/); assert.doesNotMatch(bySymbols, /step30/);
+  const exact = T.outline(src, { max: 10 });
+  assert.match(exact, /L91-100 +export function step90/); assert.doesNotMatch(exact, /first 10 symbols/);
+});
 test('tok: browser reads and screenshots are clamped', () => {
   const r = T.decide({ tool_name: 'mcp__Claude_Browser__read_page', tool_input: { filter: 'all' } }, ad());
   assert.equal(r.input.max_chars, 4000); assert.equal(r.input.filter, 'all');
