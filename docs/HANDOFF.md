@@ -149,3 +149,4 @@ for 0.8.4 is in this tree and goes out with 0.9.0.
 - 2026-12-15 LinkedIn: owner OK'd; deleted the newer duplicate of the GitHub comment on the 0.17 post. One copy remains (checked after reload).
 - 2026-12-17 adhoc: audit findings are tracked by the gate; push, deploy and done refuse open findings; only the owner drops a finding or approves a gate-ok line in owner mode; version 0.18.0 with 8 new tests
 - 2026-12-27 names: new function and class names must use the project's agreed words; names under three letters are flagged; the secret check now reads commits over 1 MB
+- 2026-12-27 simple: a new function that repeats one already in the project is reported; new lines over 160 characters are reported; the name check no longer mistakes a call for a definition

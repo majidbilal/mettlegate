@@ -1420,7 +1420,20 @@
                 "simple.check"
               ],
               "budget": 1000000,
-              "budgetWhy": "one small rule with tests at a long context"
+              "budgetWhy": "one small rule with tests at a long context",
+              "status": "done",
+              "study": {
+                "files": [
+                  "simple.mjs",
+                  "names.mjs",
+                  "gate.mjs",
+                  "test/simple.test.mjs",
+                  "package.json",
+                  "schema/gate.schema.json"
+                ],
+                "notes": "names.mjs gives definedName and changedLines, gate.mjs commitChanges and appCode feed it, keep() joins the commit list, a function body is the lines indented deeper than its definition",
+                "at": "2026-12-27T11:33"
+              }
             },
             {
               "id": "questions",
@@ -5315,7 +5328,7 @@
     "simple.check": {
       "feature": "principles",
       "title": "new code does not repeat code that exists",
-      "status": "specced",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",

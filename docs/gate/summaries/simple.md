@@ -1,0 +1,3 @@
+1. What: a new function that repeats one already in the project is reported. Why: the same helper was copied into many files, so each fix had to be made many times. Where: simple.mjs, at each commit. How: the bodies are compared and both places are named.
+2. What: new lines over 160 characters are reported. Why: long packed lines are hard to read and review. Where: the same check. How: only lines the commit adds count; old and moved code is left alone.
+3. What: the name check no longer mistakes a call for a definition. Why: the rule reported a false short name in its own code. Where: names.mjs. How: the pattern now needs a space after the word function, with a test.

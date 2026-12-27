@@ -6,7 +6,7 @@ export const MIN_NAME_LENGTH = 3;
 const DEFINITIONS = {
   python: [/^\s*(?:async\s+)?def\s+(\w+)/, /^\s*class\s+(\w+)/],
   javascript: [
-    /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([\w$]+)/,
+    /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function(?:\s+|\s*\*\s*)([\w$]+)/,
     /^\s*(?:export\s+)?(?:default\s+)?class\s+([\w$]+)/,
     /^\s*(?:export\s+)?(?:const|let|var)\s+([\w$]+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*=>/,
   ],

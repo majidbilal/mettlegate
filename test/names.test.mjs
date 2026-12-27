@@ -84,3 +84,7 @@ test('names: a secret at the end of a large commit is still refused', () => {
   change(R, 'big.mjs', '// filler line to make the diff long\n'.repeat(60000) + `const awsKey = '${key}';\n`);
   assert.equal(G.stagedSecrets(G.load(R)).length > 0, true);
 });
+test('names: a call on a variable named functions is not a definition', () => {
+  assert.equal(N.definedName('    functions.push({ name });', 'a.mjs'), null);
+  assert.equal(N.definedName('function* eachRow() {', 'a.mjs'), 'eachRow');
+});

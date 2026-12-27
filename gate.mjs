@@ -48,6 +48,7 @@
 //   gate excuses [--seen]                        gates an agent lifted that the owner has not seen / mark them seen
 //   gate finding add|fix|move|drop|reopen <id> ..  audit findings: owned by a task, closed on checked proof, dropped by the owner only
 //   gate names [--all]                           new names that miss the glossary's words (all: old code too)
+//   gate simple [--all]                          new code that repeats a function or has overlong lines (all: every copy)
 //   gate findings [--all]                        the open findings (all: closed ones too)
 //   gate allow lines                             owner, own terminal: approve the gate-ok: marker lines a scan honours in owner mode
 //   gate left ok why="<reason>"                  acknowledge review findings left over 30 days ago (logged)
@@ -72,6 +73,7 @@ import * as B from './budgets.mjs';
 import * as L from './lifecycle.mjs';
 import * as A from './agents.mjs';
 import * as N from './names.mjs';
+import * as S from './simple.mjs';
 
 const FW = dirname(fileURLToPath(import.meta.url));
 export const HOME_GATE = join(process.env.GATE_HOME || process.env.FW_HOME || join(homedir(), '.claude'), 'gate');
@@ -1251,7 +1253,9 @@ export const RULES = [
   ['edit.task', 'app code needs an open task'], ['edit.stale', 'a task open 7 days or idle 48 hours is renewed or closed'],
   ['edit.spec', 'the open task\'s functions are specced before code'], ['edit.study', 'a task is studied before its first code edit'],
   ['edit.design', 'screens come after design'], ['commit.secrets', 'no secrets in a commit (SECURITY_OK only)'],
-  ['commit.handoff', 'a commit updates the handoff file'], ['commit.names', 'new functions and classes use the glossary\'s agreed words'], ['ship.registry', 'the registry checks out'], ['ship.proof', 'statuses are backed by proof'],
+  ['commit.handoff', 'a commit updates the handoff file'], ['commit.names', 'new functions and classes use the glossary\'s agreed words'],
+  ['commit.simple', 'new code repeats no function that exists and keeps lines readable'],
+  ['ship.registry', 'the registry checks out'], ['ship.proof', 'statuses are backed by proof'],
   ['push.review', 'a push needs a review of HEAD'], ['push.findings', 'every open finding has an open task to fix it'], ['ship.findings', 'a deploy has no open high finding and none without a task'], ['push.hooks', 'a push needs gate\'s hooks still in every agent it was installed for'], ['push.protect', 'team mode: no push to a protected branch'], ['push.open-task', 'a push closes the open task first'],
   ['ship.standards', 'project standards pass before a push or deploy'], ['ship.scan', 'the packs\' security scanners pass'],
   ['deploy.uncommitted', 'a deploy ships committed code only'], ['deploy.preflight', 'the adapter\'s preflight checks pass before a deploy'],
@@ -1263,7 +1267,8 @@ export const RULES = [
   ...TOKEN_RULES,
 ].map(([id, title]) => ({ id, title }));
 export const RULE_IDS = RULES.map((r) => r.id);
-export const RULE_DEFAULT = { context: 'warn', 'docs.services': 'warn', 'commit.names': 'warn', ...TOKEN_DEFAULTS }; // a rule whose own default is not block
+const PRINCIPLES = { 'commit.names': 'warn', 'commit.simple': 'warn' }; // v0.19.0
+export const RULE_DEFAULT = { context: 'warn', 'docs.services': 'warn', ...PRINCIPLES, ...TOKEN_DEFAULTS }; // a rule whose own default is not block
 const NO_EXCUSE = new Set(['budget', 'commit.secrets', 'deploy.audit']); // GATE_OK never lifts these (their own excuse is above)
 export const PROFILES = {
   solo: { about: 'every gate blocks (the default)', rules: {} },
@@ -1644,7 +1649,10 @@ export function preBash(ctx, input) {
   const p = [...keep('ship.registry', c.filter((x) => !/not proven/.test(x))), ...keep('ship.proof', c.filter((x) => /not proven/.test(x)))];
   const commitsAll = /\bcommit\b[^|;&\n]*\s-(a\w*|-all)\b/.test(cmd);
   if (commit) { const h = handoffProblem(ctx, commitsAll); if (h) p.push(...keep('commit.handoff', [h])); }
-  if (commit) p.push(...keep('commit.names', readOrSay(() => nameProblems(ctx, commitsAll))));
+  if (commit) {
+    p.push(...keep('commit.names', readOrSay(() => nameProblems(ctx, commitsAll))));
+    p.push(...keep('commit.simple', readOrSay(() => simpleProblems(ctx, commitsAll))));
+  }
   if (push) { const r = reviewProblem(ctx); if (r) p.push(...keep('push.review', [r]));
     // v0.15.0: a push with gate's hooks gone from an agent it was installed for means gate was switched off
     const mh = missingHooks(); if (mh.length) p.push(...keep('push.hooks', [`gate's hooks are missing for ${mh.join(', ')}: the owner runs gate install --agent=<agent> again, or says why they were removed`])); const pr = protectProblem(ctx, cmd); if (pr) p.push(...keep('push.protect', [pr]));
@@ -1776,9 +1784,20 @@ function projectGlossary(ctx) {
 export function nameProblems(ctx, all = false) {
   return N.newNameProblems(commitChanges(ctx, all), projectGlossary(ctx), isAppCode(ctx));
 }
+const appCode = (ctx) => appCodeFiles(ctx).filter((file) => existsSync(join(ctx.R, file)))
+  .map((file) => ({ file, text: readFileSync(join(ctx.R, file), 'utf8') }));
+const functionsOf = (ctx) => appCode(ctx).flatMap(({ file, text }) => S.functionsIn(text, file));
+export function simpleProblems(ctx, all = false) {
+  const changes = commitChanges(ctx, all).filter((change) => isAppCode(ctx)(change.file));
+  return changes.length ? S.newCodeProblems(changes, functionsOf(ctx)) : [];
+}
+function simpleCommand(ctx, args) {
+  const found = args.includes('--all') ? S.everyCopy(functionsOf(ctx)) : simpleProblems(ctx);
+  console.log([...found, `${found.length} place(s) to simplify`].join('\n'));
+  return found.length ? 1 : 0;
+}
 function everyNameProblem(ctx) {
-  const lines = appCodeFiles(ctx).filter((file) => existsSync(join(ctx.R, file))).flatMap((file) =>
-    readFileSync(join(ctx.R, file), 'utf8').split(/\r?\n/).map((text, i) => ({ file, line: i + 1, text, added: true })));
+  const lines = appCode(ctx).flatMap(({ file, text }) => text.split(/\r?\n/).map((line, i) => ({ file, line: i + 1, text: line, added: true })));
   return N.newNameProblems(lines, projectGlossary(ctx), isAppCode(ctx));
 }
 function namesCommand(ctx, args) {
@@ -2664,6 +2683,7 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
       if (!ctx.packs[args[0]]) { console.log('gate tests <pack> [since=<rev>]'); return 1; }
       list.forEach((f) => console.log(f)); return 0;
     }
+    case 'simple': return simpleCommand(ctx, args);
     case 'names': return namesCommand(ctx, args);
     case 'finding': { const r = findingCmd(ctx, args); console.log(r.out); return r.code; }
     case 'findings': { const l = findingsList(ctx, args.includes('--all')); l.forEach((x) => console.log(x)); console.log(`${l.length} finding(s)${args.includes('--all') ? '' : ' open'}`); return 0; }

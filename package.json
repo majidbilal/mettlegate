@@ -19,6 +19,7 @@
     "budgets.mjs",
     "lifecycle.mjs",
     "names.mjs",
+    "simple.mjs",
     "agents.mjs",
     "bench/",
     "schema/",
