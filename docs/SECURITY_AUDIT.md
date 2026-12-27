@@ -117,3 +117,6 @@ Pass. Read the whole change: one text function in tokens.mjs and two tests. No s
 
 ## 2026-12-27 0.21.0, repeats, outages, way back and slow requests
 Pass with a note. Read the whole change: outside.mjs and release.mjs (pure text functions), their wiring in gate.mjs, and 23 tests. No secrets, network calls, eval or new dependencies; no existing rule was loosened, and the six new rules warn by default. Note: gate rollback and gate speed run shell commands from the project's own settings file, the same trust as gate watch, with a 10 minute limit. gate never runs rollback.cmd itself. The last lines of their output are saved in the project's state file and docs/gate/watch.log, so those commands must not print secrets.
+
+## 2026-12-27 0.21.0 committed (2c75692)
+Pass. Same change as the entry above, checked file by file in the commit: 17 files, none with secrets or private project names.

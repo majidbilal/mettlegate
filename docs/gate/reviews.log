@@ -25,3 +25,4 @@
 2026-12-27T11:55 5f2d806 [32 3587 + 19 -] self-review: 1 found, 1 fixed; decay: the copy check compares each new function with every function in the project, so its time grows with project size; two checks took 0.6 s on 572 files
 2026-12-27T12:26 70425d0 [14 959 + 25 -] self-review: 1 found, 1 fixed; decay: a function keeps the hash of every criterion that once failed, so the list grows a little each time a criterion's text changes
 2026-12-27T12:41 8c5d698 [8 592 + 9 -] self-review: 0 found, 0 fixed; decay: a file of two million very short lines takes about a second to outline, mostly splitting it into lines
+2026-12-27T13:09 2c75692 [17 1916 + 10 -] self-review: 1 found, 1 fixed; decay: gate.mjs grew by 73 lines, wiring only; the logic is in outside.mjs and release.mjs. gate watch still saves state the way the flaw did, but its checks are short

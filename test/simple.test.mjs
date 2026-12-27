@@ -11,7 +11,7 @@ process.env.GATE_HOME = HOME;
 process.env.GATE_MANAGED = join(HOME, 'no-managed.json');
 delete process.env.GATE_AGENT; delete process.env.GATE_OK;
 const G = await import('../gate.mjs');
-const S = await import('../simple.mjs');
+const S = await import('../code.mjs');
 const git = (R, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@test.invalid', '-c', 'core.autocrlf=false', ...a], { cwd: R, encoding: 'utf8' });
 const helper = (name) => `export function ${name}(rows) {\n  const paid = rows.filter((row) => row.paid);\n\n  return paid.reduce((sum, row) => sum + row.amount, 0);\n}\n`;
 const long = (word) => `export const ${word} = '${'word '.repeat(40)}';\n`;

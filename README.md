@@ -396,6 +396,13 @@ and failed. A skipped test, a missing test and a scaffold stub nobody filled in 
 changes has to fail again. This shows that the test could fail before the function was marked built; it cannot show the
 minute each line was typed. The note needs a runner that reports failed tests by name.
 
+**One name, no copies (next release, not on npm yet).** `gate simple` also finds a copy whose variables were renamed,
+eight equal lines shared by two functions, functions that are too long, too deep or have too many decisions, and
+roundabout forms with a shorter one. `gate names` also reports a second name for something the project already names,
+and a function name that is taken or says the same as another. Only new code is checked; `--all` lists old code too,
+which is where a project that installs the gate late starts. The ideas of reusing before writing and keeping code lean
+come from [ponytail](https://github.com/DietrichGebert/ponytail) (MIT).
+
 The glossary is the project's own file, `docs/GLOSSARY.md`: a table with the columns `Word` and
 `Instead of`, plus an optional `Allowed in` for phrases that keep the old word. gate brings no words of its own. A screen test is a test file in an `e2e`, `journeys`,
 `playwright` or `androidTest` folder, or one named `*.e2e.*`; add your own folders with `screenTests`. A function that

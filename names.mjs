@@ -18,9 +18,10 @@ const LANGUAGE_BY_EXTENSION = {
   tsx: 'javascript', vue: 'javascript', svelte: 'javascript', go: 'go', kt: 'kotlin', kts: 'kotlin',
 };
 
+export const languageOf = (file) => LANGUAGE_BY_EXTENSION[file.split('.').pop().toLowerCase()];
+
 export function definedName(line, file) {
-  const language = LANGUAGE_BY_EXTENSION[file.split('.').pop().toLowerCase()];
-  for (const pattern of DEFINITIONS[language] || []) {
+  for (const pattern of DEFINITIONS[languageOf(file)] || []) {
     const match = pattern.exec(line);
     if (match) return match[1];
   }

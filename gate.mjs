@@ -80,6 +80,8 @@ import * as L from './lifecycle.mjs';
 import * as A from './agents.mjs';
 import * as N from './names.mjs';
 import * as S from './simple.mjs';
+import * as U from './usual.mjs';
+import { readCode } from './code.mjs';
 import * as P from './planning.mjs';
 import * as F from './proof.mjs';
 import * as TF from './testfirst.mjs';
@@ -120,7 +122,12 @@ const writeJson = (p, v) => { mkdirSync(dirname(p), { recursive: true }); writeF
 const norm = (p) => p.replace(/\\/g, '/');
 
 // ---------- globs and files ----------
+const globPatterns = new Map(); // the same few globs are asked about every file
 export function globRe(g) {
+  if (!globPatterns.has(g)) globPatterns.set(g, readGlob(g));
+  return globPatterns.get(g);
+}
+function readGlob(g) {
   let s = '', brace = 0;
   for (let i = 0; i < g.length; i++) {
     const c = g[i];
@@ -1831,14 +1838,31 @@ function projectGlossary(ctx) {
   return existsSync(path) ? N.readGlossary(readFileSync(path, 'utf8')) : [];
 }
 export function nameProblems(ctx, all = false) {
-  return N.newNameProblems(commitChanges(ctx, all), projectGlossary(ctx), isAppCode(ctx));
+  const changes = commitChanges(ctx, all);
+  const inCode = changes.filter((change) => isAppCode(ctx)(change.file));
+  return [...N.newNameProblems(changes, projectGlossary(ctx), isAppCode(ctx)), ...(inCode.length ? U.newUnusualNames(inCode, projectCode(ctx)) : [])];
 }
 const appCode = (ctx) => appCodeFiles(ctx).filter((file) => existsSync(join(ctx.R, file)))
   .map((file) => ({ file, text: readFileSync(join(ctx.R, file), 'utf8') }));
-const functionsOf = (ctx) => appCode(ctx).flatMap(({ file, text }) => S.functionsIn(text, file));
+// Three rules read the whole project at one commit, so a file with the same text is taken apart once.
+const alreadyRead = new Map();
+function readOnce({ file, text }) {
+  if (alreadyRead.get(file)?.text !== text) alreadyRead.set(file, readCode({ file, text }));
+  return alreadyRead.get(file);
+}
+const projectCode = (ctx) => appCode(ctx).map(readOnce);
+// The changed files as the last commit has them; a file or a project with no commit yet has no earlier text.
+function codeBefore(ctx, files) {
+  return files.flatMap((file) => {
+    const shown = spawnSync('git', ['show', `HEAD:./${file}`], { cwd: ctx.R, encoding: 'utf8', maxBuffer: GIT_OUTPUT_LIMIT });
+    return shown.status === 0 ? [readCode({ file, text: shown.stdout })] : [];
+  });
+}
 export function simpleProblems(ctx, all = false) {
   const changes = commitChanges(ctx, all).filter((change) => isAppCode(ctx)(change.file));
-  return changes.length ? S.newCodeProblems(changes, functionsOf(ctx)) : [];
+  if (!changes.length) return [];
+  const changed = new Set(changes.map((change) => change.file));
+  return S.newCodeProblems(changes, projectCode(ctx), codeBefore(ctx, [...changed]));
 }
 export function timeoutProblems(ctx, all = false) {
   const changes = commitChanges(ctx, all);
@@ -1851,13 +1875,13 @@ function timeoutsCommand(ctx, args) {
   return found.length ? 1 : 0;
 }
 function simpleCommand(ctx, args) {
-  const found = args.includes('--all') ? S.everyCopy(functionsOf(ctx)) : simpleProblems(ctx);
+  const found = args.includes('--all') ? Object.values(S.everyProblem(projectCode(ctx))).flat() : simpleProblems(ctx);
   console.log([...found, `${found.length} place(s) to simplify`].join('\n'));
   return found.length ? 1 : 0;
 }
 function everyNameProblem(ctx) {
   const lines = appCode(ctx).flatMap(({ file, text }) => text.split(/\r?\n/).map((line, i) => ({ file, line: i + 1, text: line, added: true })));
-  return N.newNameProblems(lines, projectGlossary(ctx), isAppCode(ctx));
+  return [...N.newNameProblems(lines, projectGlossary(ctx), isAppCode(ctx)), ...U.everyUnusualName(projectCode(ctx))];
 }
 function namesCommand(ctx, args) {
   const found = args.includes('--all') ? everyNameProblem(ctx) : nameProblems(ctx);

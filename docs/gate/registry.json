@@ -1630,6 +1630,125 @@
               "Write"
             ]
           }
+        },
+        {
+          "id": "tidy",
+          "order": 2,
+          "tasks": [
+            {
+              "id": "one-name",
+              "title": "Copies with renamed variables, and one name for one thing",
+              "functions": [
+                "copies.renamed",
+                "names.usual"
+              ],
+              "noQuestions": "the owner asked for this on 2026-12-27 and the scope follows that request",
+              "budget": 4000000,
+              "budgetWhy": "about 40 calls at a long context of roughly 80k each",
+              "study": {
+                "files": [
+                  "code.mjs",
+                  "simple.mjs",
+                  "names.mjs",
+                  "usual.mjs",
+                  "gate.mjs",
+                  "package.json",
+                  "schema/gate.schema.json",
+                  "test/copies.test.mjs",
+                  "test/usual.test.mjs",
+                  "test/simple.test.mjs",
+                  "README.md"
+                ],
+                "notes": "simple.mjs functionsIn is used by newCodeProblems and everyCopy, gate.mjs commit branch calls simpleProblems and nameProblems; a noisy rule would make people switch it off",
+                "at": "2026-12-27T14:40"
+              },
+              "status": "done",
+              "simpler": "one reader of code replaces the separate function finder"
+            },
+            {
+              "id": "lean-code",
+              "title": "Complex and unused code",
+              "functions": [
+                "complex.check",
+                "extra.check"
+              ],
+              "noQuestions": "the owner asked for this on 2026-12-27 and the scope follows that request",
+              "budget": 3000000,
+              "budgetWhy": "about 40 calls at a long context of roughly 80k each",
+              "study": {
+                "files": [
+                  "code.mjs",
+                  "simple.mjs",
+                  "extra.mjs",
+                  "gate.mjs",
+                  "package.json",
+                  "schema/gate.schema.json",
+                  "test/lean.test.mjs",
+                  "README.md"
+                ],
+                "notes": "commit branch of preBash gains a rule commit.extra; functions reached by name from settings must not be called unused",
+                "at": "2026-12-27T14:40"
+              },
+              "status": "active"
+            },
+            {
+              "id": "reuse-first",
+              "title": "Look before you write",
+              "functions": [
+                "reuse.first"
+              ],
+              "noQuestions": "the owner asked for this on 2026-12-27 and the scope follows that request",
+              "budget": 2000000,
+              "budgetWhy": "about 40 calls at a long context of roughly 80k each",
+              "study": {
+                "files": [
+                  "reuse.mjs",
+                  "gate.mjs",
+                  "package.json",
+                  "schema/gate.schema.json",
+                  "test/reuse.test.mjs",
+                  "README.md"
+                ],
+                "notes": "the study command gains a reuse note and a rule study.reuse that warns by default; older studies carry no note and must stay valid",
+                "at": "2026-12-27T14:40"
+              }
+            },
+            {
+              "id": "tidy",
+              "title": "Clean up an existing project",
+              "functions": [
+                "tidy.report",
+                "tidy.fix"
+              ],
+              "noQuestions": "the owner asked for this on 2026-12-27 and the scope follows that request",
+              "budget": 3000000,
+              "budgetWhy": "about 40 calls at a long context of roughly 80k each",
+              "study": {
+                "files": [
+                  "tidy.mjs",
+                  "usual.mjs",
+                  "extra.mjs",
+                  "gate.mjs",
+                  "package.json",
+                  "test/tidy.test.mjs",
+                  "README.md"
+                ],
+                "notes": "gate init and projectStatus gain a pointer; the fix command edits app code so it needs an open task and must never change what code does",
+                "at": "2026-12-27T14:40"
+              }
+            }
+          ],
+          "plan": {
+            "budget": 12000000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "Bash",
+              "Edit",
+              "Read",
+              "Write"
+            ]
+          }
         }
       ]
     }
@@ -6171,6 +6290,378 @@
         "0b114449",
         "0ad754d6",
         "30bd2c6c"
+      ]
+    },
+    "copies.renamed": {
+      "feature": "principles",
+      "title": "a copy is a copy even when its variables are renamed",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "gate simple and the commit check compare function bodies with local names left out, and report eight or more equal lines repeated inside two different functions.",
+      "code": [
+        "code.mjs",
+        "simple.mjs",
+        "gate.mjs",
+        "usual.mjs",
+        "names.mjs"
+      ],
+      "noscreen": "a terminal command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a new function equal to another except for its local names When it is committed Then both places are named",
+          "test": "node-test:test/copies.test.mjs::copies: a copy with renamed variables is reported with both places"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given eight equal lines in two different functions When the second is committed Then both places are named",
+          "test": "node-test:test/copies.test.mjs::copies: a block repeated in two functions is reported"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given two functions that differ in a called function, a field, an argument name or a text When they are compared Then they are not copies",
+          "test": "node-test:test/copies.test.mjs::copies: functions that do different things are not copies"
+        },
+        {
+          "id": "c4",
+          "kind": "scope",
+          "text": "Given old copies nobody touched When another line changes Then nothing is reported",
+          "test": "node-test:test/copies.test.mjs::copies: old copies stay quiet when another line changes"
+        }
+      ],
+      "failedFirst": [
+        "40657615",
+        "46bb8ddf"
+      ],
+      "nofail": "c3 and c4 say nothing is reported, so they pass before the rule exists; they guard it against false alarms"
+    },
+    "names.usual": {
+      "feature": "principles",
+      "title": "one thing keeps one name",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "gate names and the commit check learn the usual variable name for what a call loads, and report new code that calls it something else, and a new function that is another function under a different verb.",
+      "code": [
+        "code.mjs",
+        "usual.mjs",
+        "names.mjs",
+        "gate.mjs",
+        "simple.mjs"
+      ],
+      "noscreen": "a terminal command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a project that calls a loaded booking booking When new code calls it reservation Then the gate names the usual word",
+          "test": "node-test:test/usual.test.mjs::usual: a second name for the same thing is reported"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given get_unit exists When fetch_unit is added Then the gate names get_unit",
+          "test": "node-test:test/usual.test.mjs::usual: the same function under another verb is reported"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given a neutral name such as doc, a longer name holding the usual word, or two of the same thing in one function When checked Then nothing is reported",
+          "test": "node-test:test/usual.test.mjs::usual: neutral, longer and paired names are left alone"
+        },
+        {
+          "id": "c4",
+          "kind": "state",
+          "text": "Given no clear usual name When new code picks one Then nothing is reported",
+          "test": "node-test:test/usual.test.mjs::usual: no usual name means no report"
+        },
+        {
+          "id": "c5",
+          "kind": "scope",
+          "text": "Given old mixed names When another line changes Then nothing is reported, and gate names --all lists them",
+          "test": "node-test:test/usual.test.mjs::usual: old mixed names are listed only on request"
+        },
+        {
+          "id": "c6",
+          "kind": "happy",
+          "text": "Given a function name that is taken When another function gets that name Then the gate names the first one",
+          "test": "node-test:test/usual.test.mjs::usual: one function name with two meanings is reported"
+        },
+        {
+          "id": "c7",
+          "kind": "happy",
+          "text": "Given a thing with several names and no usual one, When every name is listed, Then the thing is shown with each name and its count",
+          "test": "node-test:test/usual.test.mjs::usual: a thing with no settled name is listed with every name in use"
+        },
+        {
+          "id": "c8",
+          "kind": "validation",
+          "text": "Given a short usual name, a private helper or a name three files share, When a commit is checked, Then nothing is reported",
+          "test": "node-test:test/usual.test.mjs::usual: abbreviations, private helpers and conventions are left alone"
+        }
+      ],
+      "failedFirst": [
+        "925beafa",
+        "8747dafc",
+        "f2db6cc3",
+        "1a8e37f3"
+      ],
+      "nofail": "c3, c4 and c7 say nothing is reported, so they pass before the rule exists; c8 failed on its wording first, outside a gate prove"
+    },
+    "complex.check": {
+      "feature": "principles",
+      "title": "logic that is longer or deeper than it needs to be is reported",
+      "status": "mapped",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "gate simple and the commit check report a function that is new or got worse and is over 60 lines, five levels deep or 20 decisions, and known roundabout forms with their shorter one.",
+      "code": [
+        "code.mjs",
+        "simple.mjs",
+        "gate.mjs"
+      ],
+      "noscreen": "a terminal command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a new function that is too long, too deep or has too many decisions When it is committed Then the gate says which and what to do",
+          "test": "node-test:test/lean.test.mjs::lean: a long, deep or branching function is reported"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given code with a shorter known form When it is committed Then the gate shows the shorter form",
+          "test": "node-test:test/lean.test.mjs::lean: a roundabout form is reported with the shorter one"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given an old complex function that did not get worse When it is edited Then nothing is reported",
+          "test": "node-test:test/lean.test.mjs::lean: an old complex function that got no worse is left alone"
+        }
+      ],
+      "failedFirst": [
+        "cdae38ea",
+        "a9732124",
+        "693d4eb0"
+      ]
+    },
+    "extra.check": {
+      "feature": "principles",
+      "title": "code nothing uses is reported",
+      "status": "mapped",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "gate extra and the commit check report functions nothing in the project names, imports nothing uses, and blocks of commented-out code.",
+      "code": [
+        "code.mjs",
+        "extra.mjs",
+        "gate.mjs"
+      ],
+      "noscreen": "a terminal command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a new function no file names, an import its file never uses and commented-out code When committed Then each is reported",
+          "test": "node-test:test/lean.test.mjs::lean: unused functions, unused imports and commented-out code are reported"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given a function reached by name from a settings file, a decorated one, a class method and a default export When checked Then none is reported",
+          "test": "node-test:test/lean.test.mjs::lean: code reached another way is left alone"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given ordinary comments, and an import another file reads from this one When checked Then nothing is reported",
+          "test": "node-test:test/lean.test.mjs::lean: plain comments and passed-on imports are left alone"
+        },
+        {
+          "id": "c4",
+          "kind": "scope",
+          "text": "Given old unused code When another line changes Then nothing is reported",
+          "test": "node-test:test/lean.test.mjs::lean: old unused code stays quiet when another line changes"
+        }
+      ],
+      "failedFirst": [
+        "5e70a4cf",
+        "22db8f2c"
+      ]
+    },
+    "reuse.first": {
+      "feature": "principles",
+      "title": "existing code is looked for before new code is written",
+      "status": "mapped",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "gate find lists the functions that match some words, and gate study asks what was found: reuse=\"...\".",
+      "code": [
+        "reuse.mjs",
+        "gate.mjs"
+      ],
+      "noscreen": "a terminal command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a function that gets a unit When gate find fetch units runs Then it is listed with its place",
+          "test": "node-test:test/reuse.test.mjs::reuse: a search finds the function under another verb and plural"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a study without a reuse note When it is recorded Then the gate asks for one, and refuses once the project blocks the rule",
+          "test": "node-test:test/reuse.test.mjs::reuse: a study without a reuse note is reported"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given a reuse note When the study is recorded Then nothing is reported and the note is kept",
+          "test": "node-test:test/reuse.test.mjs::reuse: a reuse note clears it"
+        }
+      ]
+    },
+    "tidy.report": {
+      "feature": "principles",
+      "title": "an existing project learns what to clean up",
+      "status": "mapped",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "gate tidy counts copies, names, complex and unused code in the whole project and says what changed since last time. gate tidy plan writes docs/gate/TIDY.md, safest work first. gate hub and gate init point a project with older code to it.",
+      "code": [
+        "tidy.mjs",
+        "gate.mjs"
+      ],
+      "noscreen": "a terminal command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a project with older code When gate tidy runs Then every kind is counted with places and how to fix it",
+          "test": "node-test:test/tidy.test.mjs::tidy: every kind is counted with its places and its fix"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given a plan written before When some places are cleaned Then the next report says how many fewer",
+          "test": "node-test:test/tidy.test.mjs::tidy: progress since the last plan is shown"
+        },
+        {
+          "id": "c3",
+          "kind": "happy",
+          "text": "Given a project with code When the gate is added Then init and the hub point to gate tidy until a plan exists",
+          "test": "node-test:test/tidy.test.mjs::tidy: a project that gets the gate late is told to run it"
+        },
+        {
+          "id": "c4",
+          "kind": "happy",
+          "text": "Given a clean project When gate tidy runs Then it says nothing needs cleaning",
+          "test": "node-test:test/tidy.test.mjs::tidy: a clean project is told so"
+        }
+      ]
+    },
+    "tidy.fix": {
+      "feature": "principles",
+      "title": "the safe part of the clean-up is done for you",
+      "status": "mapped",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "gate tidy fix imports and gate tidy fix names show the change and make it only with write=yes and an open task. A rename that could reach beyond its function is left for a person.",
+      "code": [
+        "tidy.mjs",
+        "usual.mjs",
+        "extra.mjs",
+        "gate.mjs"
+      ],
+      "noscreen": "a terminal command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given mixed names and unused imports When the fix runs with write=yes Then they are changed and the rest of the file is the same",
+          "test": "node-test:test/tidy.test.mjs::tidy: names and imports are fixed in place"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given a fix without write=yes When it runs Then no file changes",
+          "test": "node-test:test/tidy.test.mjs::tidy: nothing is written without write=yes"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given no open task When a write is asked for Then it is refused",
+          "test": "node-test:test/tidy.test.mjs::tidy: a write needs an open task"
+        },
+        {
+          "id": "c4",
+          "kind": "validation",
+          "text": "Given a name used in a text template, as an argument name, in an object or taken already When a rename is asked for Then it is left alone and listed",
+          "test": "node-test:test/tidy.test.mjs::tidy: a rename that is not certain is left for a person"
+        }
       ]
     }
   },
