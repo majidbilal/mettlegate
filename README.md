@@ -56,7 +56,7 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.20.0 (`gate --version`); 0.20.0 checks that tests failed before the code was written, and 0.19.0 adds five working principles as rules that warn first (see [Five working principles](#five-working-principles-0190)); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.21.0 (`gate --version`); 0.21.0 adds four checks for repeated payments, silent outside services, a tried way back and slow requests, 0.20.0 checks that tests failed before the code was written, and 0.19.0 adds five working principles as rules that warn first (see [Five working principles](#five-working-principles-0190)); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
 (see [Other agents](#other-agents-gemini-cli-codex-antigravity)).
 
 ```bash
@@ -402,6 +402,40 @@ The glossary is the project's own file, `docs/GLOSSARY.md`: a table with the col
 has no screen says so with `gate spec <fn> noscreen="<why>"`. Projects that do not set `screenCode` are not asked. Ad
 hoc tasks are not asked for questions.
 
+## Repeats, outages, a way back and slow requests (0.21.0)
+
+Six more rules for the cases that go wrong in production. They also only warn until a project sets them to `block`.
+
+| Case | Rule | What it reports |
+|---|---|---|
+| The same request arrives twice | `spec.repeat` | A money function with no `kind=repeat` criterion |
+| An outside service never answers | `spec.outage` | A function that calls one with no `kind=outage` criterion |
+| No time limit | `commit.timeout` | A new call to an outside service that could wait forever |
+| A bad deploy | `deploy.rollback` | No way back to the last good version, or one not tried in the last 90 days |
+| Nobody looks after a deploy | `deploy.checks` | Fewer than two `watch` checks: the health address and one key page |
+| Some people wait | `deploy.speed` | Requests whose slowest 5% are over the limit, or not measured since the last deploy |
+
+```bash
+gate criterion rent.pay kind=repeat text="Given a payment, When it is sent twice, Then one entry exists" test=node-test:test/pay.test.mjs::twice
+gate spec rent.pay norepeat="it only reads"    # or nooutage="...", outside="<service>" for a call gate cannot see
+gate timeouts --all                            # every outside call with no time limit
+gate rollback                                  # tries the way back on a test copy
+gate speed                                     # times requests, judges the slowest 5%
+```
+
+```json
+{
+  "rollback": { "cmd": "sh scripts/rollback.sh", "test": "sh scripts/rollback.sh --on staging" },
+  "speed": { "cmd": "node scripts/timings.mjs", "limitMs": 150 }
+}
+```
+
+`speed.cmd` prints one `<request> <ms>` line per request, at least 20 for each. An average hides the slow ones, so gate
+compares the time that 95 of 100 requests stay within. gate runs `rollback.test`; it never runs `rollback.cmd` itself.
+The time limit check reads Python (`requests`, `urlopen`, `smtplib`) and JavaScript (`fetch`, `axios`, `http`, `https`).
+It does not see a call made through a project's own helper, a limit given by position, or a JavaScript address held in a
+variable. Excuse one call with `timeout-ok: <reason>` beside it.
+
 ## What else the hub flags over time
 
 - **A stale task.** A task open over 7 days, or idle over 48 hours, refuses edits until `gate renew why="..."` (logged)
@@ -449,6 +483,8 @@ misreading it, and a `minVersion` key makes older gates warn with the update com
 | `screenTests` | More globs for tests that use a screen, next to the built-in ones | `[]` |
 | `glossary` | The project's agreed words | `"docs/GLOSSARY.md"` |
 | `watch` | `[{ "cmd": "curl -fsS https://your.site/health", "msg": "site up" }]`: production checks for `gate watch` | `[]` |
+| `rollback` | `{ "cmd": "...", "test": "..." }`: how to go back to the last good version, and how to try it for `gate rollback` | none |
+| `speed` | `{ "cmd": "...", "limitMs": 150 }`: request timings and their limit for `gate speed` | none |
 | `audit` | Security audit file and age, e.g. `{ "doc": "docs/SECURITY_AUDIT.md", "maxDays": 30 }` | as shown |
 | `staleTask` | When an open task needs renewing, e.g. `{ "openDays": 7, "idleHours": 48 }`; `openDays: 0` turns it off | as shown |
 | `handoffDays` | Age at which the hub flags the handoff | `7` |
@@ -540,6 +576,9 @@ file that writes code is not seen.
 | `gate answer <task> <n> yes\|".."` | Record the owner's answer |
 | `gate names [--all]` | Names to change in the current change (or everywhere) |
 | `gate simple [--all]` | Copied functions and overlong lines in the current change (or everywhere) |
+| `gate timeouts [--all]` | Outside calls with no time limit in the current change (or everywhere) |
+| `gate rollback` | Try the way back to the last good version |
+| `gate speed` | Time requests and judge the slowest 5% |
 | `gate excuses [--seen]` | Gates an agent skipped that you have not seen yet / mark them seen |
 | `gate rule <id> block\|rewrite\|warn\|observe\|off [key=value]` | Set one rule's action, and its numbers |
 | `gate setup [--yes] [--profile p] [--tokens on\|watch] [--budget day=3M]` | Ask the setup questions again (hooks untouched) |
@@ -616,7 +655,7 @@ Remove the hook entries whose command contains `gate.mjs" hook` from `~/.claude/
 
 ## Status
 
-Version 0.20.0. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
+Version 0.21.0. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
 
 ## Contributing
 

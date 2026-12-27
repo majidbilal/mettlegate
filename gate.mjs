@@ -63,6 +63,9 @@
 //   gate run | out | squeeze | learn | stats    token tools: run and save output, search it, what the rules save
 //   gate import guard [--write]                 map a Claude Guard config to gate rules
 //   gate watch                                  run the adapter's production checks after a deploy
+//   gate rollback                               try the way back to the last good version (adapter rollback.test)
+//   gate speed                                  time requests and judge the slowest 5% (adapter speed.cmd, speed.limitMs)
+//   gate timeouts [--all]                       new calls to an outside service with no time limit (all: every one)
 //   gate hub [--all] [--json]                   what needs action: work, tokens, release, review, production, connectors
 //   gate hook pre-edit|pre-bash|stop|session    Claude Code hooks (hook JSON on stdin)
 import { createHash } from 'node:crypto';
@@ -81,6 +84,8 @@ import * as P from './planning.mjs';
 import * as F from './proof.mjs';
 import * as TF from './testfirst.mjs';
 import * as C from './closing.mjs';
+import * as O from './outside.mjs';
+import * as Release from './release.mjs';
 
 const FW = dirname(fileURLToPath(import.meta.url));
 export const HOME_GATE = join(process.env.GATE_HOME || process.env.FW_HOME || join(homedir(), '.claude'), 'gate');
@@ -91,7 +96,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.20.0';
+export const VERSION = '0.21.0';
 const GIT_OUTPUT_LIMIT = 256 * 1024 * 1024; // the default 1 MB cuts a large diff short, and a cut diff reads as empty
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
@@ -103,7 +108,7 @@ export function versionProblems(reg) { const p = { refuse: null, warn: null };
   if (reg.minVersion && cmpVer(reg.minVersion, VERSION) > 0) p.warn = `this project asks for mettlegate ${reg.minVersion} or newer (this is ${VERSION}); update: npm i -g mettlegate@${reg.minVersion}`;
   return p; }
 export const STATUSES = ['mapped', 'specced', 'designed', 'built', 'proven', 'shipped'];
-const KINDS = ['happy', 'deny', 'scope', 'audit', 'validation', 'state', 'approve']; // approve: signed by a person (gate approve, v0.13.0)
+const KINDS = ['happy', 'deny', 'scope', 'audit', 'validation', 'state', 'repeat', 'outage', 'approve']; // repeat: sent twice, one result. outage: an outside service never answers. approve: signed by a person (gate approve, v0.13.0)
 const DATA = ['none', 'money', 'personal', 'secret'];
 const SEC = ['secrets', 'deps', 'static'];
 const SKIP_DIRS = new Set(['node_modules', '__pycache__', '.git', 'dist', 'build', '.venv', 'venv', 'env', '.next', '.nuxt', 'vendor', '.ci', 'coverage', 'sites']);
@@ -1284,14 +1289,18 @@ export const RULES = [
   ['edit.design', 'screens come after design'], ['commit.secrets', 'no secrets in a commit (SECURITY_OK only)'],
   ['commit.handoff', 'a commit updates the handoff file'], ['commit.names', 'new functions and classes use the glossary\'s agreed words'],
   ['commit.simple', 'new code repeats no function that exists and keeps lines readable'],
+  ['commit.timeout', 'a new call to an outside service sets a time limit'],
   ['start.questions', 'a task starts with its questions answered'], ['start.size', 'a task has at most three functions'],
   ['spec.screen', 'what people use is proven on a screen'], ['spec.expected', 'a money figure is checked against a worked example'],
+  ['spec.repeat', 'a money function sent twice gives one result'], ['spec.outage', 'an outside service that never answers is tested'],
   ['close.design', 'a task closes with its design check recorded'], ['test.first', 'a test is seen failing before its code counts as built'],
   ['ship.registry', 'the registry checks out'], ['ship.proof', 'statuses are backed by proof'],
   ['push.review', 'a push needs a review of HEAD'], ['push.findings', 'every open finding has an open task to fix it'], ['ship.findings', 'a deploy has no open high finding and none without a task'], ['push.hooks', 'a push needs gate\'s hooks still in every agent it was installed for'], ['push.protect', 'team mode: no push to a protected branch'], ['push.open-task', 'a push closes the open task first'],
   ['ship.standards', 'project standards pass before a push or deploy'], ['ship.scan', 'the packs\' security scanners pass'],
   ['deploy.uncommitted', 'a deploy ships committed code only'], ['deploy.preflight', 'the adapter\'s preflight checks pass before a deploy'],
   ['deploy.audit', 'the five security checks are current before a deploy (SECURITY_OK only)'],
+  ['deploy.rollback', 'a way back to the last good version was tried'], ['deploy.checks', 'production has a health check and one key page check'],
+  ['deploy.speed', 'the slowest 5% of requests stay inside the limit'],
   ['stop.watch', 'after a deploy, check production'], ['stop.budget80', 'a task at 80% of its budget is told once'], ['stop.task-over', 'a task over budget logs why'],
   ['build.paid', 'a paid build (EAS, Actions, Cloud Build, Codemagic) names what was checked locally: GATE_OK="build: ..."'],
   ['docs.services', 'a command using an external service the services doc does not list gets a note'],
@@ -1302,6 +1311,7 @@ export const RULE_IDS = RULES.map((r) => r.id);
 const PRINCIPLES = { // v0.19.0: new rules warn until a project blocks them
   'commit.names': 'warn', 'commit.simple': 'warn', 'start.questions': 'warn', 'start.size': 'warn', 'spec.screen': 'warn', 'spec.expected': 'warn',
   'close.design': 'warn', 'test.first': 'warn',
+  'spec.repeat': 'warn', 'spec.outage': 'warn', 'commit.timeout': 'warn', 'deploy.rollback': 'warn', 'deploy.checks': 'warn', 'deploy.speed': 'warn', // v0.21.0
 };
 export const RULE_DEFAULT = { context: 'warn', 'docs.services': 'warn', ...PRINCIPLES, ...TOKEN_DEFAULTS }; // a rule whose own default is not block
 const NO_EXCUSE = new Set(['budget', 'commit.secrets', 'deploy.audit']); // GATE_OK never lifts these (their own excuse is above)
@@ -1492,7 +1502,7 @@ export function addonProblems(ctx) {
 // the keys the code reads; gate config set refuses anything else, so a typo is caught where it is made
 export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'bases', 'override', 'registry', 'evidence', 'excuses',
   'excuseMode', 'deployMatch', 'scanOnCommit', 'screenCode', 'screenTests',
-  'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'glossary', 'handoff', 'handoffDays', 'services', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch',
+  'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'glossary', 'handoff', 'handoffDays', 'services', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch', 'rollback', 'speed',
   'budgets', 'prices', 'stack', 'outMaxMB'];
 export const SCHEMA_URL = 'https://unpkg.com/mettlegate/schema/gate.schema.json';
 // a command writes one layer's own file, read fresh, so values from other layers never leak into it
@@ -1679,6 +1689,8 @@ export function preBash(ctx, input) {
   const keep = (id, arr) => (arr.length && rule(ctx, id, arr.join('\n  ')) ? (refusing.push(id), arr.map((x) => `[${id}] ${x}`)) : []);
   if (deploy) { const dirty = uncommittedCode(ctx); const u = dirty.length ? rule(ctx, 'deploy.uncommitted', `Build framework gate (deploy) refused: commit the app code first (a deploy ships commits): ${dirty.slice(0, 8).join(', ')}`) : null; if (u) return u;
     const pf = preflight(ctx); const f = pf.length ? rule(ctx, 'deploy.preflight', `Build framework gate (deploy) refused before spending a deploy:\n  ${pf.join('\n  ')}`) : null; if (f) return f;
+    const unsafe = releaseProblems(ctx).map(([id, problem]) => rule(ctx, id, problem)).filter(Boolean);
+    if (unsafe.length) return `Build framework gate (deploy) refused:\n  ${unsafe.join('\n  ')}`;
     const a = audit(); if (a) return a; }
   const mode = push ? '--push' : deploy ? '--ship' : '';
   const c = check(ctx, mode);
@@ -1688,6 +1700,7 @@ export function preBash(ctx, input) {
   if (commit) {
     p.push(...keep('commit.names', readOrSay(() => nameProblems(ctx, commitsAll))));
     p.push(...keep('commit.simple', readOrSay(() => simpleProblems(ctx, commitsAll))));
+    p.push(...keep('commit.timeout', readOrSay(() => timeoutProblems(ctx, commitsAll))));
   }
   if (push) { const r = reviewProblem(ctx); if (r) p.push(...keep('push.review', [r]));
     // v0.15.0: a push with gate's hooks gone from an agent it was installed for means gate was switched off
@@ -1827,6 +1840,16 @@ export function simpleProblems(ctx, all = false) {
   const changes = commitChanges(ctx, all).filter((change) => isAppCode(ctx)(change.file));
   return changes.length ? S.newCodeProblems(changes, functionsOf(ctx)) : [];
 }
+export function timeoutProblems(ctx, all = false) {
+  const changes = commitChanges(ctx, all);
+  const changed = new Set(changes.map((change) => change.file));
+  return O.newUnlimitedCalls(changes, appCode(ctx).filter(({ file }) => changed.has(file)));
+}
+function timeoutsCommand(ctx, args) {
+  const found = args.includes('--all') ? O.everyUnlimitedCall(appCode(ctx)) : timeoutProblems(ctx);
+  console.log([...found, `${found.length} outside call(s) with no time limit`].join('\n'));
+  return found.length ? 1 : 0;
+}
 function simpleCommand(ctx, args) {
   const found = args.includes('--all') ? S.everyCopy(functionsOf(ctx)) : simpleProblems(ctx);
   console.log([...found, `${found.length} place(s) to simplify`].join('\n'));
@@ -1858,6 +1881,43 @@ export function watch(ctx) {
   const p = join(ctx.R, LO(ctx).docs, 'watch.log'); mkdirSync(dirname(p), { recursive: true });
   appendFileSync(p, `${ctx.state.watch.at.slice(0, 16)} ${fails.length ? 'FAIL ' + fails.join(' | ') : `ok (${list.length} checks)`}\n`);
   return fails;
+}
+
+// v0.21.0: what a deploy should have in place; each problem is a rule of its own
+const releaseProblems = (ctx) => [
+  ['deploy.rollback', Release.rollbackProblem(ctx.adapter.rollback, ctx.state.rollback, Date.now())],
+  ['deploy.checks', Release.checksProblem(ctx.adapter.watch || [])],
+  ['deploy.speed', Release.speedProblem(ctx.adapter.speed, ctx.state.speed, ctx.state.deploy)],
+];
+const RELEASE_RUN = { encoding: 'utf8', shell: true, timeout: 600000, maxBuffer: GIT_OUTPUT_LIMIT };
+const lastLines = (run) => `${run.stdout || ''}${run.stderr || ''}${run.error?.message || ''}`.trim().split('\n').slice(-3).join(' / ').slice(0, 300);
+function recordRelease(ctx, name, ok, fails) {
+  ctx.state = readJson(ctx.statePath, {}); // the command took a while: keep what others saved meanwhile
+  ctx.state[name] = { at: new Date().toISOString(), ok, fails };
+  writeJson(ctx.statePath, ctx.state);
+  const log = join(ctx.R, LO(ctx).docs, 'watch.log');
+  mkdirSync(dirname(log), { recursive: true });
+  appendFileSync(log, `${ctx.state[name].at.slice(0, 16)} ${name} ${ok ? 'ok' : `FAIL ${fails.join(' | ')}`}\n`);
+  return ok ? 0 : 1;
+}
+function rollbackCommand(ctx) {
+  const settings = ctx.adapter.rollback || {};
+  if (!settings.cmd || !settings.test) { console.log(`rollback.cmd and rollback.test are needed: ${Release.ROLLBACK_HELP}`); return 1; }
+  const run = spawnSync(settings.test, { ...RELEASE_RUN, cwd: ctx.R });
+  const ok = run.status === 0;
+  console.log(ok ? 'gate rollback: the way back works' : `gate rollback: the way back did not work\n  ${lastLines(run)}`);
+  return recordRelease(ctx, 'rollback', ok, ok ? [] : [lastLines(run)]);
+}
+function speedCommand(ctx) {
+  const { cmd, limitMs } = ctx.adapter.speed || {};
+  if (!cmd || !(limitMs > 0)) { console.log(`speed.cmd and speed.limitMs are needed: ${Release.SPEED_HELP}`); return 1; }
+  const run = spawnSync(cmd, { ...RELEASE_RUN, cwd: ctx.R });
+  const results = run.status === 0 ? Release.judgeSpeed(Release.readTimings(run.stdout), limitMs) : [{ ok: false, text: `the speed command did not finish: ${lastLines(run)}` }];
+  if (!results.length) results.push({ ok: false, text: 'no timings: speed.cmd prints one "<request> <ms>" line per request' });
+  results.forEach(({ text }) => console.log(`  ${text}`));
+  const fails = results.filter((result) => !result.ok).map((result) => result.text);
+  console.log(`gate speed: ${fails.length} of ${results.length} to fix`);
+  return recordRelease(ctx, 'speed', !fails.length, fails);
 }
 
 // ---------- hub: what needs action, built only from what gate records, plus optional connectors ----------
@@ -2164,7 +2224,12 @@ function refusedByRules(ctx, findings) {
 function taskProofProblems(ctx, task) {
   const globs = [...F.SCREEN_TESTS, ...(ctx.adapter.screenTests || [])];
   const isScreenTest = (ctx.adapter.screenCode || []).length ? (file) => matches(file, globs) : null;
-  return (task.functions || []).flatMap((id) => F.proofProblems(id, ctx.reg.functions[id] || {}, isScreenTest));
+  const codeOf = (fn) => (fn.code || []).map((file) => ({ file, path: join(ctx.R, file) })).filter(({ path }) => existsSync(path) && statSync(path).isFile())
+    .map(({ file, path }) => ({ file, text: readFileSync(path, 'utf8') }));
+  return (task.functions || []).flatMap((id) => {
+    const fn = ctx.reg.functions[id] || {};
+    return [...F.proofProblems(id, fn, isScreenTest), ['spec.outage', O.outageProblem(id, fn, codeOf(fn))]];
+  });
 }
 function testFirstFinding(ctx, id) {
   const fn = ctx.reg.functions[id] || {};
@@ -2436,6 +2501,9 @@ export function main(argv) {
       if (!(ctx.adapter.watch || []).length) { console.log('no production checks: add "watch": [{"cmd": "curl -fsS https://<site>/health", "msg": "site up"}] to .claude/gate.json'); return 1; }
       const f = watch(ctx); f.forEach((x) => console.log('  ' + x)); console.log(`gate watch: ${f.length} failing of ${ctx.adapter.watch.length}`); return f.length ? 1 : 0;
     }
+    case 'rollback': return rollbackCommand(ctx);
+    case 'speed': return speedCommand(ctx);
+    case 'timeouts': return timeoutsCommand(ctx, args);
     case 'traps': { traps(ctx).forEach((t) => console.log('- ' + t)); return 0; }
     case 'qa': return qa(ctx, args);
     case 'team': {
@@ -2563,7 +2631,7 @@ export function main(argv) {
     // v0.8.2: describe a function from the CLI, so nobody hand-edits registry JSON (a new function needs feature=)
     case 'spec': {
       const [id, ...rest] = args; const o = kv(rest); const LIST = ['data', 'packs', 'code'];
-      const FIELDS = ['feature', 'title', 'actor', 'workspace', 'perm', 'scope', 'spec', 'route', 'noscreen', 'expected', 'nofail', ...LIST];
+      const FIELDS = ['feature', 'title', 'actor', 'workspace', 'perm', 'scope', 'spec', 'route', 'noscreen', 'expected', 'nofail', 'norepeat', 'outside', 'nooutage', ...LIST];
       const bad = Object.keys(o).filter((k) => !FIELDS.includes(k));
       if (!id || !Object.keys(o).length || bad.length) { console.log(`${bad.length ? 'unknown field(s): ' + bad.join(', ') + '\n' : ''}gate spec <fn> ${FIELDS.map((k) => k + '=').join(' ')} (lists comma-separated)`); return 1; }
       { const bad = outsideRepo(ctx.R, String(o.code || '').split(',')); if (bad.length) { console.log(oneRepo(ctx.R, bad)); return 1; } }

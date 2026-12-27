@@ -111,3 +111,9 @@ The audit ran on the code diff from v0.15.0 (129 added lines in gate.mjs and the
 | 3 Production | Pass. No install scripts or dependencies; one module added to the package files. | package.json |
 | 4 Auth, payments, input | Not applicable: no accounts or payments. Test names are compared as text; no eval or child process added. | testfirst.mjs |
 | 5 Attacker review | Pass with a note. The rule warns by default, and shows only that a test could fail before the function was marked built. No existing rule was loosened. | gate.mjs PRINCIPLES |
+
+## 2026-12-27 0.20.0, outline fix (8c5d698)
+Pass. Read the whole change: one text function in tokens.mjs and two tests. No secrets, network calls, eval, child processes or new dependencies; no rule loosened. Input is bounded: 8 MB and 200,000 lines; a worst case of two million short lines took about one second, under the 10 second hook limit.
+
+## 2026-12-27 0.21.0, repeats, outages, way back and slow requests
+Pass with a note. Read the whole change: outside.mjs and release.mjs (pure text functions), their wiring in gate.mjs, and 23 tests. No secrets, network calls, eval or new dependencies; no existing rule was loosened, and the six new rules warn by default. Note: gate rollback and gate speed run shell commands from the project's own settings file, the same trust as gate watch, with a 10 minute limit. gate never runs rollback.cmd itself. The last lines of their output are saved in the project's state file and docs/gate/watch.log, so those commands must not print secrets.

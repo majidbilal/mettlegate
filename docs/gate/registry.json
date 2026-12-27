@@ -1556,6 +1556,67 @@
                 "at": "2026-12-27T12:07"
               },
               "simpler": "the rule is two small pure functions; the parsers only gained a separate skipped list"
+            },
+            {
+              "id": "safe-calls",
+              "title": "Safe repeats and outside services",
+              "functions": [
+                "repeat.rule",
+                "outage.rule",
+                "timeout.check"
+              ],
+              "questions": [
+                {
+                  "ask": "Should these rules warn or refuse?",
+                  "rec": "Warn first, like the other new rules",
+                  "answer": "Warn first, like the other new rules"
+                }
+              ],
+              "budget": 1500000,
+              "budgetWhy": "three small rules with tests at a long context",
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "proof.mjs",
+                  "simple.mjs",
+                  "names.mjs",
+                  "test/project.mjs"
+                ],
+                "notes": "proofProblems returns rule and message pairs for taskProofProblems at start and done; commitChanges gives changed lines and keep() joins the commit list; KINDS, spec FIELDS, RULES and PRINCIPLES need the new names",
+                "at": "2026-12-27T12:53"
+              },
+              "simpler": "one reader finds outside calls for all three rules; texts are blanked once, so no rule parses quotes itself"
+            },
+            {
+              "id": "safe-release",
+              "title": "A way back and slow-end timings",
+              "functions": [
+                "rollback.rule",
+                "checks.rule",
+                "speed.check"
+              ],
+              "questions": [
+                {
+                  "ask": "Should these rules warn or refuse?",
+                  "rec": "Warn first, like the other new rules",
+                  "answer": "Warn first, like the other new rules"
+                }
+              ],
+              "budget": 1500000,
+              "budgetWhy": "three small rules with tests at a long context",
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "release.mjs",
+                  "test/saferelease.test.mjs",
+                  "test/project.mjs"
+                ],
+                "notes": "preBash deploy block runs preflight, then security, then audit; watch writes state.deploy and watch.log; the new release rules sit between security and audit and reuse rule(); results are kept in the same state file",
+                "at": "2026-12-27T13:01"
+              },
+              "simpler": "the three deploy rules share one list and one save step; the maths and messages sit apart from the commands"
             }
           ],
           "plan": {
@@ -5799,6 +5860,317 @@
       "code": [
         "testfirst.mjs",
         "gate.mjs"
+      ]
+    },
+    "repeat.rule": {
+      "feature": "principles",
+      "title": "a money function without a send-it-twice test is reported",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "gate start and gate done report a money function with no repeat criterion, unless norepeat= says why.",
+      "code": [
+        "proof.mjs",
+        "gate.mjs"
+      ],
+      "noscreen": "a terminal command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a money function with no repeat criterion When its task starts Then the gate reports it",
+          "test": "node-test:test/safecalls.test.mjs::safecalls: a money function with no repeat test is reported"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given a repeat criterion or a reason in norepeat When the task starts Then nothing is reported",
+          "test": "node-test:test/safecalls.test.mjs::safecalls: a repeat test or a stated reason clears it"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given a function that shipped or holds no money When the task starts Then nothing is reported",
+          "test": "node-test:test/safecalls.test.mjs::safecalls: shipped functions and functions without money are left alone"
+        },
+        {
+          "id": "c4",
+          "kind": "validation",
+          "text": "Given a project that blocks the rule When the task starts Then the start is refused",
+          "test": "node-test:test/safecalls.test.mjs::safecalls: the start is refused once the project blocks repeat"
+        }
+      ],
+      "failedFirst": [
+        "4fff01a6",
+        "04c44e5d",
+        "95dfec66",
+        "018f5eaa"
+      ]
+    },
+    "outage.rule": {
+      "feature": "principles",
+      "title": "a function that calls an outside service without an outage test is reported",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "gate start and gate done report a function whose code calls an outside service, or that names one in outside=, with no outage criterion, unless nooutage= says why.",
+      "code": [
+        "outside.mjs",
+        "gate.mjs"
+      ],
+      "noscreen": "a terminal command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a function whose code calls an outside service When its task starts with no outage criterion Then the gate reports it",
+          "test": "node-test:test/safecalls.test.mjs::safecalls: code that calls an outside service needs an outage test"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given a function planned to use an outside service When its task starts with no outage criterion Then the gate reports it",
+          "test": "node-test:test/safecalls.test.mjs::safecalls: a planned outside service needs an outage test"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given an outage criterion or a reason in nooutage When the task starts Then nothing is reported",
+          "test": "node-test:test/safecalls.test.mjs::safecalls: an outage test or a stated reason clears it"
+        }
+      ],
+      "failedFirst": [
+        "2281a8f7",
+        "48fdf851",
+        "d2031848"
+      ]
+    },
+    "timeout.check": {
+      "feature": "principles",
+      "title": "a new outside call without a time limit is reported",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "gate commit check and gate timeouts report new Python and JavaScript calls to an outside service that set no time limit, unless the call carries timeout-ok: <reason>.",
+      "code": [
+        "outside.mjs",
+        "gate.mjs"
+      ],
+      "noscreen": "a terminal command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a changed line that calls an outside service with no time limit When it is committed Then the gate reports the file and line",
+          "test": "node-test:test/safecalls.test.mjs::safecalls: a new outside call with no time limit is reported at commit"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given a time limit on any line of the call or a reason beside it When it is checked Then nothing is reported",
+          "test": "node-test:test/safecalls.test.mjs::safecalls: a time limit on any line of the call clears it"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given an old call nobody touched When another line changes Then it is not reported",
+          "test": "node-test:test/safecalls.test.mjs::safecalls: an untouched call is left alone"
+        },
+        {
+          "id": "c4",
+          "kind": "validation",
+          "text": "Given calls to the project itself, comments, text and look-alike names When they are checked Then nothing is reported",
+          "test": "node-test:test/safecalls.test.mjs::safecalls: calls that stay inside the project are not outside calls"
+        },
+        {
+          "id": "c5",
+          "kind": "happy",
+          "text": "Given old calls with no time limit When gate timeouts --all runs Then every one is listed",
+          "test": "node-test:test/safecalls.test.mjs::safecalls: every call can be listed"
+        }
+      ],
+      "failedFirst": [
+        "76cee073",
+        "5f6a6167",
+        "97fc2f5b",
+        "841cbd46",
+        "e68ec085"
+      ]
+    },
+    "rollback.rule": {
+      "feature": "principles",
+      "title": "a deploy with no tried way back is reported",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "gate rollback runs the rehearsal set in rollback.test and records its result. A deploy reports a project with no way back, one never tried, one that did not work, and one tried over 90 days ago.",
+      "code": [
+        "release.mjs",
+        "gate.mjs"
+      ],
+      "noscreen": "a terminal command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a project with no way back When it deploys Then the gate reports it",
+          "test": "node-test:test/saferelease.test.mjs::saferelease: a deploy with no way back is reported"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given a rehearsal that passed When the project deploys Then nothing is reported",
+          "test": "node-test:test/saferelease.test.mjs::saferelease: a rehearsal that passed clears it"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given a rehearsal that did not work or is over 90 days old When the project deploys Then the gate reports it",
+          "test": "node-test:test/saferelease.test.mjs::saferelease: a broken or old rehearsal is reported"
+        },
+        {
+          "id": "c4",
+          "kind": "validation",
+          "text": "Given a project that blocks the rule When it deploys Then the deploy is refused",
+          "test": "node-test:test/saferelease.test.mjs::saferelease: the deploy is refused once the project blocks"
+        },
+        {
+          "id": "c5",
+          "kind": "state",
+          "text": "Given a rehearsal is running, When another command saves its state, Then both are kept",
+          "test": "node-test:test/saferelease.test.mjs::saferelease: what other commands save during a rehearsal is kept"
+        }
+      ],
+      "failedFirst": [
+        "58e9ba74",
+        "9c50ef1e",
+        "b2eb1c1c",
+        "48557621"
+      ],
+      "nofail": "c5 was added after the function was built. Its test was seen failing with the fix taken out, then passing with it"
+    },
+    "checks.rule": {
+      "feature": "principles",
+      "title": "a deploy with fewer than two production checks is reported",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "A deploy reports a project whose watch list holds fewer than two checks: the health address and one key page.",
+      "code": [
+        "release.mjs",
+        "gate.mjs"
+      ],
+      "noscreen": "a terminal command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a project with one production check When it deploys Then the gate asks for the health address and one key page",
+          "test": "node-test:test/saferelease.test.mjs::saferelease: fewer than two production checks are reported"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given two production checks When the project deploys Then nothing is reported",
+          "test": "node-test:test/saferelease.test.mjs::saferelease: two production checks clear it"
+        }
+      ],
+      "failedFirst": [
+        "eed33e79",
+        "f3612ac6"
+      ]
+    },
+    "speed.check": {
+      "feature": "principles",
+      "title": "requests are judged by their slowest 5%",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "gate speed runs speed.cmd, reads one \"<request> <ms>\" per line and compares the time 95% of each request stays within to speed.limitMs. A deploy reports a project that never measured, measured before its last deploy, or was over its limit.",
+      "code": [
+        "release.mjs",
+        "gate.mjs"
+      ],
+      "noscreen": "a terminal command",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a request that is fast on average with a slow tail When gate speed runs Then it is reported over the limit",
+          "test": "node-test:test/saferelease.test.mjs::saferelease: a fast average does not hide a slow tail"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given every request inside the limit When gate speed runs Then it passes and the next deploy says nothing",
+          "test": "node-test:test/saferelease.test.mjs::saferelease: requests inside the limit pass and clear the deploy"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given too few timings, unreadable output or a command that did not finish When gate speed runs Then it says so and does not pass",
+          "test": "node-test:test/saferelease.test.mjs::saferelease: too few timings are not a pass"
+        },
+        {
+          "id": "c4",
+          "kind": "state",
+          "text": "Given no measurement since the last deploy When the project deploys Then the gate reports it",
+          "test": "node-test:test/saferelease.test.mjs::saferelease: a measurement older than the last deploy is reported"
+        }
+      ],
+      "failedFirst": [
+        "1a9606bf",
+        "0b114449",
+        "0ad754d6",
+        "30bd2c6c"
       ]
     }
   },

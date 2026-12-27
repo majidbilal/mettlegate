@@ -24,3 +24,4 @@
 2026-12-17T07:54 9d71367 [7 325 + 10 -] self-review: 1 found, 1 fixed; decay: findings.jsonl grows one line per event and approved-lines.json keeps stale keys when a marker line changes; both are small text files read once per gate call
 2026-12-27T11:55 5f2d806 [32 3587 + 19 -] self-review: 1 found, 1 fixed; decay: the copy check compares each new function with every function in the project, so its time grows with project size; two checks took 0.6 s on 572 files
 2026-12-27T12:26 70425d0 [14 959 + 25 -] self-review: 1 found, 1 fixed; decay: a function keeps the hash of every criterion that once failed, so the list grows a little each time a criterion's text changes
+2026-12-27T12:41 8c5d698 [8 592 + 9 -] self-review: 0 found, 0 fixed; decay: a file of two million very short lines takes about a second to outline, mostly splitting it into lines
