@@ -90,7 +90,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.18.2';
+export const VERSION = '0.19.0';
 const GIT_OUTPUT_LIMIT = 256 * 1024 * 1024; // the default 1 MB cuts a large diff short, and a cut diff reads as empty
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
@@ -1467,8 +1467,8 @@ export function addonProblems(ctx) {
 
 // ---------- settings commands (v0.10.0) ----------
 // the keys the code reads; gate config set refuses anything else, so a typo is caught where it is made
-export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'bases', 'override', 'registry', 'evidence', 'excuses', 'excuseMode', 'deployMatch', 'scanOnCommit',
-  'screenCode', 'screenTests',
+export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'bases', 'override', 'registry', 'evidence', 'excuses',
+  'excuseMode', 'deployMatch', 'scanOnCommit', 'screenCode', 'screenTests',
   'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'glossary', 'handoff', 'handoffDays', 'services', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch',
   'budgets', 'prices', 'stack', 'outMaxMB'];
 export const SCHEMA_URL = 'https://unpkg.com/mettlegate/schema/gate.schema.json';

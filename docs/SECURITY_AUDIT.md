@@ -81,3 +81,13 @@ The audit ran on the code diff from v0.15.0 (129 added lines in gate.mjs and the
 | 3 Production | Pass. No install scripts or dependencies added. | package.json |
 | 4 Auth, payments, input | Not applicable: no accounts or payments. The feature id is regex-escaped before it is matched; no eval or child process. | gate.mjs case retro |
 | 5 Attacker review | Pass. The flag needs the feature shipped and a dated 80+ character retro line, so it cannot be set to silence the stop hook with nothing written. | gate.mjs, test/gate.test.mjs |
+
+## 2026-12-27: 0.19.0 (five working principles)
+
+| Check | Result | Where |
+|---|---|---|
+| 1 Secrets | Pass. No keys, env values or owner paths added. Fixed: the staged secret scan skipped a commit whose git output passed 1 MB; it now reads up to 256 MB, proven by a test. | gate.mjs stagedSecrets, test/names.test.mjs |
+| 2 Personal data flow | Pass. No network code. Questions, answers and design notes are written only to the project's own registry. | planning.mjs, closing.mjs |
+| 3 Production | Pass. No install scripts or dependencies; five modules added to the package files. | package.json |
+| 4 Auth, payments, input | Not applicable: no accounts or payments. Glossary words are compared as text, and git runs with fixed arguments and no shell. | names.mjs, gate.mjs gitOutput |
+| 5 Attacker review | Pass with a note. The new rules are advice and warn by default, so they guard quality and not security; no existing rule was loosened. | gate.mjs PRINCIPLES |

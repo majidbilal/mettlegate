@@ -153,3 +153,4 @@ for 0.8.4 is in this tree and goes out with 0.9.0.
 - 2026-12-27 questions: a task's open questions are listed before work starts, each with a recommended answer; a task with more than three functions is reported when it starts
 - 2026-12-27 screens: a function people use on a screen needs a test that uses the screen; a money function names the worked example behind its expected figures
 - 2026-12-27 closing: closing a task asks what its design check made simpler
+- 2026-12-27 release: version 0.19.0 with the five principles is described, packaged and checked

@@ -1,0 +1,1 @@
+1. What: version 0.19.0 with the five principles is described, packaged and checked. Why: a module left out of the package would break every install. Where: README, package.json and the release tests. How: a test compares the modules gate loads with the package list, and each new rule with the README.

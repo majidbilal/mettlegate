@@ -56,7 +56,7 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.18.0 (`gate --version`); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.19.0 (`gate --version`); 0.19.0 adds five working principles as rules that warn first (see [Five working principles](#five-working-principles-0190)); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
 (see [Other agents](#other-agents-gemini-cli-codex-antigravity)).
 
 ```bash
@@ -363,6 +363,37 @@ as a skip). `gate finding reopen <id> why=...` opens it again. Calling a finding
 finding drop <id> why=...` works only in your own terminal, typing the id. The log is `<docs>/findings.jsonl`, append-only,
 and an agent may not write it by hand.
 
+## Five working principles (0.19.0)
+
+Tests show that code works. They do not show that it was worth building, that people can reach it, or that the next
+person can read it. Seven rules cover that. Each one only warns until a project sets it to `block`, and only new and
+changed code is checked, so old code stays as it is until someone touches it.
+
+| Principle | Rule | What it reports |
+|---|---|---|
+| Question the plan | `start.questions` | A task started with open questions, or with none asked and no reason given |
+| Small steps | `start.size` | A task with more than three functions |
+| Shared names | `commit.names` | New names that are too short to explain themselves, or that use a word the glossary replaced |
+| Simple code | `commit.simple` | A new function that copies one the project already has, and new lines over 160 characters |
+| Proof where people work | `spec.screen` | A function in a project with screens that no browser or device test proves |
+| Independent figures | `spec.expected` | A money function that does not name the worked example its expected figures come from |
+| Design check at the end | `close.design` | A task closed without saying what was made simpler |
+
+```bash
+gate question pay-rent ask="Who can pay?" rec="Only the tenant"
+gate answer pay-rent 1 yes                     # yes takes the recommended answer
+gate spec rent.pay expected=docs/rent-example.md
+gate names && gate simple                      # check the change before you commit
+gate done simpler="one helper replaces three copies"
+gate rule start.questions block                # once the project is ready for it
+```
+
+The glossary is the project's own file, `docs/GLOSSARY.md`: a table with the columns `Word` and
+`Instead of`, plus an optional `Allowed in` for phrases that keep the old word. gate brings no words of its own. A screen test is a test file in an `e2e`, `journeys`,
+`playwright` or `androidTest` folder, or one named `*.e2e.*`; add your own folders with `screenTests`. A function that
+has no screen says so with `gate spec <fn> noscreen="<why>"`. Projects that do not set `screenCode` are not asked. Ad
+hoc tasks are not asked for questions.
+
 ## What else the hub flags over time
 
 - **A stale task.** A task open over 7 days, or idle over 48 hours, refuses edits until `gate renew why="..."` (logged)
@@ -407,6 +438,8 @@ misreading it, and a `minVersion` key makes older gates warn with the update com
 | `handoff` | A commit with app code must also update this file | `"docs/HANDOFF.md"` |
 | `standards` | `[{ "doc": "docs/UI_STANDARDS.md", "cmd": "npm run a11y", "msg": "..." }]`: docs that must exist, commands run before push and deploy | `[]` |
 | `screenCode` | Globs for screen code; a screen cannot be edited until its functions are marked designed | `[]` |
+| `screenTests` | More globs for tests that use a screen, next to the built-in ones | `[]` |
+| `glossary` | The project's agreed words | `"docs/GLOSSARY.md"` |
 | `watch` | `[{ "cmd": "curl -fsS https://your.site/health", "msg": "site up" }]`: production checks for `gate watch` | `[]` |
 | `audit` | Security audit file and age, e.g. `{ "doc": "docs/SECURITY_AUDIT.md", "maxDays": 30 }` | as shown |
 | `staleTask` | When an open task needs renewing, e.g. `{ "openDays": 7, "idleHours": 48 }`; `openDays: 0` turns it off | as shown |
@@ -495,6 +528,10 @@ file that writes code is not seen.
 | `gate allow lines` | Owner only, in your own terminal: approve the `gate-ok:` marker lines (owner mode) |
 | `gate finding add\|fix\|move\|reopen\|drop <id> ...` | Track an audit finding until proof closes it (drop: owner only) |
 | `gate findings [--all]` | List open findings (or all) |
+| `gate question <task> ask=".." rec=".."` | Add a question to settle before the task starts (`none="why"` when there are none) |
+| `gate answer <task> <n> yes\|".."` | Record the owner's answer |
+| `gate names [--all]` | Names to change in the current change (or everywhere) |
+| `gate simple [--all]` | Copied functions and overlong lines in the current change (or everywhere) |
 | `gate excuses [--seen]` | Gates an agent skipped that you have not seen yet / mark them seen |
 | `gate rule <id> block\|rewrite\|warn\|observe\|off [key=value]` | Set one rule's action, and its numbers |
 | `gate setup [--yes] [--profile p] [--tokens on\|watch] [--budget day=3M]` | Ask the setup questions again (hooks untouched) |
@@ -533,7 +570,7 @@ file that writes code is not seen.
 | `gate review tool=... findings=N fixed=N decay="..."` | Record the review of HEAD; a push needs one |
 | `gate renew why="..."` | Keep a stale task open (logged) |
 | `gate retro <feature>` | Record a shipped feature's retro; needs its dated `Retro <feature>:` line in IMPROVEMENTS.md |
-| `gate done` | Close the open task; needs a short summary in `docs/gate/summaries/<task>.md` |
+| `gate done [simpler=".."]` | Close the open task, noting what its design check made simpler; needs a short summary in `docs/gate/summaries/<task>.md` |
 | `gate merge <keep> <drop>` | Join two tasks of a group that share code and tests |
 | `gate drop <task> why="..."` | Retire a task with nothing proven or shipped, and its own functions (logged) |
 | `gate scan [--stage commit\|ship]` | Run the packs' security scanners |
@@ -571,7 +608,7 @@ Remove the hook entries whose command contains `gate.mjs" hook` from `~/.claude/
 
 ## Status
 
-Version 0.18.0. Early. Its predecessor gates the author's own projects every day. 243 tests: `npm test`.
+Version 0.19.0. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
 
 ## Contributing
 

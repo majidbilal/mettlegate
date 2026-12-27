@@ -1510,7 +1510,20 @@
                 "release.principles"
               ],
               "budget": 900000,
-              "budgetWhy": "one small rule with tests at a long context"
+              "budgetWhy": "one small rule with tests at a long context",
+              "status": "done",
+              "study": {
+                "files": [
+                  "README.md",
+                  "package.json",
+                  "gate.mjs",
+                  "schema/gate.schema.json",
+                  "test/release.test.mjs",
+                  "docs/SECURITY_AUDIT.md"
+                ],
+                "notes": "the installer copies modules into the gate home, the package files list must match, the README names the current version in two places",
+                "at": "2026-12-27T11:48"
+              }
             }
           ],
           "plan": {
@@ -5589,7 +5602,7 @@
     "release.principles": {
       "feature": "principles",
       "title": "the new rules ship documented and complete",
-      "status": "specced",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
