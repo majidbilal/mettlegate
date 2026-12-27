@@ -1,0 +1,20 @@
+# Plan: five principles as framework rules (2026-12-27)
+
+Owner: the framework is fixed before the product, everything runs through the gate, tasks are done in this order.
+Tasks, specs, criteria and status live in docs/gate/registry.json (feature `principles`); this page gives the why.
+
+| # | Task | Rule | What it does |
+|---|---|---|---|
+| 1 | names | commit.names | New function and class names use the project's glossary words and are at least three letters |
+| 2 | simple | commit.simple | New code does not copy a function that exists, and keeps lines to 160 characters |
+| 3 | questions | start.questions, start.size | A task starts with its questions answered (or a reason there are none) and at most three functions |
+| 4 | screens | spec.screen, spec.expected | A function people use has a screen test; a money test says where its expected figure comes from |
+| 5 | close | close.design | Closing a task records what was made simpler, or why nothing needed it |
+| 6 | release | | README, schema and version agree; trial on PlazaPilot; install; push. The owner publishes to npm |
+
+Held for every task
+- Tests come first and fail first. A task is done only on `gate prove` output.
+- Every rule warns by default. A project turns it to block after a real task raised no false alarm.
+- Only new or changed code is checked. Work already shipped is left alone until someone changes it.
+- Each rule's logic sits in its own small file, away from gate.mjs.
+- Project words stay in the project's glossary, never in the framework.

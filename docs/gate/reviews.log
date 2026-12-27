@@ -20,3 +20,5 @@
 2026-12-15T04:07 5c7612e [2 27 +] self-review: 1 found, 1 fixed; decay: docs-only: the tools list goes stale when a tool is added without a row; the stop hook asks for a row on each package change
 2026-12-15T04:07 d5a0b44 [1 2 +] self-review: 0 found, 0 fixed; decay: docs-only: one review log line; reviews.log grows one line a push
 2026-12-15T05:16 22f22d6 [2 37 + 1 -] self-review: 1 found, 1 fixed; decay: README test count was stale (232, now 235); checked anchors #stacks and #other-agents resolve
+2026-12-15T05:17 0811f2a [1 2 +] self-review: 0 found, 0 fixed; decay: docs-only: review log line
+2026-12-17T07:54 9d71367 [7 325 + 10 -] self-review: 1 found, 1 fixed; decay: findings.jsonl grows one line per event and approved-lines.json keeps stale keys when a marker line changes; both are small text files read once per gate call

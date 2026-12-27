@@ -1,0 +1,3 @@
+1. What: new function and class names must use the project's agreed words. Why: one thing had several names, such as bill and invoice. Where: names.mjs, docs/GLOSSARY.md in each project. How: each commit reads the new names and warns with the agreed word; old and moved names are left alone.
+2. What: names under three letters are flagged. Why: they do not say what the code does. Where: the same check. How: a line can keep its name with "name-ok: reason".
+3. What: the secret check now reads commits over 1 MB. Why: git's output was cut off and the check passed without looking. Where: stagedSecrets in gate.mjs. How: a larger limit, with a test that hides a key at the end of a large commit.

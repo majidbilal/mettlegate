@@ -1384,6 +1384,96 @@
           }
         }
       ]
+    },
+    {
+      "id": "principles",
+      "title": "principles",
+      "value": "medium",
+      "groups": [
+        {
+          "id": "principles",
+          "order": 1,
+          "tasks": [
+            {
+              "id": "names",
+              "title": "Agreed names in new code",
+              "functions": [
+                "names.check"
+              ],
+              "budget": 1000000,
+              "budgetWhy": "one small rule with tests at a long context",
+              "status": "done",
+              "study": {
+                "files": [
+                  "names.mjs",
+                  "gate.mjs",
+                  "test/names.test.mjs"
+                ],
+                "notes": "stagedSecrets reads the staged diff; rule() warns or blocks; preBash commit branch joins handoffProblem; RULE_DEFAULT sets warn; CONFIG_KEYS and gate schema carry new keys",
+                "at": "2026-12-27T11:26"
+              }
+            },
+            {
+              "id": "simple",
+              "title": "No copied code",
+              "functions": [
+                "simple.check"
+              ],
+              "budget": 1000000,
+              "budgetWhy": "one small rule with tests at a long context"
+            },
+            {
+              "id": "questions",
+              "title": "Question and size the plan",
+              "functions": [
+                "plan.questions",
+                "plan.size"
+              ],
+              "budget": 1200000,
+              "budgetWhy": "one small rule with tests at a long context"
+            },
+            {
+              "id": "screens",
+              "title": "Prove on the screen",
+              "functions": [
+                "proof.screen",
+                "proof.expected"
+              ],
+              "budget": 1200000,
+              "budgetWhy": "one small rule with tests at a long context"
+            },
+            {
+              "id": "closing",
+              "title": "Design check at close",
+              "functions": [
+                "close.design"
+              ],
+              "budget": 700000,
+              "budgetWhy": "one small rule with tests at a long context"
+            },
+            {
+              "id": "release",
+              "title": "Release 0.19.0",
+              "functions": [
+                "release.principles"
+              ],
+              "budget": 900000,
+              "budgetWhy": "one small rule with tests at a long context"
+            }
+          ],
+          "plan": {
+            "budget": 6000000,
+            "model": "opus",
+            "effort": "low",
+            "tools": [
+              "Bash",
+              "Edit",
+              "Read",
+              "Write"
+            ]
+          }
+        }
+      ]
     }
   ],
   "functions": {
@@ -5174,6 +5264,309 @@
       "code": [
         "assets/video/claims.mjs",
         "assets/video/scenes.mjs"
+      ]
+    },
+    "names.check": {
+      "feature": "principles",
+      "title": "new code uses the project's agreed words",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "names.mjs",
+        "gate.mjs"
+      ],
+      "spec": "A commit reports new function and class names that use a word the project glossary replaces, or that are under three letters. Old names are left alone. Warns by default.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a staged new function using a replaced word When the names are checked Then it is reported with its place and the agreed word",
+          "test": "node-test:test/names.test.mjs::names: a replaced word in a new function is reported with its place and the agreed word"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a name under three letters and no glossary When the names are checked Then it is reported",
+          "test": "node-test:test/names.test.mjs::names: a name under three letters is reported even with no glossary"
+        },
+        {
+          "id": "c3",
+          "kind": "scope",
+          "text": "Given old names that were edited or moved When the names are checked Then none is reported",
+          "test": "node-test:test/names.test.mjs::names: old code that is edited or moved to another file is left alone"
+        },
+        {
+          "id": "c4",
+          "kind": "state",
+          "text": "Given a bad new name When a commit runs Then it is warned by default and refused when the project blocks",
+          "test": "node-test:test/names.test.mjs::names: a commit is only warned by default and refused once the project blocks"
+        }
+      ]
+    },
+    "simple.check": {
+      "feature": "principles",
+      "title": "new code does not repeat code that exists",
+      "status": "specced",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "simple.mjs",
+        "gate.mjs"
+      ],
+      "spec": "A commit reports a new function whose body matches one elsewhere in the project, and new lines over 160 characters. Warns by default.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a new function whose body matches one in another file When the commit is checked Then both places are named",
+          "test": "node-test:test/simple.test.mjs::simple: a copied function is reported with both places"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a new line over 160 characters When the commit is checked Then it is reported",
+          "test": "node-test:test/simple.test.mjs::simple: a new line over 160 characters is reported"
+        },
+        {
+          "id": "c3",
+          "kind": "scope",
+          "text": "Given copies and long lines that were there before When an unrelated change is checked Then none is reported",
+          "test": "node-test:test/simple.test.mjs::simple: copies and long lines that were already there are left alone"
+        }
+      ]
+    },
+    "plan.questions": {
+      "feature": "principles",
+      "title": "a task starts with its questions answered",
+      "status": "specced",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "planning.mjs",
+        "gate.mjs"
+      ],
+      "spec": "gate question records a question with a recommended answer, gate answer closes it. Starting a task with an open question, or with none recorded and no reason, is reported. Warns by default.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a task whose questions are all answered When it starts Then nothing is reported",
+          "test": "node-test:test/planning.test.mjs::planning: a task with its questions answered starts clean"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given a project that blocks and a task with an open question When it starts Then it is refused and the question is shown",
+          "test": "node-test:test/planning.test.mjs::planning: an open question refuses the start once the project blocks"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given a question without a recommended answer When it is recorded Then it is refused",
+          "test": "node-test:test/planning.test.mjs::planning: a question needs a recommended answer"
+        }
+      ]
+    },
+    "plan.size": {
+      "feature": "principles",
+      "title": "a big task is split before it starts",
+      "status": "specced",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "planning.mjs",
+        "gate.mjs"
+      ],
+      "spec": "Starting a task with more than three functions is reported with the advice to split it. Warns by default.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a task with four functions When it starts Then it is reported as too big",
+          "test": "node-test:test/planning.test.mjs::planning: a task with four functions is reported"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a task with three functions When it starts Then its size is not reported",
+          "test": "node-test:test/planning.test.mjs::planning: a task with three functions is not"
+        }
+      ]
+    },
+    "proof.screen": {
+      "feature": "principles",
+      "title": "what people use is proven on a screen",
+      "status": "specced",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "proof.mjs",
+        "gate.mjs"
+      ],
+      "spec": "A function used through a screen needs a criterion proven by a browser test, or a reason it has no screen. Shipped functions are left alone. Warns by default.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a function used on a screen with server tests only When it is checked Then it is reported",
+          "test": "node-test:test/screenproof.test.mjs::screenproof: server tests alone are reported for a function people use on a screen"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given a browser test or a stated reason When it is checked Then nothing is reported",
+          "test": "node-test:test/screenproof.test.mjs::screenproof: a browser test or a stated reason clears it"
+        },
+        {
+          "id": "c3",
+          "kind": "scope",
+          "text": "Given a function that already shipped When it is checked Then it is left alone",
+          "test": "node-test:test/screenproof.test.mjs::screenproof: a function that already shipped is left alone"
+        }
+      ]
+    },
+    "proof.expected": {
+      "feature": "principles",
+      "title": "a money test says where its expected figure comes from",
+      "status": "specced",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "proof.mjs",
+        "gate.mjs"
+      ],
+      "spec": "A money function names the worked example its expected figures come from (expected=). Shipped functions are left alone. Warns by default.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a money function with no worked example When it is checked Then it is reported",
+          "test": "node-test:test/screenproof.test.mjs::screenproof: a money function with no worked example is reported"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given a money function that names its worked example When it is checked Then nothing is reported",
+          "test": "node-test:test/screenproof.test.mjs::screenproof: naming the worked example clears it"
+        }
+      ]
+    },
+    "close.design": {
+      "feature": "principles",
+      "title": "closing a task records its design check",
+      "status": "specced",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "closing.mjs",
+        "gate.mjs"
+      ],
+      "spec": "gate done records simpler=, what was made simpler or why nothing needed it. Leaving it out is reported. Warns by default.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a design note When a task closes Then the note is kept with the task",
+          "test": "node-test:test/closing.test.mjs::closing: the design note is kept with the task"
+        },
+        {
+          "id": "c2",
+          "kind": "deny",
+          "text": "Given a project that blocks and no design note When a task closes Then it is refused",
+          "test": "node-test:test/closing.test.mjs::closing: closing without a design note is refused once the project blocks"
+        }
+      ]
+    },
+    "release.principles": {
+      "feature": "principles",
+      "title": "the new rules ship documented and complete",
+      "status": "specced",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "code": [
+        "README.md",
+        "package.json",
+        "gate.mjs"
+      ],
+      "spec": "Every new rule is in the README, warns by default and its file is in the package.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given the package When it is checked Then every module gate.mjs loads is in its file list",
+          "test": "node-test:test/release.test.mjs::release: every module gate.mjs loads is in the package"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given the new rules When they are checked Then each warns by default and is in the README",
+          "test": "node-test:test/release.test.mjs::release: each new rule warns by default and is in the README"
+        }
       ]
     }
   },

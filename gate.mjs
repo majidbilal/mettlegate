@@ -47,6 +47,7 @@
 //   gate allow <rule>                            owner, own terminal: lift one rule once for this repo and HEAD (30 min)
 //   gate excuses [--seen]                        gates an agent lifted that the owner has not seen / mark them seen
 //   gate finding add|fix|move|drop|reopen <id> ..  audit findings: owned by a task, closed on checked proof, dropped by the owner only
+//   gate names [--all]                           new names that miss the glossary's words (all: old code too)
 //   gate findings [--all]                        the open findings (all: closed ones too)
 //   gate allow lines                             owner, own terminal: approve the gate-ok: marker lines a scan honours in owner mode
 //   gate left ok why="<reason>"                  acknowledge review findings left over 30 days ago (logged)
@@ -70,6 +71,7 @@ import * as T from './tokens.mjs';
 import * as B from './budgets.mjs';
 import * as L from './lifecycle.mjs';
 import * as A from './agents.mjs';
+import * as N from './names.mjs';
 
 const FW = dirname(fileURLToPath(import.meta.url));
 export const HOME_GATE = join(process.env.GATE_HOME || process.env.FW_HOME || join(homedir(), '.claude'), 'gate');
@@ -81,6 +83,7 @@ export function layout(R) {
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
 export const VERSION = '0.18.2';
+const GIT_OUTPUT_LIMIT = 256 * 1024 * 1024; // the default 1 MB cuts a large diff short, and a cut diff reads as empty
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
 export const SCHEMA = 1;
@@ -973,7 +976,7 @@ export function secretsIn(text, file = '') {
 }
 // the staged added lines (or the whole working diff for commit -a) scanned for secrets, and staged .env files
 export function stagedSecrets(ctx, all = false) {
-  const g = (...a) => { const r = spawnSync('git', a, { cwd: ctx.R, encoding: 'utf8' }); return r.status === 0 ? r.stdout : ''; };
+  const g = (...a) => { const r = spawnSync('git', a, { cwd: ctx.R, encoding: 'utf8', maxBuffer: GIT_OUTPUT_LIMIT }); return r.status === 0 ? r.stdout : ''; };
   const range = all ? 'HEAD' : '--cached';
   const out = g('diff', range, '--name-only', '--diff-filter=AM').split('\n').map((f) => f.trim()).filter((f) => ENV_FILE.test(f) && !ENV_EXAMPLE.test(f)).map((f) => `${f}: a .env file holds secrets; unstage it (git rm --cached) and gitignore it`);
   let file = '', ln = 0;
@@ -1248,7 +1251,7 @@ export const RULES = [
   ['edit.task', 'app code needs an open task'], ['edit.stale', 'a task open 7 days or idle 48 hours is renewed or closed'],
   ['edit.spec', 'the open task\'s functions are specced before code'], ['edit.study', 'a task is studied before its first code edit'],
   ['edit.design', 'screens come after design'], ['commit.secrets', 'no secrets in a commit (SECURITY_OK only)'],
-  ['commit.handoff', 'a commit updates the handoff file'], ['ship.registry', 'the registry checks out'], ['ship.proof', 'statuses are backed by proof'],
+  ['commit.handoff', 'a commit updates the handoff file'], ['commit.names', 'new functions and classes use the glossary\'s agreed words'], ['ship.registry', 'the registry checks out'], ['ship.proof', 'statuses are backed by proof'],
   ['push.review', 'a push needs a review of HEAD'], ['push.findings', 'every open finding has an open task to fix it'], ['ship.findings', 'a deploy has no open high finding and none without a task'], ['push.hooks', 'a push needs gate\'s hooks still in every agent it was installed for'], ['push.protect', 'team mode: no push to a protected branch'], ['push.open-task', 'a push closes the open task first'],
   ['ship.standards', 'project standards pass before a push or deploy'], ['ship.scan', 'the packs\' security scanners pass'],
   ['deploy.uncommitted', 'a deploy ships committed code only'], ['deploy.preflight', 'the adapter\'s preflight checks pass before a deploy'],
@@ -1260,7 +1263,7 @@ export const RULES = [
   ...TOKEN_RULES,
 ].map(([id, title]) => ({ id, title }));
 export const RULE_IDS = RULES.map((r) => r.id);
-export const RULE_DEFAULT = { context: 'warn', 'docs.services': 'warn', ...TOKEN_DEFAULTS }; // a rule whose own default is not block
+export const RULE_DEFAULT = { context: 'warn', 'docs.services': 'warn', 'commit.names': 'warn', ...TOKEN_DEFAULTS }; // a rule whose own default is not block
 const NO_EXCUSE = new Set(['budget', 'commit.secrets', 'deploy.audit']); // GATE_OK never lifts these (their own excuse is above)
 export const PROFILES = {
   solo: { about: 'every gate blocks (the default)', rules: {} },
@@ -1448,7 +1451,7 @@ export function addonProblems(ctx) {
 // ---------- settings commands (v0.10.0) ----------
 // the keys the code reads; gate config set refuses anything else, so a typo is caught where it is made
 export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'bases', 'override', 'registry', 'evidence', 'excuses', 'excuseMode', 'deployMatch', 'scanOnCommit', 'screenCode',
-  'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'handoff', 'handoffDays', 'services', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch',
+  'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'glossary', 'handoff', 'handoffDays', 'services', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch',
   'budgets', 'prices', 'stack', 'outMaxMB'];
 export const SCHEMA_URL = 'https://unpkg.com/mettlegate/schema/gate.schema.json';
 // a command writes one layer's own file, read fresh, so values from other layers never leak into it
@@ -1639,7 +1642,9 @@ export function preBash(ctx, input) {
   const mode = push ? '--push' : deploy ? '--ship' : '';
   const c = check(ctx, mode);
   const p = [...keep('ship.registry', c.filter((x) => !/not proven/.test(x))), ...keep('ship.proof', c.filter((x) => /not proven/.test(x)))];
-  if (commit) { const h = handoffProblem(ctx, /\bcommit\b[^|;&\n]*\s-(a\w*|-all)\b/.test(cmd)); if (h) p.push(...keep('commit.handoff', [h])); }
+  const commitsAll = /\bcommit\b[^|;&\n]*\s-(a\w*|-all)\b/.test(cmd);
+  if (commit) { const h = handoffProblem(ctx, commitsAll); if (h) p.push(...keep('commit.handoff', [h])); }
+  if (commit) p.push(...keep('commit.names', readOrSay(() => nameProblems(ctx, commitsAll))));
   if (push) { const r = reviewProblem(ctx); if (r) p.push(...keep('push.review', [r]));
     // v0.15.0: a push with gate's hooks gone from an agent it was installed for means gate was switched off
     const mh = missingHooks(); if (mh.length) p.push(...keep('push.hooks', [`gate's hooks are missing for ${mh.join(', ')}: the owner runs gate install --agent=<agent> again, or says why they were removed`])); const pr = protectProblem(ctx, cmd); if (pr) p.push(...keep('push.protect', [pr]));
@@ -1750,6 +1755,36 @@ function onlyReviewLogSince(ctx, reviewed) {
   if (!reviewed || spawnSync('git', ['merge-base', '--is-ancestor', reviewed, 'HEAD'], { cwd: ctx.R }).status !== 0) return false;
   const names = gitOut(ctx.R, 'diff', '--name-only', reviewed, 'HEAD').split('\n').map((f) => norm(f.trim())).filter(Boolean);
   return names.length > 0 && names.every((f) => f === norm(join(LO(ctx).docs, 'reviews.log')));
+}
+// v0.19.0: the lines a commit changes, for the rules that look at new code only (names.mjs, simple.mjs)
+const isAppCode = (ctx) => (file) => Object.values(ctx.packs).some((pack) => matches(file, pack.codeGlobs) && !matches(file, pack.ignoreGlobs));
+const appCodeFiles = (ctx) => gitOutput(ctx, 'ls-files').split('\n').filter(isAppCode(ctx));
+function gitOutput(ctx, ...args) {
+  const run = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: ctx.R, encoding: 'utf8', maxBuffer: GIT_OUTPUT_LIMIT });
+  if (run.status !== 0) throw new Error(`git ${args[0]} could not be read: ${run.error?.message || run.stderr}`);
+  return run.stdout;
+}
+const readOrSay = (findProblems) => { try { return findProblems(); } catch (error) { return [`not checked: ${error.message}`]; } };
+function commitChanges(ctx, all) {
+  const options = ['-U0', '--no-color', '--no-renames', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/'];
+  return N.changedLines(gitOutput(ctx, 'diff', all ? 'HEAD' : '--cached', ...options));
+}
+function projectGlossary(ctx) {
+  const path = join(ctx.R, ctx.adapter.glossary || 'docs/GLOSSARY.md');
+  return existsSync(path) ? N.readGlossary(readFileSync(path, 'utf8')) : [];
+}
+export function nameProblems(ctx, all = false) {
+  return N.newNameProblems(commitChanges(ctx, all), projectGlossary(ctx), isAppCode(ctx));
+}
+function everyNameProblem(ctx) {
+  const lines = appCodeFiles(ctx).filter((file) => existsSync(join(ctx.R, file))).flatMap((file) =>
+    readFileSync(join(ctx.R, file), 'utf8').split(/\r?\n/).map((text, i) => ({ file, line: i + 1, text, added: true })));
+  return N.newNameProblems(lines, projectGlossary(ctx), isAppCode(ctx));
+}
+function namesCommand(ctx, args) {
+  const found = args.includes('--all') ? everyNameProblem(ctx) : nameProblems(ctx);
+  console.log([`${projectGlossary(ctx).length} agreed word(s) in ${ctx.adapter.glossary || 'docs/GLOSSARY.md'}`, ...found, `${found.length} name(s) to change`].join('\n'));
+  return found.length ? 1 : 0;
 }
 // step 7: a commit with app code also updates the handoff
 export function handoffProblem(ctx, all = false) {
@@ -2629,6 +2664,7 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
       if (!ctx.packs[args[0]]) { console.log('gate tests <pack> [since=<rev>]'); return 1; }
       list.forEach((f) => console.log(f)); return 0;
     }
+    case 'names': return namesCommand(ctx, args);
     case 'finding': { const r = findingCmd(ctx, args); console.log(r.out); return r.code; }
     case 'findings': { const l = findingsList(ctx, args.includes('--all')); l.forEach((x) => console.log(x)); console.log(`${l.length} finding(s)${args.includes('--all') ? '' : ' open'}`); return 0; }
     case 'left': {

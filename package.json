@@ -18,6 +18,7 @@
     "tokens.mjs",
     "budgets.mjs",
     "lifecycle.mjs",
+    "names.mjs",
     "agents.mjs",
     "bench/",
     "schema/",
