@@ -1524,6 +1524,38 @@
                 "notes": "the installer copies modules into the gate home, the package files list must match, the README names the current version in two places",
                 "at": "2026-12-27T11:48"
               }
+            },
+            {
+              "id": "testfirst",
+              "title": "Tests are seen failing before the code",
+              "functions": [
+                "testfirst.record",
+                "testfirst.rule"
+              ],
+              "questions": [
+                {
+                  "ask": "Should an unseen failure warn or refuse?",
+                  "rec": "Warn first, like the other new rules",
+                  "answer": "Warn first, like the other new rules"
+                }
+              ],
+              "budget": 1500000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "proof.mjs",
+                  "closing.mjs",
+                  "test/project.mjs",
+                  "test/closing.test.mjs",
+                  "test/release.test.mjs",
+                  "schema/gate.schema.json",
+                  "README.md"
+                ],
+                "notes": "prove reads parsers' passed lists only and skips functions not built; parsers put skipped tests in failed, so skipped needs its own list; prove copies only statuses into the fresh registry, so the record must be copied too; ci calls prove with write=false",
+                "at": "2026-12-27T12:07"
+              },
+              "simpler": "the rule is two small pure functions; the parsers only gained a separate skipped list"
             }
           ],
           "plan": {
@@ -5632,6 +5664,124 @@
           "text": "Given the new rules When they are checked Then each warns by default and is in the README",
           "test": "node-test:test/release.test.mjs::release: each new rule warns by default and is in the README"
         }
+      ]
+    },
+    "testfirst.record": {
+      "feature": "principles",
+      "title": "gate prove records tests that fail before the code",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "While a function is not built, gate prove records each of its tests that ran and failed. Skipped, missing and stub tests do not count.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a function not built yet When its test runs and fails Then gate prove records it",
+          "test": "node-test:test/testfirst.test.mjs::testfirst: a test that fails before the code is recorded"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a skipped or missing test When gate prove reads the run Then it is not recorded as failing",
+          "test": "node-test:test/testfirst.test.mjs::testfirst: a skipped or missing test does not count"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given an unfilled scaffold stub When it fails Then it is not recorded",
+          "test": "node-test:test/testfirst.test.mjs::testfirst: an unfilled stub does not count"
+        },
+        {
+          "id": "c4",
+          "kind": "state",
+          "text": "Given a function already marked built When its test fails Then that is not recorded as failing first",
+          "test": "node-test:test/testfirst.test.mjs::testfirst: a failure after the function is built does not count"
+        },
+        {
+          "id": "c5",
+          "kind": "state",
+          "text": "Given a finished function with a new criterion When its test fails Then it is recorded",
+          "test": "node-test:test/testfirst.test.mjs::testfirst: a new criterion on a finished function is recorded"
+        }
+      ],
+      "failedFirst": [
+        "37c3ee07",
+        "7841db19",
+        "7efec506",
+        "aa322494",
+        "d208fddb"
+      ],
+      "code": [
+        "testfirst.mjs",
+        "gate.mjs"
+      ]
+    },
+    "testfirst.rule": {
+      "feature": "principles",
+      "title": "code with a test never seen failing is reported",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "gate set built and gate done report each criterion whose test was never seen failing, unless the function says why with nofail=.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a test never seen failing When its function is marked built Then the gate reports it",
+          "test": "node-test:test/testfirst.test.mjs::testfirst: a test never seen failing is reported"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a project that blocks the rule When the function is marked built Then it is refused and stays specced",
+          "test": "node-test:test/testfirst.test.mjs::testfirst: marking built is refused once the project blocks"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given a reason in nofail When the function is marked built Then nothing is reported",
+          "test": "node-test:test/testfirst.test.mjs::testfirst: a stated reason clears it"
+        },
+        {
+          "id": "c4",
+          "kind": "state",
+          "text": "Given a criterion that changed after its test failed When the function is marked built Then it is reported again",
+          "test": "node-test:test/testfirst.test.mjs::testfirst: a changed criterion must fail again"
+        },
+        {
+          "id": "c5",
+          "kind": "state",
+          "text": "Given a task with such a function When it is closed Then it is reported, and shipped functions are left alone",
+          "test": "node-test:test/testfirst.test.mjs::testfirst: closing reports it and leaves shipped functions alone"
+        }
+      ],
+      "failedFirst": [
+        "5a744d77",
+        "7531347e",
+        "c61be935",
+        "7eae29d9",
+        "bb3a30e9"
+      ],
+      "code": [
+        "testfirst.mjs",
+        "gate.mjs"
       ]
     }
   },

@@ -56,7 +56,7 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.19.0 (`gate --version`); 0.19.0 adds five working principles as rules that warn first (see [Five working principles](#five-working-principles-0190)); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.20.0 (`gate --version`); 0.20.0 checks that tests failed before the code was written, and 0.19.0 adds five working principles as rules that warn first (see [Five working principles](#five-working-principles-0190)); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
 (see [Other agents](#other-agents-gemini-cli-codex-antigravity)).
 
 ```bash
@@ -366,7 +366,7 @@ and an agent may not write it by hand.
 ## Five working principles (0.19.0)
 
 Tests show that code works. They do not show that it was worth building, that people can reach it, or that the next
-person can read it. Seven rules cover that. Each one only warns until a project sets it to `block`, and only new and
+person can read it. Eight rules cover that. Each one only warns until a project sets it to `block`, and only new and
 changed code is checked, so old code stays as it is until someone touches it.
 
 | Principle | Rule | What it reports |
@@ -376,6 +376,7 @@ changed code is checked, so old code stays as it is until someone touches it.
 | Shared names | `commit.names` | New names that are too short to explain themselves, or that use a word the glossary replaced |
 | Simple code | `commit.simple` | A new function that copies one the project already has, and new lines over 160 characters |
 | Proof where people work | `spec.screen` | A function in a project with screens that no browser or device test proves |
+| Test first (0.20.0) | `test.first` | A function marked built, or a task closed, with a test that was never seen failing |
 | Independent figures | `spec.expected` | A money function that does not name the worked example its expected figures come from |
 | Design check at the end | `close.design` | A task closed without saying what was made simpler |
 
@@ -383,10 +384,17 @@ changed code is checked, so old code stays as it is until someone touches it.
 gate question pay-rent ask="Who can pay?" rec="Only the tenant"
 gate answer pay-rent 1 yes                     # yes takes the recommended answer
 gate spec rent.pay expected=docs/rent-example.md
+gate prove --pack node-test --run               # before the code: records the tests that fail
+gate spec rent.pay nofail="the code was here before the gate"
 gate names && gate simple                      # check the change before you commit
 gate done simpler="one helper replaces three copies"
 gate rule start.questions block                # once the project is ready for it
 ```
+
+`test.first` looks for a real failure. While a function is not built yet, `gate prove` notes each of its tests that ran
+and failed. A skipped test, a missing test and a scaffold stub nobody filled in do not count, and a criterion that
+changes has to fail again. This shows that the test could fail before the function was marked built; it cannot show the
+minute each line was typed. The note needs a runner that reports failed tests by name.
 
 The glossary is the project's own file, `docs/GLOSSARY.md`: a table with the columns `Word` and
 `Instead of`, plus an optional `Allowed in` for phrases that keep the old word. gate brings no words of its own. A screen test is a test file in an `e2e`, `journeys`,
@@ -608,7 +616,7 @@ Remove the hook entries whose command contains `gate.mjs" hook` from `~/.claude/
 
 ## Status
 
-Version 0.19.0. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
+Version 0.20.0. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
 
 ## Contributing
 

@@ -11,6 +11,7 @@ Tasks, specs, criteria and status live in docs/gate/registry.json (feature `prin
 | 4 | screens | spec.screen, spec.expected | A function people use has a screen test; a money test says where its expected figure comes from |
 | 5 | close | close.design | Closing a task records what was made simpler, or why nothing needed it |
 | 6 | release | | README, schema and version agree; trial on PlazaPilot; install; push. The owner publishes to npm |
+| 7 | testfirst | test.first | A test is seen failing before its function is marked built (owner, 2026-12-27; ships as 0.20.0) |
 
 Held for every task
 - Tests come first and fail first. A task is done only on `gate prove` output.

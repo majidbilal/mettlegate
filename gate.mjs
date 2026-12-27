@@ -79,6 +79,7 @@ import * as N from './names.mjs';
 import * as S from './simple.mjs';
 import * as P from './planning.mjs';
 import * as F from './proof.mjs';
+import * as TF from './testfirst.mjs';
 import * as C from './closing.mjs';
 
 const FW = dirname(fileURLToPath(import.meta.url));
@@ -90,7 +91,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.19.0';
+export const VERSION = '0.20.0';
 const GIT_OUTPUT_LIMIT = 256 * 1024 * 1024; // the default 1 MB cuts a large diff short, and a cut diff reads as empty
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
@@ -752,41 +753,46 @@ export const PARSERS = {
   'gate-line': (text) => { const m = /(?:GATE|FW)RESULT (\{.*\})/.exec(text); if (!m) throw new Error('no GATERESULT line in the test output'); return JSON.parse(m[1]); },
   'fw-line': (text) => PARSERS['gate-line'](text),
   'vitest-json': (text) => {
-    const j = JSON.parse(text); const passed = [], failed = [];
-    for (const f of j.testResults || []) for (const a of f.assertionResults || []) (a.status === 'passed' ? passed : failed).push(`${stem(norm(f.name || ''))}::${a.title}`);
-    return { passed, failed };
+    const j = JSON.parse(text); const passed = [], failed = [], skipped = [];
+    for (const f of j.testResults || []) for (const a of f.assertionResults || []) {
+      const id = `${stem(norm(f.name || ''))}::${a.title}`;
+      (a.status === 'passed' ? passed : failed).push(id); if (!/^(passed|failed)$/.test(a.status)) skipped.push(id);
+    }
+    return { passed, failed, skipped };
   },
   'playwright-json': (text) => {
-    const j = JSON.parse(text.slice(text.indexOf('{'))); const passed = [], failed = [];
+    const j = JSON.parse(text.slice(text.indexOf('{'))); const passed = [], failed = [], skipped = [];
     const visit = (s, file) => { const fl = s.file || file;
-      for (const sp of s.specs || []) { const ok = (sp.tests || []).length && sp.tests.every((t) => (t.results || []).some((r) => r.status === 'passed')); (ok ? passed : failed).push(`${stem(sp.file || fl || '')}::${sp.title}`); }
+      for (const sp of s.specs || []) { const ok = (sp.tests || []).length && sp.tests.every((t) => (t.results || []).some((r) => r.status === 'passed')); const id = `${stem(sp.file || fl || '')}::${sp.title}`; (ok ? passed : failed).push(id);
+        if (!(sp.tests || []).some((t) => (t.results || []).some((r) => !/^(passed|skipped)$/.test(r.status)))) skipped.push(id); }
       for (const c of s.suites || []) visit(c, fl); };
     for (const s of j.suites || []) visit(s, s.file);
-    return { passed, failed };
+    return { passed, failed, skipped };
   },
   // node --test --test-reporter=junit: one <testcase name file> per test; node double-escapes entities, so decode until stable.
   'junit-xml': (text) => {
     const ent = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' };
     const dec = (s) => { let p; do { p = s; s = s.replace(/&(amp|quot|apos|lt|gt|#\d+);/g, (_, n) => ent[n] ?? String.fromCharCode(+n.slice(1))); } while (s !== p); return s; };
     const attr = (tag, a) => { const m = tag.match(new RegExp(`\\s${a}="([^"]*)"`)); return m ? dec(m[1]) : ''; };
-    const passed = [], failed = []; let seen = 0;
+    const passed = [], failed = [], skipped = []; let seen = 0;
     for (const m of text.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
       seen++; let file = attr(m[1], 'file');
       // pytest and Gradle write no file: the class name stands in (tests.test_cart.TestCart -> test_cart, com.shop.CartTest -> CartTest)
       if (!file) { const seg = attr(m[1], 'classname').split('.'); file = [...seg].reverse().find((s) => /^test_|_test$/.test(s)) || seg.pop(); }
       const id = `${stem(file.split(/[\\/]/).pop())}::${attr(m[1], 'name')}`;
-      (/<(failure|error|skipped)\b/.test(m[3] || '') ? failed : passed).push(id);
+      (/<(failure|error|skipped)\b/.test(m[3] || '') ? failed : passed).push(id); if (/<skipped\b/.test(m[3] || '')) skipped.push(id);
     }
     if (!seen) throw new Error('junit-xml: no <testcase> found');
-    return { passed, failed };
+    return { passed, failed, skipped };
   },
   // go test -json: one event per line; Go names no test file, so results match by test name alone (file "*")
   'go-json': (text) => {
     const end = new Map();
     for (const l of text.split(/\r?\n/)) { let e; try { e = JSON.parse(l); } catch { continue; } if (e && e.Test && /^(pass|fail|skip)$/.test(e.Action)) end.set(e.Test, e.Action); }
     if (!end.size) throw new Error('go-json: no test results found');
-    const passed = [], failed = []; for (const [t, a] of end) (a === 'pass' ? passed : failed).push('*::' + t);
-    return { passed, failed };
+    const passed = [], failed = [], skipped = [];
+    for (const [t, a] of end) { (a === 'pass' ? passed : failed).push('*::' + t); if (a === 'skip') skipped.push('*::' + t); }
+    return { passed, failed, skipped };
   },
 };
 // a results file may be a glob (Gradle writes one XML per class); build dirs are searched here, unlike code
@@ -800,9 +806,23 @@ function resultFiles(R, pattern) {
 }
 const fill = (s, ctx, base = '.') => s.replace(/\{root\}/g, norm(ctx.R)).replace(/\{base\}/g, base);
 
+// v0.20.0: remembers each test that failed while its function was not built yet; names the ones seen for the first time
+function recordFailedFirst(ctx, id, fn, packName, failed) {
+  const seen = [];
+  for (const criterion of fn.criteria || []) {
+    const target = parseTest(criterion.test); const hash = critHash(criterion);
+    if (target?.pack !== packName || (fn.failedFirst || []).includes(hash)) continue;
+    if (!failed.has(`${stem(target.file)}::${target.name}`) && !failed.has(`*::${target.name}`)) continue;
+    const file = testFile(ctx, target);
+    if (file && TF.isStub(readFileSync(join(ctx.R, file), 'utf8'), target.name)) continue;
+    fn.failedFirst = [...(fn.failedFirst || []), hash];
+    seen.push(`${id}.${criterion.id}`);
+  }
+  return seen;
+}
 export function prove(ctx, packName, from, run = false, write = true) {
   const pack = ctx.packs[packName]; if (!pack) throw new Error('unknown pack ' + packName);
-  const passed = new Set(); let read = 0; const runErr = [];
+  const passed = new Set(), failed = new Set(); let read = 0; const runErr = [];
   for (const r of pack.results || []) {
     if (run && r.cmd) for (const b of pack.bases) {
       if (!/[*?{]/.test(r.file)) mkdirSync(dirname(join(ctx.R, fill(r.file, ctx, b))), { recursive: true });
@@ -814,13 +834,16 @@ export function prove(ctx, packName, from, run = false, write = true) {
     for (const file of files) {
       read++;
       const res = PARSERS[r.parser](readFileSync(join(ctx.R, file), 'utf8'));
-      for (const x of res.passed) { const [f, n] = x.split('::'); passed.add((f === '*' ? '*' : stem(f)) + '::' + n); }
+      const keyOf = (x) => { const [f, n] = x.split('::'); return (f === '*' ? '*' : stem(f)) + '::' + n; };
+      for (const x of res.passed) passed.add(keyOf(x));
+      const skipped = new Set(res.skipped || []); for (const x of res.failed || []) if (!skipped.has(x)) failed.add(keyOf(x));
     }
     if (from && files.length) break;
   }
   if (!read) throw new Error(`no test output for ${packName}; run its tests first (or gate prove --pack ${packName} --run)${runErr.length ? '\n  the test command failed: ' + runErr.join('\n  ') : ''}`);
-  const out = { proven: [], short: [], waiting: [] }; const add = []; ctx.evf = ctx.evf || new Map(); ctx.ev = ctx.ev || {};
+  const out = { proven: [], short: [], waiting: [], failedFirst: [] }; const add = []; ctx.evf = ctx.evf || new Map(); ctx.ev = ctx.ev || {};
   for (const [id, fn] of Object.entries(ctx.reg.functions)) {
+    if (rank(fn.status) !== rank('built')) out.failedFirst.push(...recordFailedFirst(ctx, id, fn, packName, failed));
     // v0.10.0: a function whose tests pass but is not marked built is named, so "0 newly proven" is never silent
     if (rank(fn.status) < rank('built')) { const ts = (fn.criteria || []).map((c) => parseTest(c.test)).filter((t) => t?.pack === packName);
       if (ts.length && ts.every((t) => passed.has(stem(t.file) + '::' + t.name) || passed.has('*::' + t.name))) out.waiting.push(id); continue; }
@@ -844,7 +867,7 @@ export function prove(ctx, packName, from, run = false, write = true) {
   if (add.length) { mkdirSync(dirname(ctx.evPath), { recursive: true }); appendFileSync(ctx.evPath, add.join('\n') + '\n'); ensureAttrs(ctx.R, LO(ctx).docs); }
   // v0.15.0: a run can take minutes; re-read the registry and set only the statuses decided here, so a raise made meanwhile is kept
   const fresh = readJson(ctx.regPath, null);
-  if (fresh) { for (const [id, fn] of Object.entries(ctx.reg.functions || {})) if (fresh.functions?.[id]) fresh.functions[id].status = fn.status; ctx.reg = fresh; }
+  if (fresh) { for (const [id, fn] of Object.entries(ctx.reg.functions || {})) if (fresh.functions?.[id]) { fresh.functions[id].status = fn.status; if (fn.failedFirst) fresh.functions[id].failedFirst = fn.failedFirst; } ctx.reg = fresh; }
   writeJson(ctx.regPath, ctx.reg);
   return out;
 }
@@ -1263,7 +1286,7 @@ export const RULES = [
   ['commit.simple', 'new code repeats no function that exists and keeps lines readable'],
   ['start.questions', 'a task starts with its questions answered'], ['start.size', 'a task has at most three functions'],
   ['spec.screen', 'what people use is proven on a screen'], ['spec.expected', 'a money figure is checked against a worked example'],
-  ['close.design', 'a task closes with its design check recorded'],
+  ['close.design', 'a task closes with its design check recorded'], ['test.first', 'a test is seen failing before its code counts as built'],
   ['ship.registry', 'the registry checks out'], ['ship.proof', 'statuses are backed by proof'],
   ['push.review', 'a push needs a review of HEAD'], ['push.findings', 'every open finding has an open task to fix it'], ['ship.findings', 'a deploy has no open high finding and none without a task'], ['push.hooks', 'a push needs gate\'s hooks still in every agent it was installed for'], ['push.protect', 'team mode: no push to a protected branch'], ['push.open-task', 'a push closes the open task first'],
   ['ship.standards', 'project standards pass before a push or deploy'], ['ship.scan', 'the packs\' security scanners pass'],
@@ -1278,7 +1301,7 @@ export const RULES = [
 export const RULE_IDS = RULES.map((r) => r.id);
 const PRINCIPLES = { // v0.19.0: new rules warn until a project blocks them
   'commit.names': 'warn', 'commit.simple': 'warn', 'start.questions': 'warn', 'start.size': 'warn', 'spec.screen': 'warn', 'spec.expected': 'warn',
-  'close.design': 'warn',
+  'close.design': 'warn', 'test.first': 'warn',
 };
 export const RULE_DEFAULT = { context: 'warn', 'docs.services': 'warn', ...PRINCIPLES, ...TOKEN_DEFAULTS }; // a rule whose own default is not block
 const NO_EXCUSE = new Set(['budget', 'commit.secrets', 'deploy.audit']); // GATE_OK never lifts these (their own excuse is above)
@@ -2143,6 +2166,11 @@ function taskProofProblems(ctx, task) {
   const isScreenTest = (ctx.adapter.screenCode || []).length ? (file) => matches(file, globs) : null;
   return (task.functions || []).flatMap((id) => F.proofProblems(id, ctx.reg.functions[id] || {}, isScreenTest));
 }
+function testFirstFinding(ctx, id) {
+  const fn = ctx.reg.functions[id] || {};
+  const tests = (fn.criteria || []).filter((c) => ctx.packs[parseTest(c.test)?.pack]).map((c) => ({ id: c.id, hash: critHash(c) }));
+  return ['test.first', TF.testFirstProblem(id, fn, tests)];
+}
 function questionCommand(ctx, [taskId, ...fields], save) {
   const found = groupOf(ctx.reg, taskId);
   if (!found) { console.log('gate question <task> [ask="..." rec="..." | none="<why none>"]'); return 1; }
@@ -2535,7 +2563,7 @@ export function main(argv) {
     // v0.8.2: describe a function from the CLI, so nobody hand-edits registry JSON (a new function needs feature=)
     case 'spec': {
       const [id, ...rest] = args; const o = kv(rest); const LIST = ['data', 'packs', 'code'];
-      const FIELDS = ['feature', 'title', 'actor', 'workspace', 'perm', 'scope', 'spec', 'route', 'noscreen', 'expected', ...LIST];
+      const FIELDS = ['feature', 'title', 'actor', 'workspace', 'perm', 'scope', 'spec', 'route', 'noscreen', 'expected', 'nofail', ...LIST];
       const bad = Object.keys(o).filter((k) => !FIELDS.includes(k));
       if (!id || !Object.keys(o).length || bad.length) { console.log(`${bad.length ? 'unknown field(s): ' + bad.join(', ') + '\n' : ''}gate spec <fn> ${FIELDS.map((k) => k + '=').join(' ')} (lists comma-separated)`); return 1; }
       { const bad = outsideRepo(ctx.R, String(o.code || '').split(',')); if (bad.length) { console.log(oneRepo(ctx.R, bad)); return 1; } }
@@ -2681,6 +2709,7 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
       if (o.code) fn.code = [...new Set([...(fn.code || []), ...o.code.split(',').map((c) => c.trim()).filter(Boolean)])];
       if (rank(st) >= rank('proven')) { console.log('proven comes only from gate prove, shipped only from gate ship after a deploy'); return 1; }
       const p = checkFn(ctx, id, fn, st); if (p.length) { p.forEach((x) => console.log('  ' + x)); return 1; }
+      if (st === 'built' && refusedByRules(ctx, [testFirstFinding(ctx, id)])) return 1;
       fn.status = st; save(); console.log(`${id}: ${st}`); return 0;
     }
     case 'scaffold': {
@@ -2713,6 +2742,7 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
       const out = prove(ctx, o.pack, typeof o.from === 'string' ? o.from : null, !!o.run);
       console.log(`gate prove ${o.pack}: ${out.proven.length} newly proven${out.proven.length ? ' (' + out.proven.join(', ') + ')' : ''}; ${out.short.length} unproven`);
       out.short.forEach((x) => console.log('  ' + x));
+      if (out.failedFirst.length) console.log(`  seen failing first: ${out.failedFirst.join(', ')} (now write the code)`);
       if (out.waiting.length) console.log(`  tests pass but not marked built, so not proven: ${out.waiting.join(', ')} (gate set <id> built code=<files>, then prove again)`);
       return out.short.length ? 1 : 0;
     }
@@ -2763,7 +2793,8 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
       if (a.id !== 'adhoc') { const x = groupOf(ctx.reg, a.id); const short = x.t.functions.filter((n) => rank(ctx.reg.functions[n].status) < rank('proven'));
         if (short.length) { console.log('not proven yet: ' + short.join(', ')); return 1; }
         const note = kv(args).simpler;
-        if (refusedByRules(ctx, [...taskProofProblems(ctx, x.t), ['close.design', C.designNoteProblem(note)]])) return 1;
+        const testFirst = x.t.functions.map((id) => testFirstFinding(ctx, id));
+        if (refusedByRules(ctx, [...taskProofProblems(ctx, x.t), ...testFirst, ['close.design', C.designNoteProblem(note)]])) return 1;
         if (note) x.t.simpler = note.trim();
         x.t.status = 'done'; save();
         if (teamMode(ctx)) { const led = ledger(ctx).filter((r) => r.task === a.id).reduce((n, r) => n + (r.cost || 0), 0);

@@ -8,7 +8,7 @@ import { RULE_DEFAULT, VERSION } from '../gate.mjs';
 const ROOT = join(import.meta.dirname, '..');
 const read = (path) => readFileSync(join(ROOT, path), 'utf8');
 const modulesLoadedBy = (path) => [...read(path).matchAll(/from '\.\/([\w-]+\.mjs)'/g)].map((found) => found[1]);
-const NEW_RULES = ['commit.names', 'commit.simple', 'start.questions', 'start.size', 'spec.screen', 'spec.expected', 'close.design'];
+const NEW_RULES = ['commit.names', 'commit.simple', 'start.questions', 'start.size', 'spec.screen', 'spec.expected', 'close.design', 'test.first'];
 
 test('release: every module gate.mjs loads is in the package', () => {
   const { files, version } = JSON.parse(read('package.json'));

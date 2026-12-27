@@ -91,3 +91,23 @@ The audit ran on the code diff from v0.15.0 (129 added lines in gate.mjs and the
 | 3 Production | Pass. No install scripts or dependencies; five modules added to the package files. | package.json |
 | 4 Auth, payments, input | Not applicable: no accounts or payments. Glossary words are compared as text, and git runs with fixed arguments and no shell. | names.mjs, gate.mjs gitOutput |
 | 5 Attacker review | Pass with a note. The new rules are advice and warn by default, so they guard quality and not security; no existing rule was loosened. | gate.mjs PRINCIPLES |
+
+## 2026-12-27: 0.19.0, last commit before the npm release (5f2d806)
+
+| Check | Result | Where |
+|---|---|---|
+| 1 Secrets | Pass. Pattern search of every shipped file for tokens, private keys and owner paths: none. | package.json files list |
+| 2 Personal data flow | Pass. The commit changes one condition; no data is read or sent. No network calls in the modules. | gate.mjs answerCommand |
+| 3 Production | Pass. No install scripts or dependencies; shipped files match the commit. | package.json |
+| 4 Auth, payments, input | Pass. An answer without a question number now shows the usage line and changes nothing. | gate.mjs answerCommand, test/planning.test.mjs |
+| 5 Attacker review | Pass. The change only refuses more input. | gate.mjs answerCommand |
+
+## 2026-12-27: 0.20.0 (tests seen failing before the code)
+
+| Check | Result | Where |
+|---|---|---|
+| 1 Secrets | Pass. Pattern search of the change for tokens, private keys and owner paths: none. | gate.mjs, testfirst.mjs |
+| 2 Personal data flow | Pass. No network code. Only criterion hashes are written, to the project's own registry. | gate.mjs recordFailedFirst |
+| 3 Production | Pass. No install scripts or dependencies; one module added to the package files. | package.json |
+| 4 Auth, payments, input | Not applicable: no accounts or payments. Test names are compared as text; no eval or child process added. | testfirst.mjs |
+| 5 Attacker review | Pass with a note. The rule warns by default, and shows only that a test could fail before the function was marked built. No existing rule was loosened. | gate.mjs PRINCIPLES |
