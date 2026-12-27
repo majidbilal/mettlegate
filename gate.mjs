@@ -47,6 +47,8 @@
 //   gate allow <rule>                            owner, own terminal: lift one rule once for this repo and HEAD (30 min)
 //   gate excuses [--seen]                        gates an agent lifted that the owner has not seen / mark them seen
 //   gate finding add|fix|move|drop|reopen <id> ..  audit findings: owned by a task, closed on checked proof, dropped by the owner only
+//   gate question <task> ask=".." rec=".."        a question to settle before the task starts (none="why" when there are none)
+//   gate answer <task> <n> yes|".."              the owner's answer; yes takes the recommended one
 //   gate names [--all]                           new names that miss the glossary's words (all: old code too)
 //   gate simple [--all]                          new code that repeats a function or has overlong lines (all: every copy)
 //   gate findings [--all]                        the open findings (all: closed ones too)
@@ -74,6 +76,7 @@ import * as L from './lifecycle.mjs';
 import * as A from './agents.mjs';
 import * as N from './names.mjs';
 import * as S from './simple.mjs';
+import * as P from './planning.mjs';
 
 const FW = dirname(fileURLToPath(import.meta.url));
 export const HOME_GATE = join(process.env.GATE_HOME || process.env.FW_HOME || join(homedir(), '.claude'), 'gate');
@@ -1255,6 +1258,7 @@ export const RULES = [
   ['edit.design', 'screens come after design'], ['commit.secrets', 'no secrets in a commit (SECURITY_OK only)'],
   ['commit.handoff', 'a commit updates the handoff file'], ['commit.names', 'new functions and classes use the glossary\'s agreed words'],
   ['commit.simple', 'new code repeats no function that exists and keeps lines readable'],
+  ['start.questions', 'a task starts with its questions answered'], ['start.size', 'a task has at most three functions'],
   ['ship.registry', 'the registry checks out'], ['ship.proof', 'statuses are backed by proof'],
   ['push.review', 'a push needs a review of HEAD'], ['push.findings', 'every open finding has an open task to fix it'], ['ship.findings', 'a deploy has no open high finding and none without a task'], ['push.hooks', 'a push needs gate\'s hooks still in every agent it was installed for'], ['push.protect', 'team mode: no push to a protected branch'], ['push.open-task', 'a push closes the open task first'],
   ['ship.standards', 'project standards pass before a push or deploy'], ['ship.scan', 'the packs\' security scanners pass'],
@@ -1267,7 +1271,7 @@ export const RULES = [
   ...TOKEN_RULES,
 ].map(([id, title]) => ({ id, title }));
 export const RULE_IDS = RULES.map((r) => r.id);
-const PRINCIPLES = { 'commit.names': 'warn', 'commit.simple': 'warn' }; // v0.19.0
+const PRINCIPLES = { 'commit.names': 'warn', 'commit.simple': 'warn', 'start.questions': 'warn', 'start.size': 'warn' }; // v0.19.0
 export const RULE_DEFAULT = { context: 'warn', 'docs.services': 'warn', ...PRINCIPLES, ...TOKEN_DEFAULTS }; // a rule whose own default is not block
 const NO_EXCUSE = new Set(['budget', 'commit.secrets', 'deploy.audit']); // GATE_OK never lifts these (their own excuse is above)
 export const PROFILES = {
@@ -2118,6 +2122,30 @@ export function init(R) {
 }
 
 // ---------- CLI ----------
+// v0.19.0: rules a command checks itself; prints what they say and returns true when one refuses
+function refusedByRules(ctx, findings) {
+  ctx.notes = [];
+  const refusals = findings.map(([id, message]) => rule(ctx, id, message)).filter(Boolean);
+  [...ctx.notes, ...refusals].forEach((text) => console.log(text));
+  return refusals.length > 0;
+}
+function questionCommand(ctx, [taskId, ...fields], save) {
+  const found = groupOf(ctx.reg, taskId);
+  if (!found) { console.log('gate question <task> [ask="..." rec="..." | none="<why none>"]'); return 1; }
+  const problem = fields.length ? P.addQuestion(found.t, kv(fields)) : null;
+  if (problem) { console.log(problem); return 1; }
+  save();
+  console.log([`${taskId}: ${P.listQuestions(found.t).length} question(s)`, ...P.listQuestions(found.t)].join('\n'));
+  return 0;
+}
+function answerCommand(ctx, [taskId, number, ...answer], save) {
+  const found = groupOf(ctx.reg, taskId);
+  const problem = found ? P.answerQuestion(found.t, Number(number), answer.join(' ')) : 'gate answer <task> <n> yes|"<answer>"';
+  if (problem) { console.log(problem); return 1; }
+  save();
+  console.log(P.listQuestions(found.t)[number - 1]);
+  return 0;
+}
 function kv(args) { const o = {}; for (const a of args) { const i = a.indexOf('='); if (i > 0) o[a.slice(0, i)] = a.slice(i + 1); } return o; }
 function readStdin() { try { return JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { return {}; } }
 
@@ -2615,6 +2643,7 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
         const x = groupOf(ctx.reg, args[0]); if (!x) { console.log('unknown task ' + args[0]); return 1; }
         const ap = [...actorBook(ctx).problems, ...(x.t.functions || []).flatMap((n) => actorProblems(ctx, n, ctx.reg.functions[n] || {}))];
         if (ap.length) { console.log('actors gate: name who uses each function and where, from the actors file, before any work:'); ap.forEach((q) => console.log('  ' + q)); return 1; }
+        if (refusedByRules(ctx, P.startProblems(x.t))) return 1;
         if (!x.g.plan) { console.log(`group ${x.g.id} has no token plan; decide one first: gate plan ${x.g.id} budget=... model=... effort=... tools=...`); return 1; }
         const med = medianSpend(ctx);
         if (!x.t.budget) { console.log(`task ${x.t.id} has no token budget. Recent tasks cost a median of ${med || 'unknown'}; set one: gate budget ${x.t.id} <tokens>`); return 1; }
@@ -2684,6 +2713,8 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
       list.forEach((f) => console.log(f)); return 0;
     }
     case 'simple': return simpleCommand(ctx, args);
+    case 'question': return questionCommand(ctx, args, save);
+    case 'answer': return answerCommand(ctx, args, save);
     case 'names': return namesCommand(ctx, args);
     case 'finding': { const r = findingCmd(ctx, args); console.log(r.out); return r.code; }
     case 'findings': { const l = findingsList(ctx, args.includes('--all')); l.forEach((x) => console.log(x)); console.log(`${l.length} finding(s)${args.includes('--all') ? '' : ' open'}`); return 0; }

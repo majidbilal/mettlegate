@@ -1,0 +1,2 @@
+1. What: a task's open questions are listed before work starts, each with a recommended answer. Why: building on a guess led to work being redone. Where: gate question, gate answer and gate start. How: starting with an open question, or with none asked and no reason given, is reported.
+2. What: a task with more than three functions is reported when it starts. Why: the largest tasks ran furthest past their budgets. Where: gate start. How: it counts the task's functions and advises a split.

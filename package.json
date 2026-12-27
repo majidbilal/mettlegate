@@ -20,6 +20,7 @@
     "lifecycle.mjs",
     "names.mjs",
     "simple.mjs",
+    "planning.mjs",
     "agents.mjs",
     "bench/",
     "schema/",

@@ -1443,7 +1443,20 @@
                 "plan.size"
               ],
               "budget": 1200000,
-              "budgetWhy": "one small rule with tests at a long context"
+              "budgetWhy": "one small rule with tests at a long context",
+              "status": "done",
+              "study": {
+                "files": [
+                  "planning.mjs",
+                  "gate.mjs",
+                  "test/planning.test.mjs",
+                  "test/project.mjs",
+                  "schema/gate.schema.json",
+                  "package.json"
+                ],
+                "notes": "rule() returns text when it blocks and adds to ctx.notes when it warns, start is case start in the command switch, tasks live in the registry groups, the names and simple rules show the pattern",
+                "at": "2026-12-27T11:39"
+              }
             },
             {
               "id": "screens",
@@ -5368,7 +5381,7 @@
     "plan.questions": {
       "feature": "principles",
       "title": "a task starts with its questions answered",
-      "status": "specced",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5408,7 +5421,7 @@
     "plan.size": {
       "feature": "principles",
       "title": "a big task is split before it starts",
-      "status": "specced",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
