@@ -456,6 +456,68 @@
             }
           ]
         },
+        "spec.screen": {
+          "description": "what people use is proven on a screen",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
+        "spec.expected": {
+          "description": "a money figure is checked against a worked example",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
         "ship.registry": {
           "description": "the registry checks out",
           "oneOf": [
@@ -1483,6 +1545,7 @@
       "deployMatch",
       "scanOnCommit",
       "screenCode",
+      "screenTests",
       "study",
       "review",
       "staleTask",

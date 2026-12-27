@@ -1,0 +1,2 @@
+1. What: a function people use on a screen needs a test that uses the screen. Why: server tests passed while the screen could not reach the function. Where: gate start, in projects that name their screen code. How: a browser or device test clears it, or a stated reason that it has no screen.
+2. What: a money function names the worked example behind its expected figures. Why: a test that copies the code's own sum proves nothing. Where: gate spec, expected=. How: gate start reports a money function without one; shipped functions are left alone.

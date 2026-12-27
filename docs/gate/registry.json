@@ -1466,7 +1466,20 @@
                 "proof.expected"
               ],
               "budget": 1200000,
-              "budgetWhy": "one small rule with tests at a long context"
+              "budgetWhy": "one small rule with tests at a long context",
+              "status": "done",
+              "study": {
+                "files": [
+                  "proof.mjs",
+                  "gate.mjs",
+                  "test/screenproof.test.mjs",
+                  "test/project.mjs",
+                  "schema/gate.schema.json",
+                  "package.json"
+                ],
+                "notes": "screenCode in the config says a project has screens, refusedByRules prints and refuses, functions carry data and criteria whose test is pack:file::name, checks run at start and at done",
+                "at": "2026-12-27T11:42"
+              }
             },
             {
               "id": "closing",
@@ -5455,7 +5468,7 @@
     "proof.screen": {
       "feature": "principles",
       "title": "what people use is proven on a screen",
-      "status": "specced",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5495,7 +5508,7 @@
     "proof.expected": {
       "feature": "principles",
       "title": "a money test says where its expected figure comes from",
-      "status": "specced",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",

@@ -21,6 +21,7 @@
     "names.mjs",
     "simple.mjs",
     "planning.mjs",
+    "proof.mjs",
     "agents.mjs",
     "bench/",
     "schema/",
