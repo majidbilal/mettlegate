@@ -52,6 +52,7 @@
 //   gate answer <task> <n> yes|".."              the owner's answer; yes takes the recommended one
 //   gate names [--all]                           new names that miss the glossary's words (all: old code too)
 //   gate simple [--all]                          new code that repeats a function or has overlong lines (all: every copy)
+//   gate extra [--all]                           new code nothing uses, unused imports, commented-out code (all: old code too)
 //   gate findings [--all]                        the open findings (all: closed ones too)
 //   gate allow lines                             owner, own terminal: approve the gate-ok: marker lines a scan honours in owner mode
 //   gate left ok why="<reason>"                  acknowledge review findings left over 30 days ago (logged)
@@ -81,6 +82,7 @@ import * as A from './agents.mjs';
 import * as N from './names.mjs';
 import * as S from './simple.mjs';
 import * as U from './usual.mjs';
+import * as X from './extra.mjs';
 import { readCode } from './code.mjs';
 import * as P from './planning.mjs';
 import * as F from './proof.mjs';
@@ -1296,6 +1298,7 @@ export const RULES = [
   ['edit.design', 'screens come after design'], ['commit.secrets', 'no secrets in a commit (SECURITY_OK only)'],
   ['commit.handoff', 'a commit updates the handoff file'], ['commit.names', 'new functions and classes use the glossary\'s agreed words'],
   ['commit.simple', 'new code repeats no function that exists and keeps lines readable'],
+  ['commit.extra', 'new code is used, and nothing is left commented out'],
   ['commit.timeout', 'a new call to an outside service sets a time limit'],
   ['start.questions', 'a task starts with its questions answered'], ['start.size', 'a task has at most three functions'],
   ['spec.screen', 'what people use is proven on a screen'], ['spec.expected', 'a money figure is checked against a worked example'],
@@ -1319,6 +1322,7 @@ const PRINCIPLES = { // v0.19.0: new rules warn until a project blocks them
   'commit.names': 'warn', 'commit.simple': 'warn', 'start.questions': 'warn', 'start.size': 'warn', 'spec.screen': 'warn', 'spec.expected': 'warn',
   'close.design': 'warn', 'test.first': 'warn',
   'spec.repeat': 'warn', 'spec.outage': 'warn', 'commit.timeout': 'warn', 'deploy.rollback': 'warn', 'deploy.checks': 'warn', 'deploy.speed': 'warn', // v0.21.0
+  'commit.extra': 'warn', // v0.22.0
 };
 export const RULE_DEFAULT = { context: 'warn', 'docs.services': 'warn', ...PRINCIPLES, ...TOKEN_DEFAULTS }; // a rule whose own default is not block
 const NO_EXCUSE = new Set(['budget', 'commit.secrets', 'deploy.audit']); // GATE_OK never lifts these (their own excuse is above)
@@ -1707,6 +1711,7 @@ export function preBash(ctx, input) {
   if (commit) {
     p.push(...keep('commit.names', readOrSay(() => nameProblems(ctx, commitsAll))));
     p.push(...keep('commit.simple', readOrSay(() => simpleProblems(ctx, commitsAll))));
+    p.push(...keep('commit.extra', readOrSay(() => extraProblems(ctx, commitsAll))));
     p.push(...keep('commit.timeout', readOrSay(() => timeoutProblems(ctx, commitsAll))));
   }
   if (push) { const r = reviewProblem(ctx); if (r) p.push(...keep('push.review', [r]));
@@ -1864,6 +1869,19 @@ export function simpleProblems(ctx, all = false) {
   const changed = new Set(changes.map((change) => change.file));
   return S.newCodeProblems(changes, projectCode(ctx), codeBefore(ctx, [...changed]));
 }
+// Every tracked text file but the docs: a name used in a settings file or a template counts as used.
+const NOT_CODE = /\.(md|txt|lock|log|jsonl|svg|png|jpe?g|gif|webp|ico|pdf|woff2?|ttf|zip|gz|mp[34]|m4a|map)$|(^|\/)package-lock\.json$/i;
+function everyText(ctx) {
+  const own = norm(LO(ctx).docs) + '/';
+  const known = new Map(appCode(ctx).map((each) => [each.file, each]));
+  return gitOutput(ctx, 'ls-files', '--cached', '--others', '--exclude-standard').split('\n')
+    .filter((file) => file && !NOT_CODE.test(file) && !file.startsWith(own) && existsSync(join(ctx.R, file)) && statSync(join(ctx.R, file)).isFile())
+    .map((file) => known.get(file) || { file, text: readFileSync(join(ctx.R, file), 'utf8') });
+}
+export function extraProblems(ctx, all = false) {
+  const changes = commitChanges(ctx, all).filter((change) => isAppCode(ctx)(change.file));
+  return changes.length ? X.newExtraCode(changes, projectCode(ctx), everyText(ctx)) : [];
+}
 export function timeoutProblems(ctx, all = false) {
   const changes = commitChanges(ctx, all);
   const changed = new Set(changes.map((change) => change.file));
@@ -1877,6 +1895,11 @@ function timeoutsCommand(ctx, args) {
 function simpleCommand(ctx, args) {
   const found = args.includes('--all') ? Object.values(S.everyProblem(projectCode(ctx))).flat() : simpleProblems(ctx);
   console.log([...found, `${found.length} place(s) to simplify`].join('\n'));
+  return found.length ? 1 : 0;
+}
+function extraCommand(ctx, args) {
+  const found = args.includes('--all') ? Object.values(X.everyExtraCode(projectCode(ctx), everyText(ctx))).flat() : extraProblems(ctx);
+  console.log([...found, `${found.length} place(s) with extra code`].join('\n'));
   return found.length ? 1 : 0;
 }
 function everyNameProblem(ctx) {
@@ -2851,6 +2874,7 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
     case 'simple': return simpleCommand(ctx, args);
     case 'question': return questionCommand(ctx, args, save);
     case 'answer': return answerCommand(ctx, args, save);
+    case 'extra': return extraCommand(ctx, args);
     case 'names': return namesCommand(ctx, args);
     case 'finding': { const r = findingCmd(ctx, args); console.log(r.out); return r.code; }
     case 'findings': { const l = findingsList(ctx, args.includes('--all')); l.forEach((x) => console.log(x)); console.log(`${l.length} finding(s)${args.includes('--all') ? '' : ' open'}`); return 0; }
