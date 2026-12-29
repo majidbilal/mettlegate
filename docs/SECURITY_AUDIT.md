@@ -123,3 +123,6 @@ Pass. Same change as the entry above, checked file by file in the commit: 17 fil
 
 ## 2026-12-29 0.22.0, copies, names, unused code and cleaning an existing project
 Pass. Read tidy.mjs and its wiring in gate.mjs, and checked extra.mjs, reuse.mjs, simple.mjs and usual.mjs for file writes, network calls, secrets, eval and new dependencies: none; they work on text only. Only gate tidy fix changes code, and only with write=yes, an open task, and every file passing the same edit check as an agent's edit; paths come from git's own file list. No existing rule was loosened; the new rules warn by default.
+
+## 2026-12-29 0.22.0 release
+Pass. The commit after the entry above changed docs/HANDOFF.md only; the code is the reviewed ef2b7cb. The package lists the gate modules, packs, schema, bench, contrib, README and licence; no secrets, no dependencies.

@@ -26,3 +26,4 @@
 2026-12-27T12:26 70425d0 [14 959 + 25 -] self-review: 1 found, 1 fixed; decay: a function keeps the hash of every criterion that once failed, so the list grows a little each time a criterion's text changes
 2026-12-27T12:41 8c5d698 [8 592 + 9 -] self-review: 0 found, 0 fixed; decay: a file of two million very short lines takes about a second to outline, mostly splitting it into lines
 2026-12-27T13:09 2c75692 [17 1916 + 10 -] self-review: 1 found, 1 fixed; decay: gate.mjs grew by 73 lines, wiring only; the logic is in outside.mjs and release.mjs. gate watch still saves state the way the flaw did, but its checks are short
+2026-12-29T12:01 ef2b7cb [31 4103 + 68 -] code-review: 1 found, 1 fixed; decay: Added files: code.mjs, extra.mjs, reuse.mjs, usual.mjs and tidy.mjs, each one job. A project may also store docs/gate/TIDY.md and tidy.json, rewritten by gate tidy, not grown. gate.mjs grew and its projectStatus and main are still too long.
