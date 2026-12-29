@@ -164,3 +164,4 @@ for 0.8.4 is in this tree and goes out with 0.9.0.
 - 2026-12-29 lean-code: a function that is too long, too deep or full of decisions is reported, and so is a roundabout form with a shorter one; unused functions, unused imports, commented-out code and forgotten debugger stops are reported; the check was tried on a real project
 - 2026-12-29 reuse-first: gate find <words> lists the functions a project already has for something; a study now says what the task reuses; the search was tried on a real project
 - 2026-12-29 tidy: gate tidy counts what an existing project has to clean, by kind and with places; gate tidy plan writes the order, safest kind first, and remembers the counts; gate tidy fix removes unused imports and settles mixed names; init no longer needs a git repository to finish; tried on a real project without changing it
+- 2026-12-29 adhoc: a Python import like "from .shared import x" now counts as the module in its own folder
