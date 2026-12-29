@@ -54,6 +54,8 @@
 //   gate simple [--all]                          new code that repeats a function or has overlong lines (all: every copy)
 //   gate find <words>                             functions the project already has for this, by name and meaning
 //   gate extra [--all]                           new code nothing uses, unused imports, commented-out code (all: old code too)
+//   gate tidy [plan|<kind>]                      a project with older code: what is untidy, and the order to clean it in
+//   gate tidy fix imports|names [write=yes]      fix the certain ones; without write=yes it only shows them
 //   gate findings [--all]                        the open findings (all: closed ones too)
 //   gate allow lines                             owner, own terminal: approve the gate-ok: marker lines a scan honours in owner mode
 //   gate left ok why="<reason>"                  acknowledge review findings left over 30 days ago (logged)
@@ -84,6 +86,7 @@ import * as N from './names.mjs';
 import * as S from './simple.mjs';
 import * as U from './usual.mjs';
 import * as X from './extra.mjs';
+import * as Y from './tidy.mjs';
 import { findReport, reuseProblem } from './reuse.mjs';
 import { readCode } from './code.mjs';
 import * as P from './planning.mjs';
@@ -102,7 +105,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.21.0';
+export const VERSION = '0.22.0';
 const GIT_OUTPUT_LIMIT = 256 * 1024 * 1024; // the default 1 MB cuts a large diff short, and a cut diff reads as empty
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
@@ -1915,6 +1918,50 @@ function everyNameProblem(ctx) {
   const lines = appCode(ctx).flatMap(({ file, text }) => text.split(/\r?\n/).map((line, i) => ({ file, line: i + 1, text: line, added: true })));
   return [...N.newNameProblems(lines, projectGlossary(ctx), isAppCode(ctx)), ...U.everyUnusualName(projectCode(ctx))];
 }
+// ---------- gate tidy: the way in for a project that already had code ----------
+const dayOf = (time) => new Date(time).toISOString().slice(0, 10);
+const tidyRecordPath = (ctx) => join(LO(ctx).docs, 'tidy.json');
+// true or false in a git repository; null outside one, where the files can't be listed
+function hasAppCode(ctx) {
+  try { return gitOutput(ctx, 'ls-files', '--cached', '--others', '--exclude-standard').split('\n').some(isAppCode(ctx)); } catch { return null; }
+}
+const isLateInstall = (ctx) => !existsSync(join(ctx.R, tidyRecordPath(ctx))) && hasAppCode(ctx) === true;
+const saveTidyRecord = (R, file, counts) => writeJson(join(R, file), { version: 1, planned: dayOf(Date.now()), counts });
+function tidyCommand(ctx, args) {
+  if (args[0] === 'fix') return tidyFix(ctx, args.slice(1));
+  const places = Y.untidyPlaces(projectCode(ctx), everyText(ctx), everyNameProblem(ctx));
+  if (args[0] === 'plan') {
+    const plan = norm(join(LO(ctx).docs, 'TIDY.md'));
+    writeFileSync(join(ctx.R, plan), Y.tidyPlan(places, dayOf(Date.now())));
+    saveTidyRecord(ctx.R, tidyRecordPath(ctx), Y.countsOf(places));
+    console.log(`wrote ${plan}: safest first; make each step a task (gate plan) and commit it alone`);
+    return 0;
+  }
+  if (args[0] && !places[args[0]]) { console.log(`gate tidy [plan | ${Y.KINDS.map(({ key }) => key).join(' | ')} | fix imports|names [write=yes]]`); return 1; }
+  if (args[0]) console.log([...places[args[0]], `${places[args[0]].length} place(s)`].join('\n'));
+  else console.log(Y.tidyReport(places, readJson(join(ctx.R, tidyRecordPath(ctx)), null)).join('\n'));
+  return 0;
+}
+function tidyFix(ctx, [kind, ...options]) {
+  if (!['imports', 'names'].includes(kind)) { console.log('gate tidy fix imports|names [write=yes]; the other kinds need a person to decide'); return 1; }
+  const isWrite = options.includes('write=yes');
+  if (isWrite && !ctx.state.active) {
+    console.log('no task is open, so nothing was changed: gate start <task>, or gate start adhoc "clean the imports"');
+    return 1;
+  }
+  const { files, done, left } = kind === 'imports' ? Y.importFixes(projectCode(ctx), everyText(ctx)) : Y.nameFixes(projectCode(ctx));
+  const refused = files.flatMap(({ file, text }) => {
+    const refusal = isWrite ? preEdit(ctx, { tool_input: { file_path: join(ctx.R, file) } }) : null;
+    if (isWrite && !refusal) writeFileSync(join(ctx.R, file), text);
+    return refusal ? [`${file} not changed: ${refusal}`] : [];
+  });
+  const isRefused = (line) => refused.some((each) => line.startsWith(`${each.split(' not changed: ')[0]}:`));
+  const changed = done.filter((line) => !isRefused(line));
+  console.log([...changed, ...left, ...refused, isWrite
+    ? `${changed.length} fixed, ${left.length} left for you, ${refused.length} file(s) refused; now run the tests`
+    : `${changed.length} can be fixed, ${left.length} left for you; nothing was changed. Add write=yes to change them`].join('\n'));
+  return refused.length ? 1 : 0;
+}
 function namesCommand(ctx, args) {
   const found = args.includes('--all') ? everyNameProblem(ctx) : nameProblems(ctx);
   console.log([`${projectGlossary(ctx).length} agreed word(s) in ${ctx.adapter.glossary || 'docs/GLOSSARY.md'}`, ...found, `${found.length} name(s) to change`].join('\n'));
@@ -2162,6 +2209,8 @@ export function projectStatus(ctx, now = Date.now()) {
       : `${k} overridden ${n} times ${when}; fix the check or its test` }); }
   if (a) { const n = excuses30.filter((l) => / gate /.test(l.slice(16, 22)) && l.includes(` task=${a.id} `)).length;
     if (n >= 3) act.push({ severity: 'high', title: `task ${a.id} has needed ${n} overrides; re-plan it or fix what keeps refusing it` }); }
+  if (isLateInstall(ctx)) act.push({ severity: 'normal',
+    title: 'this project had code before the gate: gate tidy shows what to clean, gate tidy plan writes the order' });
   s.action = act.concat(connectorItems(ctx.adapter.hub?.connectors, ctx.R));
   return s;
 }
@@ -2266,7 +2315,11 @@ export function init(R) {
   if (add.length) appendFileSync(gi, (cur.endsWith('\n') || !cur ? '' : '\n') + '# mettlegate: local state, test output, own logs\n' + add.join('\n') + '\n');
   const af = join(R, 'docs/ACTORS.md');
   if (!existsSync(af)) { mkdirSync(dirname(af), { recursive: true }); writeFileSync(af, '# Who uses this project\n\nWritten by gate init. One row per kind of user (people, agents or other systems). A task whose functions name an actor not listed here is refused.\n\n| Actor | What they do |\n|-------|--------------|\n'); }
-  return { exists: false, packs };
+  // a project with no code yet has nothing to clean later: new code is checked as it is written
+  const ctx = load(R);
+  const hasCode = hasAppCode(ctx);
+  if (hasCode === false) saveTidyRecord(R, tidyRecordPath(ctx), Object.fromEntries(Y.KINDS.map(({ key }) => [key, 0])));
+  return { exists: false, packs, hasCode };
 }
 
 // ---------- CLI ----------
@@ -2500,6 +2553,8 @@ export function main(argv) {
   if (cmd === 'init') {
     const R = gitRoot(process.cwd()) || process.cwd(); const r = init(R);
     console.log(r.exists ? '.claude/gate.json already exists' : `wrote .claude/gate.json: packs ${JSON.stringify(r.packs)}`);
+    if (r.hasCode) console.log('this project has code already: gate tidy shows unused code, copies and mixed names; '
+      + 'gate tidy plan writes the order to clean them in');
     if (args.includes('--ci')) { const w = join(R, '.github/workflows/gate.yml');
       if (existsSync(w)) console.log('.github/workflows/gate.yml already exists; left as it is');
       else { mkdirSync(dirname(w), { recursive: true }); writeFileSync(w, ciWorkflow()); console.log(`wrote .github/workflows/gate.yml: gate ci on every push and pull request, pinned to mettlegate ${VERSION}`); } }
@@ -2887,6 +2942,7 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
     case 'answer': return answerCommand(ctx, args, save);
     case 'extra': return extraCommand(ctx, args);
     case 'find': return findCommand(ctx, args);
+    case 'tidy': return tidyCommand(ctx, args);
     case 'names': return namesCommand(ctx, args);
     case 'finding': { const r = findingCmd(ctx, args); console.log(r.out); return r.code; }
     case 'findings': { const l = findingsList(ctx, args.includes('--all')); l.forEach((x) => console.log(x)); console.log(`${l.length} finding(s)${args.includes('--all') ? '' : ' open'}`); return 0; }

@@ -239,6 +239,37 @@
             }
           ]
         },
+        "study.reuse": {
+          "description": "a study says what the task reuses",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
         "edit.design": {
           "description": "screens come after design",
           "oneOf": [
@@ -365,37 +396,6 @@
         },
         "commit.simple": {
           "description": "new code repeats no function that exists and keeps lines readable",
-          "oneOf": [
-            {
-              "enum": [
-                "off",
-                "observe",
-                "warn",
-                "rewrite",
-                "block"
-              ]
-            },
-            {
-              "type": "object",
-              "properties": {
-                "action": {
-                  "enum": [
-                    "off",
-                    "observe",
-                    "warn",
-                    "rewrite",
-                    "block"
-                  ]
-                }
-              },
-              "required": [
-                "action"
-              ]
-            }
-          ]
-        },
-        "study.reuse": {
-          "description": "new code is used, and nothing is left commented out",
           "oneOf": [
             {
               "enum": [

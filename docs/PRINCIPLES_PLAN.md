@@ -14,6 +14,10 @@ Tasks, specs, criteria and status live in docs/gate/registry.json (feature `prin
 | 7 | testfirst | test.first | A test is seen failing before its function is marked built (owner, 2026-12-27; ships as 0.20.0) |
 | 8 | safe-calls | spec.repeat, spec.outage, commit.timeout | Money sent twice moves once; an outside service that never answers is tested and has a time limit (owner, 2026-12-27; ships as 0.21.0) |
 | 9 | safe-release | deploy.rollback, deploy.checks, deploy.speed | A deploy has a way back that was tried, two production checks, and a limit on its slowest 5% (owner, 2026-12-27; ships as 0.21.0) |
+| 10 | one-name | commit.names, commit.simple | One name for one thing, no renamed copies (owner, 2026-12-27; ships as 0.22.0) |
+| 11 | lean-code | commit.simple, commit.extra | Needless complexity and code nothing uses are reported (ships as 0.22.0) |
+| 12 | reuse-first | study.reuse | gate find shows what exists; a study says what it uses again (ships as 0.22.0) |
+| 13 | tidy | | gate tidy finds, plans and fixes old code in a project that installs the gate late (ships as 0.22.0) |
 
 Held for every task
 - Tests come first and fail first. A task is done only on `gate prove` output.

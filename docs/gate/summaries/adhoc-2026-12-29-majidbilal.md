@@ -1,0 +1,1 @@
+1. What: a Python import like "from .shared import x" now counts as the module in its own folder. Why: two folders with a shared.py were taken for one, so a removal could wrongly look safe. Where: loadedBy in tidy.mjs. How: found in review, shown by a failing test, then fixed.

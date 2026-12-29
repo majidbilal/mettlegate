@@ -120,3 +120,6 @@ Pass with a note. Read the whole change: outside.mjs and release.mjs (pure text 
 
 ## 2026-12-27 0.21.0 committed (2c75692)
 Pass. Same change as the entry above, checked file by file in the commit: 17 files, none with secrets or private project names.
+
+## 2026-12-29 0.22.0, copies, names, unused code and cleaning an existing project
+Pass. Read tidy.mjs and its wiring in gate.mjs, and checked extra.mjs, reuse.mjs, simple.mjs and usual.mjs for file writes, network calls, secrets, eval and new dependencies: none; they work on text only. Only gate tidy fix changes code, and only with write=yes, an open task, and every file passing the same edit check as an agent's edit; paths come from git's own file list. No existing rule was loosened; the new rules warn by default.

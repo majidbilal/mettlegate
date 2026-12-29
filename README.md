@@ -56,7 +56,7 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.21.0 (`gate --version`); 0.21.0 adds four checks for repeated payments, silent outside services, a tried way back and slow requests, 0.20.0 checks that tests failed before the code was written, and 0.19.0 adds five working principles as rules that warn first (see [Five working principles](#five-working-principles-0190)); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.22.0 (`gate --version`); 0.22.0 finds copies, mixed names and unused code, and cleans a project that had code before the gate; 0.21.0 adds four checks for repeated payments, silent outside services, a tried way back and slow requests, 0.20.0 checks that tests failed before the code was written, and 0.19.0 adds five working principles as rules that warn first (see [Five working principles](#five-working-principles-0190)); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
 (see [Other agents](#other-agents-gemini-cli-codex-antigravity)).
 
 ```bash
@@ -106,7 +106,8 @@ Then the day-to-day loop is:
 ```bash
 gate next                    # the most valuable open task, and what each function still needs
 gate start <task>            # open it (needs a token plan: gate plan <group> budget=... model=... effort=... tools=...)
-gate study <task> files="src/cart/**" notes="who calls it, what data it moves, what could break"
+gate find cart total         # what the project already has for it
+gate study <task> files="src/cart/**" notes="who calls it, what data it moves, what could break" reuse="cartTotal in src/cart.js"
 # ... the agent writes tests and code ...
 gate prove --pack node-web --run       # run the tests; statuses move only on what they print
 gate review tool=code-review findings=2 fixed=2 decay="nothing new is stored"
@@ -373,8 +374,10 @@ changed code is checked, so old code stays as it is until someone touches it.
 |---|---|---|
 | Question the plan | `start.questions` | A task started with open questions, or with none asked and no reason given |
 | Small steps | `start.size` | A task with more than three functions |
-| Shared names | `commit.names` | New names that are too short to explain themselves, or that use a word the glossary replaced |
-| Simple code | `commit.simple` | A new function that copies one the project already has, and new lines over 160 characters |
+| Shared names | `commit.names` | New names that are too short to explain themselves, use a word the glossary replaced, or are a second name for a known thing |
+| Simple code | `commit.simple` | A new function that copies one the project already has, needless complexity, and new lines over 160 characters |
+| Simple code (0.22.0) | `commit.extra` | New imports and functions nothing uses, code left in as comments, a debugger stop |
+| Simple code (0.22.0) | `study.reuse` | A study that does not say what the task uses again |
 | Proof where people work | `spec.screen` | A function in a project with screens that no browser or device test proves |
 | Test first (0.20.0) | `test.first` | A function marked built, or a task closed, with a test that was never seen failing |
 | Independent figures | `spec.expected` | A money function that does not name the worked example its expected figures come from |
@@ -386,7 +389,7 @@ gate answer pay-rent 1 yes                     # yes takes the recommended answe
 gate spec rent.pay expected=docs/rent-example.md
 gate prove --pack node-test --run               # before the code: records the tests that fail
 gate spec rent.pay nofail="the code was here before the gate"
-gate names && gate simple                      # check the change before you commit
+gate names && gate simple && gate extra        # check the change before you commit
 gate done simpler="one helper replaces three copies"
 gate rule start.questions block                # once the project is ready for it
 ```
@@ -396,12 +399,28 @@ and failed. A skipped test, a missing test and a scaffold stub nobody filled in 
 changes has to fail again. This shows that the test could fail before the function was marked built; it cannot show the
 minute each line was typed. The note needs a runner that reports failed tests by name.
 
-**One name, no copies (next release, not on npm yet).** `gate simple` also finds a copy whose variables were renamed,
-eight equal lines shared by two functions, functions that are too long, too deep or have too many decisions, and
-roundabout forms with a shorter one. `gate names` also reports a second name for something the project already names,
-and a function name that is taken or says the same as another. Only new code is checked; `--all` lists old code too,
-which is where a project that installs the gate late starts. The ideas of reusing before writing and keeping code lean
-come from [ponytail](https://github.com/DietrichGebert/ponytail) (MIT).
+**One name, no copies (0.22.0).** Before writing, `gate find send reminder` lists the functions the project already has for
+that, by name, with other verbs and plurals counted, and `gate study ... reuse="..."` records what the task uses again.
+While writing, `gate simple` also finds a copy whose variables were renamed, eight equal lines shared by two functions,
+functions that are too long, too deep or have too many decisions, and roundabout forms with a shorter one. `gate names`
+also reports a second name for something the project already names, and a function name that is taken or says the same as
+another. `gate extra` reports imports and functions nothing uses, code left in as comments, and a debugger stop; when it is
+not sure it says nothing, and `extra-ok: <reason>` keeps a line. Only new code is checked; `--all` lists old code too.
+These checks read Python, JavaScript, TypeScript and Vue.
+
+**A project that already has code.** `gate init` says so, and `gate hub` keeps saying it until there is a plan:
+
+```bash
+gate tidy                    # what there is to clean, counted by kind, with places
+gate tidy copies             # every place of one kind: imports, unused, copies, names or complex
+gate tidy plan               # writes TIDY.md, safest kind first, and remembers the counts, so the next run shows progress
+gate tidy fix imports        # shows what it would change; write=yes changes it, and needs an open task
+gate tidy fix names          # renames a variable inside one function, only where nothing else can notice
+```
+
+A fix that is not certain is left for a person, with the reason. Copies, long functions and unused functions are listed, never
+changed for you. Run the tests after each step and commit it alone. The ideas of reusing before writing and keeping code
+lean come from [ponytail](https://github.com/DietrichGebert/ponytail) (MIT).
 
 The glossary is the project's own file, `docs/GLOSSARY.md`: a table with the columns `Word` and
 `Instead of`, plus an optional `Allowed in` for phrases that keep the old word. gate brings no words of its own. A screen test is a test file in an `e2e`, `journeys`,
@@ -582,7 +601,12 @@ file that writes code is not seen.
 | `gate question <task> ask=".." rec=".."` | Add a question to settle before the task starts (`none="why"` when there are none) |
 | `gate answer <task> <n> yes\|".."` | Record the owner's answer |
 | `gate names [--all]` | Names to change in the current change (or everywhere) |
-| `gate simple [--all]` | Copied functions and overlong lines in the current change (or everywhere) |
+| `gate simple [--all]` | Copies, needless complexity and overlong lines in the current change (or everywhere) |
+| `gate extra [--all]` | Code nothing uses, in the current change (or everywhere) |
+| `gate find <words>` | Functions the project already has for something |
+| `gate tidy [<kind>]` | What there is to clean in existing code; kinds: imports, unused, copies, names, complex |
+| `gate tidy plan` | Write TIDY.md with the order to clean in, and remember the counts |
+| `gate tidy fix imports\|names [write=yes]` | Show the certain fixes, or make them (needs an open task) |
 | `gate timeouts [--all]` | Outside calls with no time limit in the current change (or everywhere) |
 | `gate rollback` | Try the way back to the last good version |
 | `gate speed` | Time requests and judge the slowest 5% |
@@ -617,7 +641,7 @@ file that writes code is not seen.
 | `gate import guard [--write]` | Map a Claude Guard config to gate rules |
 | `gate budget <task> <tokens>` | A budget for one task; the stop hook flags overruns |
 | `gate start <task>` / `gate start adhoc "<reason>"` | Open a task (ad hoc work is logged) |
-| `gate study <task> files=<globs> notes="..."` | Record what the task touches and what depends on it; prints the definition of each name the notes mention |
+| `gate study <task> files=<globs> notes="..." [reuse="..."]` | Record what the task touches and what depends on it; prints the definition of each name the notes mention |
 | `gate scaffold <fn>` | Write failing test stubs for its criteria |
 | `gate tests <pack> [since=<rev>]` | The test files to run first |
 | `gate prove --pack <p> [--run \| --from <file>]` | Record evidence from real test output |
@@ -662,7 +686,7 @@ Remove the hook entries whose command contains `gate.mjs" hook` from `~/.claude/
 
 ## Status
 
-Version 0.21.0. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
+Version 0.22.0. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
 
 ## Contributing
 

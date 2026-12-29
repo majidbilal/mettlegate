@@ -22,3 +22,4 @@
 2026-12-17T07:41 adhoc owner 2026-12-17: gate tracks audit findings; skips need owner permission (scan markers) task=adhoc owner=majidbilal
 2026-12-27T11:51 adhoc review fix: gate answer without a number says how to use it task=adhoc owner=majidbilal
 2026-12-27T12:34 adhoc outline range is wrong when the outline stops early, and it stops on a clock so a busy computer changes the answer task=adhoc owner=majidbilal
+2026-12-29T11:55 adhoc tidy: Python relative imports are told apart by folder task=adhoc owner=majidbilal
