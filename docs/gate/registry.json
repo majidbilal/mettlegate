@@ -1713,7 +1713,8 @@
                 "notes": "the study command gains a reuse note and a rule study.reuse that warns by default; older studies carry no note and must stay valid",
                 "at": "2026-12-27T14:40"
               },
-              "status": "active"
+              "status": "done",
+              "simpler": "names only, no index or stored data"
             },
             {
               "id": "tidy",
@@ -6433,7 +6434,7 @@
     "complex.check": {
       "feature": "principles",
       "title": "logic that is longer or deeper than it needs to be is reported",
-      "status": "proven",
+      "status": "built",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6481,7 +6482,7 @@
     "extra.check": {
       "feature": "principles",
       "title": "code nothing uses is reported",
-      "status": "proven",
+      "status": "built",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6535,7 +6536,7 @@
     "reuse.first": {
       "feature": "principles",
       "title": "existing code is looked for before new code is written",
-      "status": "mapped",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6571,6 +6572,11 @@
           "text": "Given a reuse note When the study is recorded Then nothing is reported and the note is kept",
           "test": "node-test:test/reuse.test.mjs::reuse: a reuse note clears it"
         }
+      ],
+      "failedFirst": [
+        "b4aeca21",
+        "9c58c53a",
+        "7beaea74"
       ]
     },
     "tidy.report": {

@@ -1,0 +1,3 @@
+1. What: gate find <words> lists the functions a project already has for something. Why: copies start when nobody looks first. Where: reuse.mjs. How: other verbs and plurals count, shared functions come before private ones, tests are left out.
+2. What: a study now says what the task reuses. Why: the moment to look is before the first line. Where: gate study reuse="..", rule study.reuse. How: warns by default, refuses when a project blocks it; widening a study keeps its note.
+3. What: the search was tried on a real project. Why: a search that wrongly says nothing exists causes copies. Where: five searches there. How: the first version missed the money formatter, so one matching thing word is now enough.

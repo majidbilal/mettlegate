@@ -394,6 +394,37 @@
             }
           ]
         },
+        "study.reuse": {
+          "description": "new code is used, and nothing is left commented out",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
         "commit.extra": {
           "description": "new code is used, and nothing is left commented out",
           "oneOf": [

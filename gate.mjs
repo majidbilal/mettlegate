@@ -40,7 +40,7 @@
 //                                             exit 3 from the tool = flaw in the method (logged, blocks full runs); step token budget enforced
 //   gate --version                              print the version
 //   gate ci [--json]                            CI: run every pack's tests itself, ignore committed evidence, exit 1 on a gap (gate init --ci writes the workflow)
-//   gate study <task> files=<globs> notes="..."  record what a task touches and depends on (needed before its first code edit)
+//   gate study <task> files=<globs> notes="..." reuse="..."  record what a task touches and depends on (needed before its first code edit)
 //   gate review tool=<t> findings=<n> fixed=<n> decay="<a>" record the review of HEAD (a push needs one)
 //   gate retro <feature>                         record a shipped feature's retro (needs its dated 'Retro <feature>:' line in IMPROVEMENTS.md)
 //   gate renew why="<what is left>"               keep a task open past 7 days or 48 idle hours (logged)
@@ -52,6 +52,7 @@
 //   gate answer <task> <n> yes|".."              the owner's answer; yes takes the recommended one
 //   gate names [--all]                           new names that miss the glossary's words (all: old code too)
 //   gate simple [--all]                          new code that repeats a function or has overlong lines (all: every copy)
+//   gate find <words>                             functions the project already has for this, by name and meaning
 //   gate extra [--all]                           new code nothing uses, unused imports, commented-out code (all: old code too)
 //   gate findings [--all]                        the open findings (all: closed ones too)
 //   gate allow lines                             owner, own terminal: approve the gate-ok: marker lines a scan honours in owner mode
@@ -83,6 +84,7 @@ import * as N from './names.mjs';
 import * as S from './simple.mjs';
 import * as U from './usual.mjs';
 import * as X from './extra.mjs';
+import { findReport, reuseProblem } from './reuse.mjs';
 import { readCode } from './code.mjs';
 import * as P from './planning.mjs';
 import * as F from './proof.mjs';
@@ -1295,7 +1297,7 @@ export const RULES = [
   ['context', 'a long context is flagged once per 25k (warn by default)'],
   ['edit.task', 'app code needs an open task'], ['edit.stale', 'a task open 7 days or idle 48 hours is renewed or closed'],
   ['edit.spec', 'the open task\'s functions are specced before code'], ['edit.study', 'a task is studied before its first code edit'],
-  ['edit.design', 'screens come after design'], ['commit.secrets', 'no secrets in a commit (SECURITY_OK only)'],
+  ['study.reuse', 'a study says what the task reuses'], ['edit.design', 'screens come after design'], ['commit.secrets', 'no secrets in a commit (SECURITY_OK only)'],
   ['commit.handoff', 'a commit updates the handoff file'], ['commit.names', 'new functions and classes use the glossary\'s agreed words'],
   ['commit.simple', 'new code repeats no function that exists and keeps lines readable'],
   ['commit.extra', 'new code is used, and nothing is left commented out'],
@@ -1322,7 +1324,7 @@ const PRINCIPLES = { // v0.19.0: new rules warn until a project blocks them
   'commit.names': 'warn', 'commit.simple': 'warn', 'start.questions': 'warn', 'start.size': 'warn', 'spec.screen': 'warn', 'spec.expected': 'warn',
   'close.design': 'warn', 'test.first': 'warn',
   'spec.repeat': 'warn', 'spec.outage': 'warn', 'commit.timeout': 'warn', 'deploy.rollback': 'warn', 'deploy.checks': 'warn', 'deploy.speed': 'warn', // v0.21.0
-  'commit.extra': 'warn', // v0.22.0
+  'commit.extra': 'warn', 'study.reuse': 'warn', // v0.22.0
 };
 export const RULE_DEFAULT = { context: 'warn', 'docs.services': 'warn', ...PRINCIPLES, ...TOKEN_DEFAULTS }; // a rule whose own default is not block
 const NO_EXCUSE = new Set(['budget', 'commit.secrets', 'deploy.audit']); // GATE_OK never lifts these (their own excuse is above)
@@ -1544,7 +1546,7 @@ export function guide() {
     ' 5. gate task <task> group=<group> fn=<fn,fn> title="..."   groups the functions into a task',
     ' 6. gate plan <group> budget=<tokens> model=<m> effort=<e> tools=<t,t>   then gate budget <task> <tokens>',
     ' 7. gate start <task>                 opens it; gate start adhoc "<reason>" for small work outside the registry (logged)',
-    ' 8. gate study <task> files="a,b" notes="what calls them and what could break"   before the first edit',
+    ' 8. gate study <task> files="a,b" notes="what calls them and what could break" reuse="what it uses that exists (gate find <words>)"   before the first edit',
     ' 9. gate scaffold <fn>                writes failing test stubs; make them pass, then gate set <fn> built code=<files>',
     '10. gate prove --pack <pack> --run    runs the tests; statuses move only on real output',
     '11. docs/gate/summaries/<task>.md     "1. What: .. Why: .. Where: .. How: .."  then gate done <task>',
@@ -1778,6 +1780,7 @@ export function sessionText(ctx) {
     if (x?.g.plan) { const pl = x.g.plan; L.push(`Token plan ${x.g.id}: budget ${pl.budget}, model ${pl.model}, effort ${pl.effort}, tools ${pl.tools.join(', ')}${pl.skip ? '; skip: ' + pl.skip : ''}`); }
   } else if (n) L.push(`Next: ${n.t.id} (${n.t.title}), group ${n.g.id}.${n.g.plan ? '' : ' No token plan yet: decide budget, model, effort and tools (gate plan) before starting.'}`);
   else L.push('No open tasks in the registry.');
+  L.push('Before writing a function, look for one that does it: gate find <words>.');
   L.push(...batchHints(ctx));
   // v0.15.0: the owner sees every gate an agent lifted, until they mark them seen
   const ux = unseenExcuses(ctx); if (ux.length) L.push(`Gates an agent lifted since you last looked (${ux.length}; gate excuses --seen clears):`, ...ux.slice(-10).map((l) => '  ' + l));
@@ -1896,6 +1899,12 @@ function simpleCommand(ctx, args) {
   const found = args.includes('--all') ? Object.values(S.everyProblem(projectCode(ctx))).flat() : simpleProblems(ctx);
   console.log([...found, `${found.length} place(s) to simplify`].join('\n'));
   return found.length ? 1 : 0;
+}
+function findCommand(ctx, args) {
+  if (!args.length) { console.log('gate find <words>, for example: gate find booking total'); return 1; }
+  const isTest = (file) => Object.values(ctx.packs).some((pack) => matches(file, pack.testGlobs));
+  console.log(findReport(args.join(' '), projectCode(ctx).filter(({ file }) => !isTest(file))).join('\n'));
+  return 0;
 }
 function extraCommand(ctx, args) {
   const found = args.includes('--all') ? Object.values(X.everyExtraCode(projectCode(ctx), everyText(ctx))).flat() : extraProblems(ctx);
@@ -2517,9 +2526,11 @@ export function main(argv) {
     case 'preflight': { const p = preflight(ctx); p.forEach((x) => console.log('  ' + x)); console.log(`gate preflight: ${p.length} failing of ${(ctx.adapter.preflight || []).length}`); return p.length ? 1 : 0; }
     case 'study': {
       const x = groupOf(ctx.reg, args[0]); const o = kv(args.slice(1));
-      if (!x || !o.files || String(o.notes || '').trim().length < 20) { console.log('gate study <task> files=<glob,glob> notes="<who calls it, what data it moves, what could break; 20+ chars>"'); return 1; }
+      if (!x || !o.files || String(o.notes || '').trim().length < 20) { console.log('gate study <task> files=<glob,glob> notes="<who calls it, what data it moves, what could break; 20+ chars>" reuse="<what it uses that already exists>"'); return 1; }
       { const bad = outsideRepo(ctx.R, o.files.split(',')); if (bad.length) { console.log(oneRepo(ctx.R, bad)); return 1; } }
-      x.t.study = { files: o.files.split(',').map((g) => g.trim()).filter(Boolean), notes: o.notes, at: new Date().toISOString().slice(0, 16) }; save();
+      const reuse = o.reuse || x.t.study?.reuse; // widening a study keeps its note
+      if (refusedByRules(ctx, [['study.reuse', reuseProblem(x.t.id, reuse)]])) return 1;
+      x.t.study = { files: o.files.split(',').map((g) => g.trim()).filter(Boolean), notes: o.notes, ...(reuse ? { reuse } : {}), at: new Date().toISOString().slice(0, 16) }; save();
       console.log(`studied ${x.t.id}: edits allowed in ${x.t.study.files.join(', ')}`);
       studyShapes(ctx.R, x.t.study.files, o.notes).forEach((l) => console.log('  shape: ' + l)); return 0;
     }
@@ -2875,6 +2886,7 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
     case 'question': return questionCommand(ctx, args, save);
     case 'answer': return answerCommand(ctx, args, save);
     case 'extra': return extraCommand(ctx, args);
+    case 'find': return findCommand(ctx, args);
     case 'names': return namesCommand(ctx, args);
     case 'finding': { const r = findingCmd(ctx, args); console.log(r.out); return r.code; }
     case 'findings': { const l = findingsList(ctx, args.includes('--all')); l.forEach((x) => console.log(x)); console.log(`${l.length} finding(s)${args.includes('--all') ? '' : ' open'}`); return 0; }
