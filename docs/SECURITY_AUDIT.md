@@ -146,3 +146,14 @@ Checked on the 43 files npm would pack (183.5 kB, shasum 8e6abadb6a1326200249ddf
 
 ## 2026-12-30 0.25.0, a document must name everything
 Pass. Read documented.mjs and scripts/facilities.mjs whole and their wiring in gate.mjs. documented.mjs works on text only. gate.mjs now runs one command per entry of the setting "documented" at a commit: it comes from the project's own .claude/gate.json, as the commands under "standards" and "hub" already do, so a project that is not trusted should not be committed to; it stops after 60 seconds, and nothing runs without the setting or with the rule off. The document's name goes to git as an argument, never through a shell. Names are escaped before they become a pattern. No network call, secret or new dependency. The rule only adds a refusal; none got looser.
+
+## 2026-12-30 0.25.0 release (e4813ab)
+Checked on the 44 files npm would pack (187.1 kB, shasum 4b2d3ca3a4c561f69ac28a0a76e958888650b65d), all equal to the commit.
+
+| Check | Result | Where |
+|---|---|---|
+| 1 Secrets | Pass. A scan for keys and tokens found none. | scan of all 44 files |
+| 2 Personal data flow | Pass. No network call in any file; no private project, user or server name. | scan of all 44 files |
+| 3 Production | Pass. No dependency and no install script; the only script is `test`. Installed offline in an empty project, it runs and says 0.25.0; the new rule's 8 tests pass on the packed files. | package.json |
+| 4 Auth, payments, input | Not applicable to sign-in and payments. Input: names are escaped before they become a pattern. | documented.mjs |
+| 5 Attacker review | Pass. No eval. The new setting runs a command through a shell at a commit; it comes from the project's own settings, as "standards" and "hub" do, and stops after 60 seconds. | gate.mjs |
