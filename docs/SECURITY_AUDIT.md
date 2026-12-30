@@ -132,3 +132,14 @@ Pass. Read declared.mjs whole and its wiring in gate.mjs: it works on text only,
 
 ## 2026-12-30 0.24.0, styles and short comments are checked
 Pass. Read styles.mjs and comments.mjs whole and their wiring in gate.mjs: both work on text only, with no file access, network call, secret, eval or new dependency. The files they judge are read by gate.mjs, inside the project. Rules got tighter, not looser: edit.styles, commit.styles, edit.comments and commit.comments are new and block; the light profile warns. Tried with 189 malformed inputs of 60,000 characters: endless nesting used up the memory and an unclosed "#{" took 4 seconds. Both are bounded now, the first has a test, nothing throws and the slowest takes 1.0 second.
+
+## 2026-12-30 0.24.0 release (921d7ee, carries 0.23.0 too)
+Checked on the 43 files npm would pack (183.5 kB, shasum 8e6abadb6a1326200249ddf7dc46eae14b18df6e), all equal to the commit.
+
+| Check | Result | Where |
+|---|---|---|
+| 1 Secrets | Pass. A scan for keys and tokens found only the two patterns that look for private keys. | gate.mjs 985, tokens.mjs 37 |
+| 2 Personal data flow | Pass. No network call in any file; no private project, user or server name. The new modules only read text of the project they run in. | scan of all 43 files |
+| 3 Production | Pass. No dependency and no install script; the only script is `test`. | package.json |
+| 4 Auth, payments, input | Not applicable to sign-in and payments. Input: 189 malformed style and code texts, none throws, slowest 1.0 second. | styles.mjs, comments.mjs |
+| 5 Attacker review | Pass. No eval. Git is called with a list of arguments, not through a shell, so a file name cannot run a command. Commands that do go through a shell come from the project's own settings, as in 0.22.0. | gate.mjs |
