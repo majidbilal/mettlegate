@@ -596,7 +596,7 @@ gate config set handoffDays 3
 ### Rules and profiles
 
 Every gate is a named rule with an action: `block`, `warn` (the agent gets a note and goes on), `observe` (logged
-only) or `off`. A profile sets them all: `solo` (the default; everything blocks), `team`, `strict`, `light` (workflow
+only) or `off`. A profile sets them all: `solo` (the default; each rule as listed below), `team`, `strict`, `light` (workflow
 gates only warn; proof and secrets still block), `ci` and `observe`. A rule named in settings beats the profile.
 
 A repo can add its own rules. A rule matches text only and never runs code; a broken one is reported by `gate check`
@@ -614,6 +614,73 @@ and never applied:
 
 `when` takes `command` (a pattern for shell commands), `path` and `pathNot` (patterns for edited files) and `exists`
 (the rule applies only in repos that have this file). `gate rules test` runs every rule against its own `fixtures`.
+
+### All rules
+
+The 59 rules of the core and what each does by default (profile `solo`). `gate rules` prints the same list with
+your project's own levels and where each one comes from.
+
+| Rule | By default | What it asks |
+|---|---|---|
+| `budget` | blocks | edit, shell and tool calls stop at the task token budget (gate budget why= lifts it, GATE_OK does not) |
+| `spend` | blocks | day, week, session, project, agent and model budgets warn at their marks and stop calls at the stop mark |
+| `context` | warns | a long context is flagged once per 25k (warn by default) |
+| `edit.task` | blocks | app code needs an open task |
+| `edit.stale` | blocks | a task open 7 days or idle 48 hours is renewed or closed |
+| `edit.spec` | blocks | the open task's functions are specced before code |
+| `edit.study` | blocks | a task is studied before its first code edit |
+| `study.reuse` | warns | a study says what the task reuses |
+| `edit.design` | blocks | screens come after design |
+| `commit.secrets` | blocks | no secrets in a commit (SECURITY_OK only) |
+| `commit.handoff` | blocks | a commit updates the handoff file |
+| `edit.names` | blocks | every new name says what it holds, and one like an existing name is questioned (gate name) |
+| `commit.names` | blocks | the same check on every name a commit brings in, however it was written |
+| `edit.styles` | blocks | style code has clear names, and styles nothing that is styled already |
+| `commit.styles` | blocks | the same check on every style a commit brings in |
+| `edit.comments` | blocks | new files, types and longer functions carry one short comment |
+| `commit.comments` | blocks | the same check on all code a commit brings in |
+| `commit.simple` | warns | new code repeats no function that exists and keeps lines readable |
+| `commit.extra` | warns | new code is used, and nothing is left commented out |
+| `commit.timeout` | warns | a new call to an outside service sets a time limit |
+| `start.questions` | warns | a task starts with its questions answered |
+| `start.size` | warns | a task has at most three functions |
+| `spec.screen` | warns | what people use is proven on a screen |
+| `spec.expected` | warns | a money figure is checked against a worked example |
+| `spec.repeat` | warns | a money function sent twice gives one result |
+| `spec.outage` | warns | an outside service that never answers is tested |
+| `close.design` | warns | a task closes with its design check recorded |
+| `test.first` | warns | a test is seen failing before its code counts as built |
+| `ship.registry` | blocks | the registry checks out |
+| `ship.proof` | blocks | statuses are backed by proof |
+| `push.review` | blocks | a push needs a review of HEAD |
+| `push.findings` | blocks | every open finding has an open task to fix it |
+| `ship.findings` | blocks | a deploy has no open high finding and none without a task |
+| `push.hooks` | blocks | a push needs gate's hooks still in every agent it was installed for |
+| `push.protect` | blocks | team mode: no push to a protected branch |
+| `push.open-task` | blocks | a push closes the open task first |
+| `ship.standards` | blocks | project standards pass before a push or deploy |
+| `ship.scan` | blocks | the packs' security scanners pass |
+| `deploy.uncommitted` | blocks | a deploy ships committed code only |
+| `deploy.preflight` | blocks | the adapter's preflight checks pass before a deploy |
+| `deploy.audit` | blocks | the five security checks are current before a deploy (SECURITY_OK only) |
+| `deploy.rollback` | warns | a way back to the last good version was tried |
+| `deploy.checks` | warns | production has a health check and one key page check |
+| `deploy.speed` | warns | the slowest 5% of requests stay inside the limit |
+| `stop.watch` | blocks | after a deploy, check production |
+| `stop.budget80` | blocks | a task at 80% of its budget is told once |
+| `stop.task-over` | blocks | a task over budget logs why |
+| `build.paid` | blocks | a paid build (EAS, Actions, Cloud Build, Codemagic) names what was checked locally: GATE_OK="build: ..." |
+| `docs.services` | warns | a command using an external service the services doc does not list gets a note |
+| `stop.group-over` | blocks | a group over budget logs why |
+| `stop.retro` | blocks | a shipped feature gets a retro |
+| `stop.close` | blocks | a finished task is closed |
+| `tokens.shell.heavy` | rewrites the call | test, build, install, git log/diff/show, logcat, gh api and curl output is squeezed (errors kept, full copy saved) |
+| `tokens.read.size` | rewrites the call | a file read over 20k tokens gets an outline (code) or a slice (logs, data); cat of it becomes head or tail |
+| `tokens.image.size` | blocks | an image over 1600 px wide is refused with its size |
+| `tokens.browser.read` | rewrites the call | browser page text and page trees are capped at 4000 characters |
+| `tokens.browser.shot` | rewrites the call | browser screenshots are taken at scale 0.5 or less |
+| `tokens.web` | off | WebFetch and WebSearch point to curl \| gate squeeze (off by default) |
+| `tokens.agents` | off | subagents are refused: do the work in this session (off by default) |
 
 ### Add-ons
 
