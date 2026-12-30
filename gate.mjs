@@ -40,6 +40,7 @@
 //                                             exit 3 from the tool = flaw in the method (logged, blocks full runs); step token budget enforced
 //   gate --version                              print the version
 //   gate ci [--json]                            CI: run every pack's tests itself, ignore committed evidence, exit 1 on a gap (gate init --ci writes the workflow)
+//   gate study <task> [add=<globs>]  shows the study, or widens it
 //   gate study <task> files=<globs> notes="..." reuse="..."  record what a task touches and depends on (needed before its first code edit)
 //   gate review tool=<t> findings=<n> fixed=<n> decay="<a>" record the review of HEAD (a push needs one)
 //   gate retro <feature>                         record a shipped feature's retro (needs its dated 'Retro <feature>:' line in IMPROVEMENTS.md)
@@ -112,7 +113,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.25.0';
+export const VERSION = '0.26.0';
 const GIT_OUTPUT_LIMIT = 256 * 1024 * 1024; // the default 1 MB cuts a large diff short, and a cut diff reads as empty
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
@@ -461,11 +462,19 @@ export function checkFn(ctx, id, fn, status = fn.status, strict = false) {
   return p;
 }
 
-function srcHash(dir) {
-  const h = createHash('sha1');
-  const files = [join(dir, 'gate.mjs'), ...(existsSync(join(dir, 'packs')) ? readdirSync(join(dir, 'packs')).sort().map((n) => join(dir, 'packs', n, 'pack.json')) : [])];
-  for (const f of files) if (existsSync(f)) h.update(readFileSync(f, 'utf8').replace(/\r\n/g, '\n'));
-  return h.digest('hex');
+// The files install() copies and the hooks run: the modules beside gate.mjs and everything in the packs.
+function shippedFiles(source, folder = '') {
+  return readdirSync(join(source, folder), { withFileTypes: true }).flatMap((entry) => {
+    const file = folder ? `${folder}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) return folder || entry.name === 'packs' ? shippedFiles(source, file) : [];
+    return folder || file.endsWith('.mjs') ? [file] : [];
+  });
+}
+
+// v0.26.0: true when a shipped file is missing or older in the installed copy. A pack added there for another stack is not a difference.
+export function differsFromInstalled(source, installed) {
+  const read = (folder, file) => readFileSync(join(folder, file), 'utf8').replace(/\r\n/g, '\n');
+  return shippedFiles(source).some((file) => !existsSync(join(installed, file)) || read(source, file) !== read(installed, file));
 }
 
 export function check(ctx, mode = '') {
@@ -478,7 +487,7 @@ export function check(ctx, mode = '') {
   }
   // the pilot repo's source and the installed global copy must be the same framework
   const src = ctx.R;
-  if (existsSync(join(src, 'gate.mjs')) && existsSync(join(HOME_GATE, 'gate.mjs')) && srcHash(src) !== srcHash(HOME_GATE)) p.push('framework: the installed copy (~/.claude/gate) differs from gate.mjs here; run node gate.mjs install');
+  if (existsSync(join(src, 'gate.mjs')) && existsSync(join(HOME_GATE, 'gate.mjs')) && differsFromInstalled(src, HOME_GATE)) p.push('framework: the installed copy (~/.claude/gate) differs from gate.mjs here; run node gate.mjs install');
   p.push(...actorBook(ctx).problems);
   p.push(...standardsProblems(ctx, false));
   const fids = new Set();
@@ -718,8 +727,7 @@ export function budgetGate(ctx, input, rel) {
   const b = taskBudget(ctx); if (!b || !b.budget) return null;
   const cmd = String(input.tool_input?.command || '');
   if (rel ? BUDGET_FILES.includes(rel) || rel === `docs/gate/summaries/${b.id}.md` : readOnly(closing(cmd))) return null;
-  const spent = liveSpend(ctx, input); const s = ctx.state; s.asked = s.asked || {};
-  const k = `over:${b.id}:${b.budget}`;
+  const spent = liveSpend(ctx, input);
   const hint = contextHint(input);
   if (spent > b.budget) return `Token budget HARD STOP: task ${b.id} spent ${spent} of ${b.budget}.${hint} Stop and find the cause before spending more: close what is shipped (gate done), or raise it with the cause and its fix: ${RAISE_USAGE.replace('<task>', b.id)}`;
   return null;
@@ -776,7 +784,10 @@ export function medianSpend(ctx) {
 
 // ---------- prove ----------
 export const PARSERS = {
-  'gate-line': (text) => { const m = /(?:GATE|FW)RESULT (\{.*\})/.exec(text); if (!m) throw new Error('no GATERESULT line in the test output'); return JSON.parse(m[1]); },
+  'gate-line': (text) => {
+    const result = /(?:GATE|FW)RESULT (\{.*\})/.exec(text); if (!result) throw new Error('no GATERESULT line in the test output');
+    return TF.trustFailures(JSON.parse(result[1]), text);
+  },
   'fw-line': (text) => PARSERS['gate-line'](text),
   'vitest-json': (text) => {
     const j = JSON.parse(text); const passed = [], failed = [], skipped = [];
@@ -867,7 +878,7 @@ export function prove(ctx, packName, from, run = false, write = true) {
     if (from && files.length) break;
   }
   if (!read) throw new Error(`no test output for ${packName}; run its tests first (or gate prove --pack ${packName} --run)${runErr.length ? '\n  the test command failed: ' + runErr.join('\n  ') : ''}`);
-  const out = { proven: [], short: [], waiting: [], failedFirst: [] }; const add = []; ctx.evf = ctx.evf || new Map(); ctx.ev = ctx.ev || {};
+  const out = { proven: [], short: [], notRun: 0, waiting: [], failedFirst: [] }; const add = []; ctx.evf = ctx.evf || new Map(); ctx.ev = ctx.ev || {};
   for (const [id, fn] of Object.entries(ctx.reg.functions)) {
     if (rank(fn.status) !== rank('built')) out.failedFirst.push(...recordFailedFirst(ctx, id, fn, packName, failed));
     // v0.10.0: a function whose tests pass but is not marked built is named, so "0 newly proven" is never silent
@@ -882,7 +893,10 @@ export function prove(ctx, packName, from, run = false, write = true) {
       const f = { fn: id, c: c.id, ch: critHash(c), h: hash, pack: packName, ok }; const k = factKey(f);
       if (ctx.evf.get(k)?.ok !== ok) { add.push(JSON.stringify(f)); ctx.evf.set(k, f); }
       (ctx.ev[id] = ctx.ev[id] || {})[c.id] = { ok, hash, pack: packName };
-      if (!ok) out.short.push(`${id}.${c.id} (${c.test})`);
+      if (ok) continue;
+      const hasRun = failed.has(stem(t.file) + '::' + t.name) || failed.has('*::' + t.name);
+      if (!hasRun) out.notRun++;
+      out.short.push(`${id}.${c.id} (${c.test})${hasRun ? '' : ' did not run'}`);
     }
     if (!touched) continue;
     const { missing } = proofState(ctx, id);
@@ -1319,6 +1333,8 @@ export const RULES = [
   ['commit.extra', 'new code is used, and nothing is left commented out'],
   ['commit.timeout', 'a new call to an outside service sets a time limit'],
   ['commit.documented', 'a document names everything the setting "documented" asks of it'],
+  ['commit.study', 'a commit changes only the files its task studied'],
+  ['start.criteria', 'every function of a task has criteria before work starts'],
   ['start.questions', 'a task starts with its questions answered'], ['start.size', 'a task has at most three functions'],
   ['spec.screen', 'what people use is proven on a screen'], ['spec.expected', 'a money figure is checked against a worked example'],
   ['spec.repeat', 'a money function sent twice gives one result'], ['spec.outage', 'an outside service that never answers is tested'],
@@ -1342,6 +1358,7 @@ const PRINCIPLES = { // v0.19.0: new rules warn until a project blocks them
   'close.design': 'warn', 'test.first': 'warn',
   'spec.repeat': 'warn', 'spec.outage': 'warn', 'commit.timeout': 'warn', 'deploy.rollback': 'warn', 'deploy.checks': 'warn', 'deploy.speed': 'warn', // v0.21.0
   'commit.extra': 'warn', 'study.reuse': 'warn', // v0.22.0
+  'start.criteria': 'warn', // v0.26.0
 };
 export const RULE_DEFAULT = { context: 'warn', 'docs.services': 'warn', ...PRINCIPLES, ...TOKEN_DEFAULTS }; // a rule whose own default is not block
 const NO_EXCUSE = new Set(['budget', 'commit.secrets', 'deploy.audit']); // GATE_OK never lifts these (their own excuse is above)
@@ -1353,7 +1370,8 @@ export const PROFILES = {
     rules: { 'edit.names': 'warn', 'commit.names': 'warn', 'edit.styles': 'warn', 'commit.styles': 'warn',
       'edit.comments': 'warn', 'commit.comments': 'warn',
       'edit.task': 'warn', 'edit.stale': 'warn', 'edit.spec': 'warn', 'edit.study': 'warn', 'edit.design': 'warn',
-      'commit.handoff': 'warn', 'commit.documented': 'warn', 'push.review': 'warn', 'ship.standards': 'warn', 'stop.*': 'warn', spend: 'warn' } },
+      'commit.handoff': 'warn', 'commit.documented': 'warn', 'commit.study': 'warn',
+      'push.review': 'warn', 'ship.standards': 'warn', 'stop.*': 'warn', spend: 'warn' } },
   ci: { about: 'no edit or stop gates (no agent at the keyboard); commit, push and deploy gates block', rules: { 'edit.*': 'off', 'stop.*': 'off', budget: 'off', spend: 'off', 'tokens.*': 'off' } },
   observe: { about: 'nothing blocks except secrets; every gate logs what it would have done', rules: { '*': 'observe', 'commit.secrets': 'block' } },
 };
@@ -1743,6 +1761,7 @@ export function preBash(ctx, input) {
     p.push(...keep('commit.extra', readOrSay(() => extraProblems(ctx, commitsAll))));
     p.push(...keep('commit.timeout', readOrSay(() => timeoutProblems(ctx, commitsAll))));
     p.push(...keep('commit.documented', documentedProblems(ctx, commitsAll)));
+    p.push(...keep('commit.study', readOrSay(() => studyCommitProblems(ctx, commitsAll))));
   }
   if (push) { const r = reviewProblem(ctx); if (r) p.push(...keep('push.review', [r]));
     // v0.15.0: a push with gate's hooks gone from an agent it was installed for means gate was switched off
@@ -1836,8 +1855,17 @@ export function studyProblem(ctx, t, rel, isTest) {
   if (ctx.adapter.study !== true) return null;
   const hint = existsSync(join(ctx.R, 'graphify-out', 'graph.json')) ? ' (graphify query/path/explain answers this fastest)' : '';
   if (!t.study) return `Build framework: understand before changing. Read the code ${t.id} touches, who calls it and what data it moves${hint}, then record it: gate study ${t.id} files=<globs> notes="<callers, data, what could break>"`;
-  if (!isTest && !matches(rel, t.study.files)) return `Build framework: ${rel} is outside what task ${t.id} studied (${t.study.files.join(', ')}). Study it, then widen: gate study ${t.id} files=<globs> notes="..."`;
+  if (!isTest && !matches(rel, t.study.files))
+    return `Build framework: ${rel} is outside what task ${t.id} studied (${t.study.files.join(', ')}). Study it, then widen: gate study ${t.id} add=<globs>`;
   return null;
+}
+// v0.26.0: the same check when the files are committed, because a script can write a file without the edit hook seeing it
+function studyCommitProblems(context, all) {
+  const task = groupOf(context.reg, context.state.active?.id)?.t;
+  if (!task || context.adapter.study !== true) return [];
+  const changed = [...new Set(commitChanges(context, all).filter(({ added }) => added).map(({ file }) => file))];
+  return changed.filter((file) => isAppCode(context)(file) && !isTestFile(context, file))
+    .map((file) => studyProblem(context, task, file, false)).filter(Boolean);
 }
 // step 6: a push needs a recorded review of exactly the commit being pushed, and the review answers the decay question (v0.8.0):
 // a review looks at the change today; this asks how it behaves after months of use, which is where gaps hide
@@ -2073,8 +2101,7 @@ function simpleCommand(ctx, args) {
 }
 function findCommand(ctx, args) {
   if (!args.length) { console.log('gate find <words>, for example: gate find booking total'); return 1; }
-  const isTest = (file) => Object.values(ctx.packs).some((pack) => matches(file, pack.testGlobs));
-  console.log(findReport(args.join(' '), projectCode(ctx).filter(({ file }) => !isTest(file))).join('\n'));
+  console.log(findReport(args.join(' '), projectCode(ctx).filter(({ file }) => !isTestFile(ctx, file))).join('\n'));
   return 0;
 }
 function extraCommand(ctx, args) {
@@ -2771,7 +2798,9 @@ export function main(argv) {
     case 'preflight': { const p = preflight(ctx); p.forEach((x) => console.log('  ' + x)); console.log(`gate preflight: ${p.length} failing of ${(ctx.adapter.preflight || []).length}`); return p.length ? 1 : 0; }
     case 'study': {
       const x = groupOf(ctx.reg, args[0]); const o = kv(args.slice(1));
-      if (!x || !o.files || String(o.notes || '').trim().length < 20) { console.log('gate study <task> files=<glob,glob> notes="<who calls it, what data it moves, what could break; 20+ chars>" reuse="<what it uses that already exists>"'); return 1; }
+      if (x && args.length === 1) { console.log(P.describeStudy(x.t)); return 0; }
+      if (x?.t.study && o.add) { o.files = [...new Set([...x.t.study.files, ...o.add.split(',')])].join(','); o.notes ||= x.t.study.notes; }
+      if (!x || !o.files || String(o.notes || '').trim().length < 20) { console.log(P.STUDY_USAGE); return 1; }
       { const bad = outsideRepo(ctx.R, o.files.split(',')); if (bad.length) { console.log(oneRepo(ctx.R, bad)); return 1; } }
       const reuse = o.reuse || x.t.study?.reuse; // widening a study keeps its note
       if (refusedByRules(ctx, [['study.reuse', reuseProblem(x.t.id, reuse)]])) return 1;
@@ -2949,7 +2978,7 @@ export function main(argv) {
     case 'criterion': {
       const [id, ...rest] = args; const o = kv(rest); const f = ctx.reg.functions[id];
       const use = `gate criterion <fn> kind=<${KINDS.join('|')}> text="Given ... When ... Then ..." test=<pack>:<file>::<test name>`;
-      if (!f) { console.log(`unknown function ${id}\n${use}`); return 1; }
+      if (!f) { console.log(id ? `unknown function ${id}\n${use}` : use); return 1; }
       { const bad = outsideRepo(ctx.R, testFiles([{ test: o.test }])); if (bad.length) { console.log(oneRepo(ctx.R, bad)); return 1; } }
       // v0.9.0: gate criterion <fn> <cN> [kind= text= test=] changes one, gate criterion <fn> <cN> drop removes it; its proof
       // is keyed by the criterion's text, so a changed criterion must be proven again
@@ -2982,7 +3011,7 @@ export function main(argv) {
       g.tasks.push({ id, title: o.title, functions: fns }); save(); console.log(`task ${id} added to group ${o.group}`); return 0;
     }
     case 'plan': {
-      const x = tasks(ctx.reg).find((y) => y.g.id === args[0]); if (!x) { console.log('unknown group ' + args[0]); return 1; }
+      const x = tasks(ctx.reg).find((y) => y.g.id === args[0]); if (!x) { console.log(P.planUsage(args[0])); return 1; }
       const o = kv(args.slice(1)); const pl = { ...(x.g.plan || {}) };
       if (o.budget) pl.budget = Number(o.budget); for (const k of ['model', 'effort', 'skip']) if (o[k]) pl[k] = o[k]; if (o.tools) pl.tools = o.tools.split(',');
       if (!pl.budget || !pl.model || !pl.effort || !(pl.tools || []).length) { console.log('a token plan needs budget, model, effort and tools'); return 1; }
@@ -3056,7 +3085,7 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
         const x = groupOf(ctx.reg, args[0]); if (!x) { console.log('unknown task ' + args[0]); return 1; }
         const ap = [...actorBook(ctx).problems, ...(x.t.functions || []).flatMap((n) => actorProblems(ctx, n, ctx.reg.functions[n] || {}))];
         if (ap.length) { console.log('actors gate: name who uses each function and where, from the actors file, before any work:'); ap.forEach((q) => console.log('  ' + q)); return 1; }
-        if (refusedByRules(ctx, [...P.startProblems(x.t), ...taskProofProblems(ctx, x.t)])) return 1;
+        if (refusedByRules(ctx, [...P.startProblems(x.t, ctx.reg.functions), ...taskProofProblems(ctx, x.t)])) return 1;
         if (!x.g.plan) { console.log(`group ${x.g.id} has no token plan; decide one first: gate plan ${x.g.id} budget=... model=... effort=... tools=...`); return 1; }
         const med = medianSpend(ctx);
         if (!x.t.budget) { console.log(`task ${x.t.id} has no token budget. Recent tasks cost a median of ${med || 'unknown'}; set one: gate budget ${x.t.id} <tokens>`); return 1; }
@@ -3111,10 +3140,13 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
       const needed = Object.values(ctx.reg.functions).some((f) => (f.criteria || []).some((c) => parseTest(c.test)?.pack === o.pack));
       if (!needed) { console.log(`gate prove ${o.pack}: no function has ${o.pack} criteria`); return 0; }
       const out = prove(ctx, o.pack, typeof o.from === 'string' ? o.from : null, !!o.run);
-      console.log(`gate prove ${o.pack}: ${out.proven.length} newly proven${out.proven.length ? ' (' + out.proven.join(', ') + ')' : ''}; ${out.short.length} unproven`);
-      out.short.forEach((x) => console.log('  ' + x));
+      const unproven = out.short.length;
+      const causes = unproven ? `: ${unproven - out.notRun} failed in this run, ${out.notRun} did not run` : '';
+      console.log(`gate prove ${o.pack}: ${out.proven.length} newly proven`
+        + `${out.proven.length ? ' (' + out.proven.join(', ') + ')' : ''}; ${unproven} unproven${causes}`);
       if (out.failedFirst.length) console.log(`  seen failing first: ${out.failedFirst.join(', ')} (now write the code)`);
       if (out.waiting.length) console.log(`  tests pass but not marked built, so not proven: ${out.waiting.join(', ')} (gate set <id> built code=<files>, then prove again)`);
+      out.short.forEach((x) => console.log('  ' + x)); // last, because the list can be long
       return out.short.length ? 1 : 0;
     }
     case 'ship': { const of = openFlaws(ctx); if (of.length) { console.log(`refused: ${of.length} open flaw(s) in IMPROVEMENTS.md; fix each and add Fixed: to it:`); of.forEach((l) => console.log('  ' + l.slice(2, 160))); return 1; }

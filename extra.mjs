@@ -1,17 +1,16 @@
-// mettlegate extra: code nothing uses, imports nothing uses, code left commented out, and stops left in for the debugger.
+// mettlegate extra: functions, imports and variables nothing uses, functions defined twice, code left commented out, and
+// stops left in for the debugger.
 // Python and JavaScript only. A name found anywhere else, even in a settings file or a text, counts as used: when unsure, stay silent.
-import { indentOf, isExcused, isField, newIn } from './code.mjs';
+import { indentOf, isDecorated, isExcused, isField, mentions, newIn, startsStatement } from './code.mjs';
+import { doubledFunctions, unreadVariables } from './leftover.mjs';
 
 const EXCUSE = 'extra-ok';
 const READ = ['python', 'javascript'];
 const isMarkup = (file) => /\.(vue|svelte)$/i.test(file);
 const stemOf = (path) => path.split(/[\\/]/).at(-1).replace(/\.\w+$/, '');
 const kebab = (name) => name.replace(/([a-z\d])([A-Z])/g, '$1-$2').toLowerCase();
-const mentions = (text, name) => new RegExp(`(?<!\\w)${name.replace(/\$/g, '\\$')}(?!\\w)`).test(text);
 
 // ---------- imports ----------
-const startsStatement = (tokens, i) => i === 0 || tokens[i - 1].line < tokens[i].line || tokens[i - 1].value === ';';
-
 function endOfPythonStatement(tokens, start) {
   let at = start;
   while (at + 1 < tokens.length) {
@@ -121,14 +120,6 @@ const CALLED_BY_NAME = new RegExp(`^(${[
   'GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS', 'loader', 'action', 'load', 'middleware', 'register', 'handler', 'default',
   'generate(Metadata|StaticParams)', 'get(ServerSideProps|StaticProps|StaticPaths)', 'get_context'].join('|')})$`);
 
-function isDecorated(lines, { line, indent }) {
-  for (let at = line - 2; at >= 0 && lines[at].trim(); at--) {
-    if (indentOf(lines[at]) > indent) continue;
-    if (lines[at].trim().startsWith('@')) return true;
-    if (!lines[at].trim().startsWith(')')) return false;
-  }
-  return false;
-}
 const isMethod = (lines, { line, indent }) => {
   for (let at = line - 2; indent && at >= 0; at--) if (lines[at].trim() && indentOf(lines[at]) < indent) return /^\s*class\b/.test(lines[at]);
   return false;
@@ -214,9 +205,11 @@ const ADVICE = {
   functions: ({ name }) => `nothing in the project uses "${name}"; remove it`,
   comments: ({ count }) => `${count} lines of commented-out code; remove them, git keeps the old version`,
   stops: () => 'a stop for the debugger was left in; remove it',
+  doubles: ({ name, first }) => `"${name}" is defined on line ${first} too, and only this last one is used; keep one, or give them two names`,
+  unread: ({ name }) => `nothing reads "${name}"; remove it, or keep only the call`,
 };
 
-// Everything extra, by kind: { imports, functions, comments, stops }, each item with its file and line.
+// Everything extra, by the kinds ADVICE lists, each item with its file and line.
 export function extraItems(files, texts, only = files) {
   const read = (list) => list.filter(({ language }) => READ.includes(language));
   const taken = passedOn(files, texts);
@@ -227,6 +220,8 @@ export function extraItems(files, texts, only = files) {
     functions: each((file) => unused.filter((found) => found.file === file.file)),
     comments: each(commentedCode),
     stops: each(debuggerStops),
+    doubles: each(doubledFunctions),
+    unread: each(unreadVariables),
   };
 }
 

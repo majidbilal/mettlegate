@@ -18,3 +18,15 @@ export function testFirstProblem(id, fn, tests) {
   return `${id}: never seen failing before the code: ${unseen.join(', ')}. Write the test, run it, gate prove, then write the code; `
     + `or say why it could not fail first: gate spec ${id} nofail="<why>"`;
 }
+
+const PRINTED_FAILURES = [/^(?:FAIL|ERROR): (\w+) \(([\w.]+)\)/gm, /^(?:FAILED|ERROR) (\S+?)\.py::(?:\S+::)?(\w+)/gm]; // unittest, pytest
+
+// A runner can count a test as passed although it printed a failure, for example of one case inside it: the failure wins.
+export function trustFailures(result, text) {
+  const [byUnittest, byPytest] = PRINTED_FAILURES.map((form) => [...text.matchAll(form)]);
+  const failures = [...byUnittest.map(([, name, place]) => ({ name, places: place.split('.') })),
+    ...byPytest.map(([, path, name]) => ({ name, places: path.split('/') }))];
+  const hasFailed = (test) => { const [file, name] = test.split('::'); return failures.some((each) => each.name === name && each.places.includes(file)); };
+  const passed = result.passed || [];
+  return { ...result, passed: passed.filter((test) => !hasFailed(test)), failed: [...(result.failed || []), ...passed.filter(hasFailed)] };
+}

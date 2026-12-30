@@ -97,6 +97,10 @@ export function readCode({ file, text }) {
   return { file, text, language: languageOf(file), tokens, comments, functions };
 }
 
+// The first of these is true where a statement begins, the second where a text holds the name as a word of its own.
+export const startsStatement = (tokens, index) => index === 0
+  || tokens[index - 1].line < tokens[index].line || tokens[index - 1].value === ';';
+export const mentions = (text, name) => new RegExp(`(?<!\\w)${name.replace(/\$/g, '\\$')}(?!\\w)`).test(text);
 export const isName = (token) => token?.kind === 'name';
 export const isField = (tokens, i) => ['.', '?.'].includes(tokens[i - 1]?.value);
 // { name } in an object is a field name and a variable at once, so it can't be renamed freely.
@@ -163,6 +167,21 @@ export function newIn(changes) {
   const lines = new Set(added.filter(({ text }) => !oldLines.has(text.trim())).map(({ file, line }) => `${file}:${line}`));
   return { hasFunction: ({ file, name }) => names.has(String([file, name])), hasLine: (file, line) => lines.has(`${file}:${line}`) };
 }
+
+// True when a decorator, on one line or several, stands right above a definition.
+export function isDecorated(lines, { line, indent }) {
+  for (let at = line - 2; at >= 0 && lines[at].trim(); at--) {
+    if (indentOf(lines[at]) > indent) continue;
+    if (lines[at].trim().startsWith('@')) return true;
+    if (!lines[at].trim().startsWith(')')) return false;
+  }
+  return false;
+}
+
+const GENERATED = /@generated\b|\b(do not|don['’]t) edit\b|^\W*(auto-?|automatically )?generated (by|from)\b/i;
+const HEAD_LINES = 5;
+// A file that says at its top that a tool writes it is nobody's to tidy.
+export const isGenerated = (text) => text.split('\n', HEAD_LINES).some((line) => /^\s*(#|\/[/*]|\*|<!--)/.test(line) && GENERATED.test(line));
 
 // True when the line carries the rule's own excuse with a reason, such as "simple-ok: <reason>".
 export const isExcused = ({ text }, line, mark) => new RegExp(`${mark}:\\s*\\S+`).test(text.split(/\r?\n/)[line - 1] || '');

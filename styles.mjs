@@ -1,13 +1,11 @@
 // mettlegate styles: names in style code say what they style, and nothing is styled twice. Reads .css, .scss and .less
 // files and the style blocks of pages. Pure functions only: gate.mjs reads the files and decides what a finding does.
-import { isExcused } from './code.mjs';
+import { isExcused, isGenerated } from './code.mjs';
 import { clearProblem, isAnswered, question, sortedMeaning } from './declared.mjs';
 import { replacedWord, wordsOf } from './names.mjs';
 
 const STYLE_FILE = /\.(css|scss|less)$/i;
 const PAGE_FILE = /\.(vue|svelte|html?)$/i;
-const GENERATED = /@generated\b|\bdo not edit\b/i;
-const HEAD_LINES = 5;
 const PACKED_LINE = 500; // a line this long that holds several rules was written by a build
 const PACKED_RULES = 5;
 const MIN_DECLARATIONS = 3; // one or two equal lines are alike by chance
@@ -18,7 +16,6 @@ const CSS_WORDS = ['btn', 'img', 'col', 'bg']; // short forms every stylesheet u
 const COLOUR = /^(#[\da-f]{3,8}|(rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\(.*\))$/i;
 const PLAIN_COLOUR = /^#(fff|000|ffffff|000000)$/i; // white and black are shared by chance
 
-export const isGenerated = (text) => GENERATED.test(text.split('\n', HEAD_LINES).join('\n'));
 const isPacked = (line) => line.length > PACKED_LINE && line.split('{').length > PACKED_RULES;
 
 // True when a file holds style code written by hand.

@@ -1,8 +1,7 @@
 // mettlegate comments: new code says in one short line what it does or why. Old code is left alone.
 // Pure functions only: gate.mjs reads the files and decides what a finding does.
-import { definitionsIn, isExcused, readCode } from './code.mjs';
+import { definitionsIn, isExcused, isGenerated, readCode } from './code.mjs';
 import { languageOf, wordsOf } from './names.mjs';
-import { isGenerated } from './styles.mjs';
 
 const MIN_BODY_LINES = 5; // a shorter function shows what it does
 const MIN_FILE_LINES = 10;

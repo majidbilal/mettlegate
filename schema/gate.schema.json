@@ -673,6 +673,68 @@
             }
           ]
         },
+        "commit.study": {
+          "description": "a commit changes only the files its task studied",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
+        "start.criteria": {
+          "description": "every function of a task has criteria before work starts",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
         "start.questions": {
           "description": "a task starts with its questions answered",
           "oneOf": [

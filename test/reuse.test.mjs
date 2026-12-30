@@ -42,3 +42,25 @@ test('reuse: a reuse note clears it', () => {
   assert.match(read(R, 'docs/gate/registry.json'), /"reuse": "getBookingTotal already adds it up/);
   assert.match(study(R, 'reuse=no').text, /study\.reuse/);
 });
+test('reuse: a search also reads what a function says about itself', () => {
+  const R = project({ 'pytest.ini': '[pytest]\n',
+    'src/late.mjs': '// Adds the penalty to every overdue bill.\nexport function applyRule(bill) {\n  return bill;\n}\n',
+    'src/late.py': 'def run_rule(bill):\n    """Adds the penalty to one overdue bill."""\n    return bill\n',
+    'src/named.mjs': 'export function addPenalty(bill) {\n  return bill;\n}\n' });
+  const shown = gate(R, 'find', 'penalty').text.split('\n');
+  assert.match(shown[0], /^src\/named\.mjs:1: addPenalty\(bill\)$/);
+  assert.match(shown[1], /^src\/late\.mjs:2: applyRule\(bill\), which says: Adds the penalty to every overdue bill\.$/);
+  assert.match(shown[2], /^src\/late\.py:1: run_rule\(bill\), which says: Adds the penalty to one overdue bill\.$/);
+});
+test('reuse: a study is shown and widened without writing it again', () => {
+  const R = withTask();
+  assert.match(gate(R, 'study', 't1').text, /t1 has no study yet/);
+  study(R, 'reuse=getBookingTotal already adds it up; the page calls that');
+  const widened = gate(R, 'study', 't1', 'add=tools/**,src/**');
+  assert.equal(widened.status, 0, widened.text);
+  const { text, status } = gate(R, 'study', 't1');
+  assert.equal(status, 0);
+  assert.match(text, /files: src\/\*\*, tools\/\*\*\n/);
+  assert.match(text, /notes: the bill page calls it; it only reads the booking\n/);
+  assert.match(text, /reuse: getBookingTotal already adds it up/);
+});

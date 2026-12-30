@@ -42,4 +42,23 @@ function sizeProblem(task) {
   return count > FUNCTION_LIMIT ? `task ${task.id} has ${count} functions; split it into tasks of ${FUNCTION_LIMIT} or fewer` : null;
 }
 
-export const startProblems = (task) => [['start.questions', questionProblem(task)], ['start.size', sizeProblem(task)]];
+// Without criteria nobody has said when a function is right, so no test can be seen failing first.
+function criteriaProblem(task, functions) {
+  const bare = (task.functions || []).filter((id) => !functions[id]?.criteria?.length);
+  if (!bare.length) return null;
+  const commands = bare.map((id) => `gate criterion ${id}`).join(', ');
+  return `${bare.join(', ')} ${bare.length > 1 ? 'have' : 'has'} no criteria: write what must be true before the code: ${commands}`;
+}
+
+export const startProblems = (task, functions = {}) =>
+  [['start.questions', questionProblem(task)], ['start.size', sizeProblem(task)], ['start.criteria', criteriaProblem(task, functions)]];
+
+export const STUDY_USAGE = 'gate study <task> files=<glob,glob> notes="<who calls it, what data it moves, what could break; 20+ chars>" '
+  + 'reuse="<what it uses that already exists>"; add=<glob> widens it; gate study <task> alone shows it';
+export const planUsage = (group) => `${group ? `unknown group ${group}\n` : ''}gate plan <group> budget=<tokens> model=<model> effort=<effort> tools=<a,b>`;
+
+// The recorded study as it is read back: what may be edited, what depends on it and what it reuses.
+export function describeStudy({ id, study }) {
+  if (!study) return `${id} has no study yet: gate study ${id} files=<globs> notes="<callers, data, what could break>" reuse="<what it uses that exists>"`;
+  return [`files: ${study.files.join(', ')}`, `notes: ${study.notes}`, ...(study.reuse ? [`reuse: ${study.reuse}`] : [])].join('\n');
+}

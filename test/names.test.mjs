@@ -16,10 +16,11 @@ const N = await import('../names.mjs');
 const GATE = fileURLToPath(new URL('../gate.mjs', import.meta.url));
 const GLOSSARY = '# Words\n\n| Word | Instead of | Allowed in | Meaning |\n|---|---|---|---|\n| bill | invoice | sales invoice | what a tenant owes |\n| buyer | customer, purchaser | | who buys a unit |\n';
 const git = (R, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@test.invalid', '-c', 'core.autocrlf=false', ...a], { cwd: R, encoding: 'utf8' });
-function repo({ glossary = GLOSSARY, code = 'export function firstThing() {}\n' } = {}) {
+function repo({ glossary = GLOSSARY, code = 'export function firstThing() {}\n', files = {} } = {}) {
   const R = mkdtempSync(join(tmpdir(), 'names-'));
   git(R, 'init', '-q');
   writeFileSync(join(R, 'package.json'), '{"name":"x","scripts":{"test":"node --test"}}');
+  for (const [file, text] of Object.entries(files)) writeFileSync(join(R, file), text); // before init, which looks at them
   G.init(R);
   if (glossary) { mkdirSync(join(R, 'docs'), { recursive: true }); writeFileSync(join(R, 'docs/GLOSSARY.md'), glossary); }
   writeFileSync(join(R, 'a.mjs'), code);
@@ -87,4 +88,12 @@ test('names: a secret at the end of a large commit is still refused', () => {
 test('names: a call on a variable named functions is not a definition', () => {
   assert.equal(N.definedName('    functions.push({ name });', 'a.mjs'), null);
   assert.equal(N.definedName('function* eachRow() {', 'a.mjs'), 'eachRow');
+});
+test('names: a name that a library fixes is not questioned', () => {
+  const R = repo({ glossary: null, files: { 'pytest.ini': '[pytest]\n' } });
+  change(R, 'checks.py', ['class Checks:', '    maxDiff = None', '    longMessage = True', '',
+    ...['setUp', 'tearDown', 'setUpTestData', 'asyncSetUp', 'do_GET', 'visit_FunctionDef', 'formatTime']
+      .flatMap((name) => [`    def ${name}(self):`, '        return self', '']),
+    '    def saveOrder(self):', '        return self', ''].join('\n'));
+  assert.deepEqual(problems(R), ['checks.py:26: "saveOrder" is not written the way this language writes names; write save_order']);
 });

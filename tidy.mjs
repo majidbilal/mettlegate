@@ -18,9 +18,9 @@ export const KINDS = [
 const EXAMPLES = 3;
 
 export function untidyPlaces(files, texts, nameProblems) {
-  const { imports, functions, comments, stops } = everyExtraCode(files, texts);
+  const { imports, functions, comments, stops, doubles, unread } = everyExtraCode(files, texts);
   const { copies, complex } = everyProblem(files);
-  return { imports, unused: [...functions, ...comments, ...stops], copies, names: nameProblems, complex };
+  return { imports, unused: [...functions, ...comments, ...stops, ...doubles, ...unread], copies, names: nameProblems, complex };
 }
 export const countsOf = (places) => Object.fromEntries(KINDS.map(({ key }) => [key, places[key].length]));
 const sum = (counts) => Object.values(counts).reduce((total, count) => total + count, 0);

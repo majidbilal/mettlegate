@@ -28,6 +28,13 @@ export function definedName(line, file) {
   return null;
 }
 
+// Names a library calls or reads by itself, so the project can't choose them: unittest, http.server, ast and logging.
+export const FIXED_FIXTURES = new Set(['setUp', 'tearDown', 'setUpClass', 'tearDownClass',
+  'asyncSetUp', 'asyncTearDown', 'setUpModule', 'tearDownModule', 'setUpTestData']);
+const FIXED_NAMES = new Set([...FIXED_FIXTURES, 'maxDiff', 'longMessage', 'runTest', 'shortDescription',
+  'formatTime', 'formatException', 'formatStack', 'formatMessage']);
+export const isFixedByLibrary = (name) => FIXED_NAMES.has(name) || /^do_[A-Z]+$/.test(name) || /^(visit|depart)_[A-Z]\w*$/.test(name);
+
 export function wordsOf(name) {
   return name
     .replace(/([a-z\d])([A-Z])/g, '$1 $2')

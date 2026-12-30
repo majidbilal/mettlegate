@@ -1,9 +1,10 @@
 // mettlegate reuse: look for the function that already does it before writing another one.
-import { parametersOf } from './code.mjs';
+import { isComment, parametersOf } from './code.mjs';
 import { wordsOf } from './names.mjs';
 
 const MOST_SHOWN = 12;
 const SHORTEST_NOTE = 10;
+const LONGEST_DESCRIPTION = 160;
 const SAME_MEANING = [
   ['get', 'fetch', 'load', 'read', 'retrieve', 'find', 'lookup', 'query', 'list', 'search'],
   ['create', 'make', 'new', 'add', 'insert', 'build', 'generate'], ['update', 'set', 'edit', 'change', 'modify', 'save', 'write', 'store'],
@@ -37,10 +38,37 @@ export function functionsLike(search, functions) {
   }).sort((a, b) => b.score - a.score || a.spare - b.spare || (a.file < b.file ? -1 : 1));
 }
 
+// What a function says about itself: the first sentence of its docstring, or of the comment right above it.
+function descriptionOf(lines, { line, end }) {
+  const inside = lines.slice(line, end).join('\n').match(/^\s*[rRuU]?("{3}|'{3})\s*([\s\S]*?)\1/)?.[2];
+  const above = lines.slice(0, line - 1);
+  const start = above.findLastIndex((text) => !isComment(text.trim()) && !text.trim().startsWith('@')) + 1;
+  const comment = above.slice(start).filter((text) => !text.trim().startsWith('@')).map((text) => text.replace(/^[\s#/*]+|\s*\*\/\s*$/g, ''));
+  const words = (inside || comment.join(' ')).replace(/\s+/g, ' ').trim();
+  return (words.match(/^.*?[.!?](?=\s|$)/)?.[0] || words).slice(0, LONGEST_DESCRIPTION);
+}
+
+// Functions whose description holds every word of the search, whatever they are called.
+function describedLike(search, files, isListed) {
+  const words = wordsOf(search).filter((word) => !FILLER.has(word));
+  return files.flatMap(({ text, functions }) => {
+    const lines = text.split(/\r?\n/);
+    return functions.filter((found) => !isListed(found)).flatMap((found) => {
+      const says = descriptionOf(lines, found);
+      const isMatch = says && words.length && words.every((word) => fit(word, wordsOf(says)) === 1);
+      return isMatch ? [{ ...found, says }] : [];
+    });
+  });
+}
+
 export function findReport(search, files) {
-  const found = functionsLike(search, files.flatMap(({ functions }) => functions));
-  if (!found.length) return [`nothing in the project does this yet, going by the names. Try another word, then look in the standard library and the packages you already have`];
-  const lines = found.slice(0, MOST_SHOWN).map((each) => `${each.file}:${each.line}: ${each.name}(${parametersOf(each).join(', ')})`);
+  const named = functionsLike(search, files.flatMap(({ functions }) => functions));
+  const isNamed = (each) => named.some(({ file, line }) => file === each.file && line === each.line);
+  const found = [...named, ...describedLike(search, files, isNamed)];
+  if (!found.length) return ['nothing in the project does this yet, going by names and descriptions. '
+    + 'Try another word, then look in the standard library and the packages you already have'];
+  const lines = found.slice(0, MOST_SHOWN)
+    .map((each) => `${each.file}:${each.line}: ${each.name}(${parametersOf(each).join(', ')})${each.says ? `, which says: ${each.says}` : ''}`);
   if (found.length > MOST_SHOWN) lines.push(`and ${found.length - MOST_SHOWN} more; add a word to narrow it`);
   return [...lines, 'use one of these, or extend it, before writing another'];
 }

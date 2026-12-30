@@ -1,7 +1,7 @@
 // mettlegate declared: every new name says what it holds, in the language's own style, and one that looks like a name the
 // project already has is questioned. Pure functions only: gate.mjs reads the files and decides what a finding does.
 import { isExcused, isField, isName, isShorthand, parametersOf } from './code.mjs';
-import { definedName, languageOf, MIN_NAME_LENGTH, replacedWord, wordsOf } from './names.mjs';
+import { definedName, isFixedByLibrary, languageOf, MIN_NAME_LENGTH, replacedWord, wordsOf } from './names.mjs';
 import { COMMON_NAMES, CONVENTION, SAME_VERB } from './usual.mjs';
 
 const MIN_ANSWER_WORDS = 4;
@@ -217,7 +217,7 @@ const camel = (words) => words[0] + pascal(words.slice(1));
 const IS_CONSTANT = /^_*[A-Z][A-Z\d]*(_[A-Z\d]+)*_*$/;
 
 function styleProblem({ name, kind, language, isTaken }) {
-  if (isTaken || kind === 'import') return null;
+  if (isTaken || kind === 'import' || (language === 'python' && isFixedByLibrary(name))) return null;
   const bare = name.replace(/^[_$]+|[_$]+$/g, '');
   const words = wordsOf(bare);
   if (!words.length || (kind !== 'type' && IS_CONSTANT.test(name))) return null;

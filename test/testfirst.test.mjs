@@ -126,3 +126,19 @@ test('testfirst: closing reports it and leaves shipped functions alone', () => {
   assert.match(close(unseen), UNSEEN);
   assert.doesNotMatch(close(project({ pay: { status: 'shipped', code: ['package.json'] } })), /test\.first/);
 });
+test('testfirst: a test that printed a failure never counts as passed', () => {
+  const output = ['FAIL: test_pays (shop.tests.test_pay.Pay.test_pays) (kind=1)', 'ERROR: test_opens (shop.tests.test_pay.Pay.test_opens)',
+    'FAILED tests/test_page.py::test_draws - AssertionError',
+    'GATERESULT {"passed":["test_pay::test_pays","test_pay::test_closes","test_other::test_pays","test_page::test_draws"],"failed":["test_pay::test_opens"],"skipped":[]}'];
+  const { passed, failed } = PARSERS['gate-line'](output.join('\n'));
+  assert.deepEqual(passed, ['test_pay::test_closes', 'test_other::test_pays']);
+  assert.deepEqual(failed, ['test_pay::test_opens', 'test_pay::test_pays', 'test_page::test_draws']);
+});
+test('testfirst: what ran is said before what did not', () => {
+  const root = project();
+  const text = proveWith(root, FAILED);
+  assert.match(text.split('\n')[1], /seen failing first: pay\.c1/);
+  assert.equal(build(root).code, 0);
+  const other = proveWith(root, caseOf('', 'something else'));
+  assert.match(other, /1 unproven: 0 failed in this run, 1 did not run/);
+});

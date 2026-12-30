@@ -1,6 +1,7 @@
 // mettlegate simple: new code does not repeat code that exists, and is no longer or deeper than it needs to be.
 // Pure functions only: gate.mjs reads the files and decides whether a finding warns or blocks.
-import { isArgumentName, isExcused, isField, isShorthand, localNames, newIn } from './code.mjs';
+import { isArgumentName, isExcused, isField, isGenerated, isShorthand, localNames, newIn } from './code.mjs';
+import { FIXED_FIXTURES } from './names.mjs';
 
 export const LINE_LIMIT = 160;
 const LIMITS = { lines: 60, depth: 4, decisions: 20 };
@@ -10,7 +11,6 @@ const BLOCK_LINES = 8;
 const CONTROL = /^\}?\s*(if|elif|else|for|while|do|try|except|finally|catch|with|switch|match|when)\b/;
 const DECISIONS = new Set(['if', 'elif', 'for', 'while', 'case', 'catch', 'except', '?']);
 const JOINED_TESTS = new Set(['and', 'or', '&&', '||']); // count inside a test; elsewhere they only fill in a default
-const FIXTURES = new Set(['setUp', 'tearDown', 'setUpClass', 'tearDownClass']);
 
 // ---------- copies ----------
 const withoutNames = (text, numbered) => text.replace(/\{[^{}]*\}/g, (part) =>
@@ -39,7 +39,7 @@ const describeCopy = (copy, original) =>
 // Every function that repeats one listed before it, as { copy, original }.
 export function copiesAmong(functions) {
   const firstWith = new Map();
-  return functions.filter(({ name }) => !FIXTURES.has(name)).flatMap((found) => {
+  return functions.filter(({ name }) => !FIXED_FIXTURES.has(name)).flatMap((found) => {
     const keys = [found.body.length >= MIN_BODY_LENGTH && `body ${found.body}`, fingerprint(found)].filter(Boolean);
     const original = keys.map((key) => firstWith.get(key)).find(Boolean);
     keys.filter((key) => !firstWith.has(key)).forEach((key) => firstWith.set(key, found));
@@ -51,7 +51,7 @@ export function copiesAmong(functions) {
 export function repeatedBlocks(functions, wholeCopies = new Set()) {
   const firstWith = new Map(), blocks = [];
   for (const found of functions) {
-    if (wholeCopies.has(found) || FIXTURES.has(found.name)) continue;
+    if (wholeCopies.has(found) || FIXED_FIXTURES.has(found.name)) continue;
     const lines = found.lines.filter(({ code }) => /[A-Za-z]/.test(code));
     let last = null;
     for (let i = 0; i + BLOCK_LINES <= lines.length; i++) {
@@ -164,6 +164,7 @@ export function newCodeProblems(changes, files, earlier = []) {
   const byAge = [...functions].sort((a, b) => fresh.hasFunction(a) - fresh.hasFunction(b)); // an older original is named before a newer copy
   const copies = copiesAmong(byAge);
   const changed = files.filter(({ file }) => changes.some((change) => change.file === file));
+  const generated = new Set(files.filter(({ text }) => isGenerated(text)).map(({ file }) => file)); // its lines are a tool's
   const excused = isExcusedFunction(files);
   const isNewLine = ({ file, line }) => fresh.hasLine(file, line);
   const byNewLines = [...functions].sort((a, b) => fresh.hasLine(a.file, a.lines[0]?.line) - fresh.hasLine(b.file, b.lines[0]?.line));
@@ -174,7 +175,7 @@ export function newCodeProblems(changes, files, earlier = []) {
     ...complexAmong(changed.flatMap((file) => file.functions), earlier.flatMap((file) => file.functions))
       .filter(({ found }) => !excused(found)).map(({ text }) => text),
     ...changed.flatMap(roundaboutForms).filter(isNewLine).map(describeForm),
-    ...longLines(changes)];
+    ...longLines(changes.filter((change) => !generated.has(change.file)))];
 }
 
 // The same rules over the whole project, by kind.
