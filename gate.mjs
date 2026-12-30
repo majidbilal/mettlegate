@@ -52,6 +52,7 @@
 //   gate answer <task> <n> yes|".."              the owner's answer; yes takes the recommended one
 //   gate names [--all]                           new names that are unclear, off the glossary or like another (all: old code too)
 //   gate name [<new> unlike=<old> why=".."]      answer the question about a name like another; alone: the answers so far
+//   gate comments [--all]                        new files, types and longer functions with no clear short comment (all: old code too)
 //   gate simple [--all]                          new code that repeats a function or has overlong lines (all: every copy)
 //   gate find <words>                             functions the project already has for this, by name and meaning
 //   gate extra [--all]                           new code nothing uses, unused imports, commented-out code (all: old code too)
@@ -87,6 +88,8 @@ import * as N from './names.mjs';
 import * as S from './simple.mjs';
 import * as U from './usual.mjs';
 import * as declaredNames from './declared.mjs';
+import * as projectStyles from './styles.mjs';
+import { canHoldComments, missingComments } from './comments.mjs';
 import * as X from './extra.mjs';
 import * as Y from './tidy.mjs';
 import { findReport, reuseProblem } from './reuse.mjs';
@@ -107,7 +110,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.23.0';
+export const VERSION = '0.24.0';
 const GIT_OUTPUT_LIMIT = 256 * 1024 * 1024; // the default 1 MB cuts a large diff short, and a cut diff reads as empty
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
@@ -1306,6 +1309,10 @@ export const RULES = [
   ['commit.handoff', 'a commit updates the handoff file'],
   ['edit.names', 'every new name says what it holds, and one like an existing name is questioned (gate name)'],
   ['commit.names', 'the same check on every name a commit brings in, however it was written'],
+  ['edit.styles', 'style code has clear names, and styles nothing that is styled already'],
+  ['commit.styles', 'the same check on every style a commit brings in'],
+  ['edit.comments', 'new files, types and longer functions carry one short comment'],
+  ['commit.comments', 'the same check on all code a commit brings in'],
   ['commit.simple', 'new code repeats no function that exists and keeps lines readable'],
   ['commit.extra', 'new code is used, and nothing is left commented out'],
   ['commit.timeout', 'a new call to an outside service sets a time limit'],
@@ -1340,7 +1347,8 @@ export const PROFILES = {
   team: { about: 'solo plus team mode: protected branches, claims, shared spend', rules: {}, team: true },
   strict: { about: 'solo, and GATE_OK must name the rule it lifts', rules: {}, namedExcuse: true },
   light: { about: 'proof, secrets and security block; workflow gates only warn',
-    rules: { 'edit.names': 'warn', 'commit.names': 'warn',
+    rules: { 'edit.names': 'warn', 'commit.names': 'warn', 'edit.styles': 'warn', 'commit.styles': 'warn',
+      'edit.comments': 'warn', 'commit.comments': 'warn',
       'edit.task': 'warn', 'edit.stale': 'warn', 'edit.spec': 'warn', 'edit.study': 'warn', 'edit.design': 'warn',
       'commit.handoff': 'warn', 'push.review': 'warn', 'ship.standards': 'warn', 'stop.*': 'warn', spend: 'warn' } },
   ci: { about: 'no edit or stop gates (no agent at the keyboard); commit, push and deploy gates block', rules: { 'edit.*': 'off', 'stop.*': 'off', budget: 'off', spend: 'off', 'tokens.*': 'off' } },
@@ -1593,12 +1601,13 @@ export function preEdit(ctx, input) {
   const file = input.tool_input?.file_path || input.tool_input?.notebook_path; if (!file) return null;
   const rel = norm(relative(ctx.R, resolve(input.cwd || ctx.R, file))); if (rel.startsWith('..')) return null;
   const limit = limitGate(ctx, input, rel); if (limit) return limit;
-  if (!Object.values(ctx.packs).some((p) => matches(rel, p.codeGlobs) && !matches(rel, p.ignoreGlobs))) return null;
+  // a style file needs no task of its own, but its names and rules are checked
+  if (!isAppCode(ctx)(rel)) return styleGate(ctx, input, rel) || commentGate(ctx, input, rel);
   const a = ctx.state.active;
   // with no task the later checks have nothing to check, so a warn, observe or off here ends the path
   if (!a) return rule(ctx, 'edit.task', `Build framework: ${rel} is app code and no task is open. Run "gate next", then "gate start <task>" (or gate start adhoc "<reason>" for work outside the registry; it is logged). New here: gate guide.`);
   const stale = rule(ctx, 'edit.stale', staleTask(ctx)); if (stale) return stale;
-  const unclear = nameGate(ctx, input, rel); if (unclear) return unclear;
+  const unclear = nameGate(ctx, input, rel) || styleGate(ctx, input, rel) || commentGate(ctx, input, rel); if (unclear) return unclear;
   if (a.id === 'adhoc') return null;
   const x = groupOf(ctx.reg, a.id); if (!x) return rule(ctx, 'edit.task', `Build framework: the open task ${a.id} is gone from the registry; start another.`);
   const behind = x.t.functions.filter((n) => rank(ctx.reg.functions[n]?.status) < rank('specced'));
@@ -1724,6 +1733,8 @@ export function preBash(ctx, input) {
   if (commit) { const h = handoffProblem(ctx, commitsAll); if (h) p.push(...keep('commit.handoff', [h])); }
   if (commit) {
     p.push(...keep('commit.names', readOrSay(() => nameProblems(ctx, commitsAll))));
+    p.push(...keep('commit.styles', readOrSay(() => styleProblems(ctx, commitsAll))));
+    p.push(...keep('commit.comments', readOrSay(() => commentProblems(ctx, commitsAll))));
     p.push(...keep('commit.simple', readOrSay(() => simpleProblems(ctx, commitsAll))));
     p.push(...keep('commit.extra', readOrSay(() => extraProblems(ctx, commitsAll))));
     p.push(...keep('commit.timeout', readOrSay(() => timeoutProblems(ctx, commitsAll))));
@@ -1875,6 +1886,74 @@ export function nameProblems(ctx, all = false) {
   const isSaid = (text) => said.some((line) => line.startsWith(text.split('" ')[0]));
   return [...said, ...U.newUnusualNames(inCode, files, (pair) => declaredNames.isAnswered(pair, answers)).filter((text) => !isSaid(text))];
 }
+// ---------- v0.24.0: style code and short comments ----------
+const isIgnored = (context, file) => Object.values(context.packs).some((pack) => matches(file, pack.ignoreGlobs));
+// Style files belong to the folders the packs look after; pictures of a design beside them do not.
+const isInPackFolder = (context, file) => Object.values(context.packs).some(({ bases }) => bases.some((base) => base === '.' || file.startsWith(`${base}/`)));
+const isStyleFile = (context) => (file) => projectStyles.canHoldStyles(file) && isInPackFolder(context, file) && !isIgnored(context, file);
+const isStyleCode = (context, { file, text }) => isStyleFile(context)(file) && projectStyles.holdsStyles(file, text);
+const isTestFile = (context, file) => Object.values(context.packs).some((pack) => matches(file, pack.testGlobs));
+const isCommented = (context) => (file) => canHoldComments(file) && (isAppCode(context)(file) || isStyleFile(context)(file)) && !isTestFile(context, file);
+const onDisk = (context, file) => ({ file, text: readFileSync(join(context.R, file), 'utf8') });
+const isOnDisk = (context, file) => existsSync(join(context.R, file)) && statSync(join(context.R, file)).isFile();
+
+// Every style the project holds, but not those in the named files.
+function otherStyles(context, own) {
+  if (!hasGit(context)) return [];
+  return gitOutput(context, 'ls-files', '--cached', '--others', '--exclude-standard').split('\n')
+    .filter((file) => isStyleFile(context)(file) && !own.includes(file) && isOnDisk(context, file))
+    .map((file) => onDisk(context, file)).filter((each) => isStyleCode(context, each)).map(projectStyles.readStyles);
+}
+function styleFindings(context, after, before) {
+  const [now, was] = [after, before].map((files) => files.filter((each) => isStyleCode(context, each)).map(projectStyles.readStyles));
+  if (!now.length) return { unclear: [], repeats: [], questions: [] };
+  const others = otherStyles(context, after.map(({ file }) => file));
+  return projectStyles.newStyleProblems({ after: now, before: was, others, glossary: projectGlossary(context), answers: nameAnswers(context) });
+}
+// The files a commit changes, as they are now and as the last commit has them.
+function changedFiles(context, all, isWanted) {
+  const files = [...new Set(commitChanges(context, all).map(({ file }) => file))].filter((file) => isWanted(file));
+  return { after: files.filter((file) => isOnDisk(context, file)).map((file) => onDisk(context, file)), before: textsBefore(context, files) };
+}
+export function styleProblems(context, all = false) {
+  const { after, before } = changedFiles(context, all, isStyleFile(context));
+  const { unclear, repeats, questions } = styleFindings(context, after, before);
+  return [...unclear, ...repeats, ...questions.map(({ text }) => text)];
+}
+export function commentProblems(context, all = false) {
+  const { after, before } = changedFiles(context, all, isCommented(context));
+  return missingComments(after, before);
+}
+// The changed file before and after an edit, as lists; null when the rule is off or the edit can't be worked out.
+function filesOfEdit(context, input, rel, ruleId) {
+  if (ruleAction(context, ruleId) === 'off') return null;
+  const texts = textsOfEdit(context, input, rel);
+  return texts && { after: [{ file: rel, text: texts.after }], before: texts.before === null ? [] : [{ file: rel, text: texts.before }] };
+}
+// Refuses an edit whose styles are unclear or written already; only .vue and other code also needs an open task.
+export function styleGate(context, input, rel) {
+  const files = isStyleFile(context)(rel) && filesOfEdit(context, input, rel, 'edit.styles');
+  if (!files) return null;
+  const { unclear, repeats, questions } = styleFindings(context, files.after, files.before);
+  if (!unclear.length && !repeats.length && !questions.length) return null;
+  return rule(context, 'edit.styles', ['Styles:', ...unclear, ...repeats, ...questions.map(({ text }) => text), ...askAbout(questions)].join('\n'));
+}
+export function commentGate(context, input, rel) {
+  const files = isCommented(context)(rel) && filesOfEdit(context, input, rel, 'edit.comments');
+  const missing = files ? missingComments(files.after, files.before) : [];
+  return missing.length ? rule(context, 'edit.comments', ['Comments:', ...missing].join('\n')) : null;
+}
+// Without --all it reads the change that is about to be committed.
+function commentsCommand(context, args) {
+  const files = args.includes('--all') ? gitOutput(context, 'ls-files').split('\n') : null;
+  const found = files
+    ? missingComments(files.filter((file) => isCommented(context)(file) && isOnDisk(context, file)).map((file) => onDisk(context, file)), [])
+    : commentProblems(context);
+  console.log([...found, `${found.length} place(s) with no clear comment`].join('\n'));
+  return found.length ? 1 : 0;
+}
+const askAbout = (questions) => (questions.length ? ['Use the name that exists. If the new one is really something else, say how, then edit again:',
+  ...questions.map(({ name, unlike }) => `  gate name ${name} unlike=${unlike} why="<what differs>"`)] : []);
 const nameAnswersPath = (context) => join(context.R, LO(context).docs, 'names.json');
 const nameAnswers = (context) => readJson(nameAnswersPath(context), { answers: [] }).answers;
 // What is wrong with the names a change brings in: unclear ones, and questions about the ones like another.
@@ -1919,9 +1998,7 @@ export function nameGate(context, input, rel) {
   const known = loaded.length ? [...declaredNames.filesAbout(loaded, others).map(readOnce), ...before] : [];
   const unusual = U.unusualNames(after, known).filter(({ line }) => newLines.has(line)).map(U.describeUnusual);
   if (!unclear.length && !questions.length && !unusual.length) return null;
-  const ask = questions.length ? ['Use the name that exists. If the new one is really something else, say how, then edit again:',
-    ...questions.map(({ name, unlike }) => `  gate name ${name} unlike=${unlike} why="<what differs>"`)] : [];
-  return rule(context, 'edit.names', ['Names:', ...unclear, ...unusual, ...questions.map(({ text }) => text), ...ask].join('\n'));
+  return rule(context, 'edit.names', ['Names:', ...unclear, ...unusual, ...questions.map(({ text }) => text), ...askAbout(questions)].join('\n'));
 }
 function nameCommand(context, args) {
   const answers = nameAnswers(context);
@@ -1948,12 +2025,13 @@ function readOnce({ file, text }) {
 }
 const projectCode = (ctx) => appCode(ctx).map(readOnce);
 // The changed files as the last commit has them; a file or a project with no commit yet has no earlier text.
-function codeBefore(ctx, files) {
+function textsBefore(context, files) {
   return files.flatMap((file) => {
-    const shown = spawnSync('git', ['show', `HEAD:./${file}`], { cwd: ctx.R, encoding: 'utf8', maxBuffer: GIT_OUTPUT_LIMIT });
-    return shown.status === 0 ? [readCode({ file, text: shown.stdout })] : [];
+    const shown = spawnSync('git', ['show', `HEAD:./${file}`], { cwd: context.R, encoding: 'utf8', maxBuffer: GIT_OUTPUT_LIMIT });
+    return shown.status === 0 ? [{ file, text: shown.stdout }] : [];
   });
 }
+const codeBefore = (context, files) => textsBefore(context, files).map(readCode);
 export function simpleProblems(ctx, all = false) {
   const changes = commitChanges(ctx, all).filter((change) => isAppCode(ctx)(change.file));
   if (!changes.length) return [];
@@ -2004,7 +2082,10 @@ function everyNameProblem(ctx) {
   const functions = N.newNameProblems(lines, projectGlossary(ctx), isAppCode(ctx));
   const everyName = declaredNames.newDeclarations(projectCode(ctx), []);
   const unclear = declaredNames.unclearNames(everyName, projectGlossary(ctx)).filter((line) => !functions.includes(line));
-  return [...functions, ...unclear, ...U.everyUnusualName(projectCode(ctx))];
+  const agreements = { glossary: projectGlossary(ctx), answers: nameAnswers(ctx) };
+  const styles = projectStyles.newStyleProblems({ after: otherStyles(ctx, []), before: [], others: [], ...agreements });
+  return [...functions, ...unclear, ...U.everyUnusualName(projectCode(ctx)),
+    ...styles.unclear, ...styles.repeats, ...styles.questions.map(({ text }) => text)];
 }
 // ---------- gate tidy: the way in for a project that already had code ----------
 const dayOf = (time) => new Date(time).toISOString().slice(0, 10);
@@ -2051,7 +2132,7 @@ function tidyFix(ctx, [kind, ...options]) {
   return refused.length ? 1 : 0;
 }
 function namesCommand(ctx, args) {
-  const found = args.includes('--all') ? everyNameProblem(ctx) : nameProblems(ctx);
+  const found = args.includes('--all') ? everyNameProblem(ctx) : [...nameProblems(ctx), ...styleProblems(ctx)];
   console.log([`${projectGlossary(ctx).length} agreed word(s) in ${ctx.adapter.glossary || 'docs/GLOSSARY.md'}`, ...found, `${found.length} name(s) to change`].join('\n'));
   return found.length ? 1 : 0;
 }
@@ -3032,6 +3113,7 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
     case 'find': return findCommand(ctx, args);
     case 'tidy': return tidyCommand(ctx, args);
     case 'names': return namesCommand(ctx, args);
+    case 'comments': return commentsCommand(ctx, args);
     case 'name': return nameCommand(ctx, args);
     case 'finding': { const r = findingCmd(ctx, args); console.log(r.out); return r.code; }
     case 'findings': { const l = findingsList(ctx, args.includes('--all')); l.forEach((x) => console.log(x)); console.log(`${l.length} finding(s)${args.includes('--all') ? '' : ' open'}`); return 0; }

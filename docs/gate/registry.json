@@ -1617,6 +1617,40 @@
                 "at": "2026-12-27T13:01"
               },
               "simpler": "the three deploy rules share one list and one save step; the maths and messages sit apart from the commands"
+            },
+            {
+              "id": "clear-styles",
+              "title": "Style code is checked for names and repeats, and new code carries a short comment",
+              "functions": [
+                "styles.check",
+                "comments.check"
+              ],
+              "noQuestions": "the owner asked for this on 2026-12-30 and the scope follows that request",
+              "budget": 4000000,
+              "budgetWhy": "about 40 calls at a long context of roughly 90k each",
+              "status": "done",
+              "study": {
+                "files": [
+                  "styles.mjs",
+                  "comments.mjs",
+                  "declared.mjs",
+                  "simple.mjs",
+                  "names.mjs",
+                  "code.mjs",
+                  "gate.mjs",
+                  "package.json",
+                  "schema/gate.schema.json",
+                  "test/styles.test.mjs",
+                  "test/comments.test.mjs",
+                  "test/helpers/project.mjs",
+                  "test/*.test.mjs",
+                  "README.md"
+                ],
+                "notes": "preEdit runs before every edit and preBash before every commit, so both must stay fast and quiet on old code; style files are outside the packs' code globs",
+                "reuse": "unclearNames, sortedMeaning, isAnswered, readCode, newDeclarations, textsOfEdit, commitChanges, codeBefore, nameAnswers",
+                "at": "2026-12-30T03:21"
+              },
+              "simpler": "one shared reader for earlier versions of a file; name checks reuse the same word rules for code and styles"
             }
           ],
           "plan": {
@@ -6826,6 +6860,131 @@
         "gate.mjs"
       ],
       "nofail": "seen failing first on 2026-12-30 in a plain test run, before the code was written, but that run was not recorded with gate prove"
+    },
+    "styles.check": {
+      "feature": "principles",
+      "title": "style names are clear and nothing is styled twice",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "noscreen": "a terminal command",
+      "spec": "At each edit and commit the gate reads the classes, ids, custom properties, animations, variables and mixins that style code adds, in style files and in the style blocks of pages. It refuses unclear names, a selector written twice in one place and a rule that repeats another, and questions a name or value like one that exists.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given clear and single style names When a style file is written Then the gate says nothing",
+          "test": "node-test:test/styles.test.mjs::styles: clear styles pass in every kind of style file"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a short, coded, vague, cut-short or oddly written style name When it is added Then it is refused with the reason",
+          "test": "node-test:test/styles.test.mjs::styles: an unclear name of any kind is refused"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given a selector or a set of declarations that exists When it is written again Then the first place is named",
+          "test": "node-test:test/styles.test.mjs::styles: the same styling written twice is refused"
+        },
+        {
+          "id": "c4",
+          "kind": "validation",
+          "text": "Given a name or a value like one that exists When it is added Then it is questioned and an answer lets it through",
+          "test": "node-test:test/styles.test.mjs::styles: a name or value like another is questioned"
+        },
+        {
+          "id": "c5",
+          "kind": "state",
+          "text": "Given old style code with bad names When another line is edited Then only the new code is judged",
+          "test": "node-test:test/styles.test.mjs::styles: what was there before is left alone"
+        },
+        {
+          "id": "c6",
+          "kind": "state",
+          "text": "Given bad style code When it is written, edited or committed through the shell Then the call is refused",
+          "test": "node-test:test/styles.test.mjs::styles: an edit and a commit are both refused"
+        }
+      ],
+      "failedFirst": [
+        "1446b4f6",
+        "7827c032",
+        "e3aadd88",
+        "d86a435c",
+        "2f4c58c9",
+        "4956abc5"
+      ],
+      "code": [
+        "styles.mjs"
+      ]
+    },
+    "comments.check": {
+      "feature": "principles",
+      "title": "new code says in one short line what it does",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "noscreen": "a terminal command",
+      "spec": "At each edit and commit the gate asks for one short comment on every new code file, type and function longer than a few lines. A comment that only repeats the name does not count, a very long one is refused, and old code and tests are left alone.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given new code with short comments When it is written Then the gate says nothing",
+          "test": "node-test:test/comments.test.mjs::comments: commented code passes in every language"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a new file, type or long function with no comment When it is written Then the gate asks for one line",
+          "test": "node-test:test/comments.test.mjs::comments: new code with no comment is refused"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given a comment that repeats the name or runs long When it is written Then it is refused with the reason",
+          "test": "node-test:test/comments.test.mjs::comments: a comment says something and stays short"
+        },
+        {
+          "id": "c4",
+          "kind": "state",
+          "text": "Given old code with no comments When another line is edited Then nothing is asked",
+          "test": "node-test:test/comments.test.mjs::comments: old code, short functions and tests are left alone"
+        },
+        {
+          "id": "c5",
+          "kind": "state",
+          "text": "Given uncommented code When it is written or committed through the shell Then the call is refused",
+          "test": "node-test:test/comments.test.mjs::comments: an edit and a commit are both refused"
+        }
+      ],
+      "failedFirst": [
+        "8e192541",
+        "03e3fa26",
+        "80905f81",
+        "1b434ef4",
+        "ee5c4442"
+      ],
+      "code": [
+        "comments.mjs"
+      ]
     }
   },
   "schemaVersion": 1

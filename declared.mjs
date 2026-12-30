@@ -231,7 +231,8 @@ function styleProblem({ name, kind, language, isTaken }) {
 const isShort = (name, kind) => name.length < MIN_NAME_LENGTH
   && !(kind !== 'function' && SHORT_WORDS.has(name.toLowerCase())) && !(kind === 'import' && IMPORT_SHORT.has(name));
 
-function clearProblem({ name, kind }, agreed) {
+// Why a name does not say what it holds, or null. agreed: words that are always fine.
+export function clearProblem({ name, kind }, agreed) {
   const bare = name.replace(/[_$]/g, '');
   if (!bare || FRAMEWORK_WORDS.has(name) || agreed.has(name.toLowerCase())) return null;
   if (/^[a-z]{1,2}\d+$/i.test(bare)) return `"${name}" is a code, not a name; say what it holds`;
@@ -285,7 +286,7 @@ export function sharedNames({ file, text }) {
 }
 
 const placeOf = ({ file, line }) => `${file}:${line}`;
-const question = (declared, other, says) => ({
+export const question = (declared, other, says) => ({
   name: declared.name,
   unlike: other.name,
   text: `${placeOf(declared)}: "${declared.name}" ${says} "${other.name}" at ${placeOf(other)}`,

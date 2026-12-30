@@ -55,14 +55,15 @@ export function tokensOf(text, file) {
   return tokens;
 }
 
-// Every function in a file, as { file, name, line, end, indent, body, lines }. The body is the lines indented deeper than
+// Every function and class in a file, as { file, name, isType, line, end, indent, body, lines }. The body is the lines indented deeper than
 // the definition, which holds for Python and for formatted brace languages, so no parser is needed.
-export function functionsIn(text, file) {
+export function definitionsIn(text, file) {
   const lines = text.split(/\r?\n/);
-  const functions = [];
+  const definitions = [];
   lines.forEach((line, start) => {
     const name = definedName(line, file);
-    if (!name || /^\s*(export\s+)?(default\s+)?class\b/.test(line)) return;
+    if (!name) return;
+    const isType = /^\s*(export\s+)?(default\s+)?class\b/.test(line);
     const body = [];
     let end = start + 1;
     for (let at = start + 1; at < lines.length; at++) {
@@ -72,10 +73,12 @@ export function functionsIn(text, file) {
       end = at + 1;
       if (!isComment(code)) body.push({ line: at + 1, indent: indentOf(lines[at]), code });
     }
-    functions.push({ file, name, line: start + 1, end, indent: indentOf(line), head: line, lines: body, body: body.map(({ code }) => code).join('\n') });
+    const text = body.map(({ code }) => code).join('\n');
+    definitions.push({ file, name, isType, line: start + 1, end, indent: indentOf(line), head: line, lines: body, body: text });
   });
-  return functions;
+  return definitions;
 }
+export const functionsIn = (text, file) => definitionsIn(text, file).filter(({ isType }) => !isType);
 
 // One read of a file, shared by every rule: { file, text, language, tokens, comments, functions }, each function with its own tokens.
 export function readCode({ file, text }) {

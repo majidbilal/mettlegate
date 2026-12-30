@@ -56,7 +56,8 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.23.0 (`gate --version`); 0.23.0 checks every new name as it is written and asks when one looks like a name that exists (see [Clear names](#clear-names-one-per-thing-0230)); 0.22.0 finds copies, mixed names and unused code, and cleans a project that had code before the gate; 0.21.0 adds four checks for repeated payments, silent outside services, a tried way back and slow requests, 0.20.0 checks that tests failed before the code was written, and 0.19.0 adds five working principles as rules that warn first (see [Five working principles](#five-working-principles-0190)); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.24.0 (`gate --version`); 0.24.0 checks
+style code for unclear names and repeats and asks for one short comment on new code; 0.23.0 checks every new name as it is written and asks when one looks like a name that exists (see [Clear names](#clear-names-one-per-thing-0230)); 0.22.0 finds copies, mixed names and unused code, and cleans a project that had code before the gate; 0.21.0 adds four checks for repeated payments, silent outside services, a tried way back and slow requests, 0.20.0 checks that tests failed before the code was written, and 0.19.0 adds five working principles as rules that warn first (see [Five working principles](#five-working-principles-0190)); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
 (see [Other agents](#other-agents-gemini-cli-codex-antigravity)).
 
 ```bash
@@ -367,8 +368,8 @@ and an agent may not write it by hand.
 ## Five working principles (0.19.0)
 
 Tests show that code works. They do not show that it was worth building, that people can reach it, or that the next
-person can read it. Nine rules cover that. The two name rules block (since 0.23.0); each of the others only warns until a
-project sets it to `block`. Only new and changed code is checked, so old code stays as it is until someone touches it.
+person can read it. Thirteen rules cover that. The two name rules (since 0.23.0) and the four for styles and comments (since
+0.24.0) block; each of the others only warns until a project sets it to `block`. Only new and changed code is checked, so old code stays as it is until someone touches it.
 
 | Principle | Rule | What it reports |
 |---|---|---|
@@ -376,6 +377,8 @@ project sets it to `block`. Only new and changed code is checked, so old code st
 | Small steps | `start.size` | A task with more than three functions |
 | Shared names (0.23.0) | `edit.names` | Before an edit is written: a new name that does not say what it holds, or one that looks like a name that exists |
 | Shared names | `commit.names` | The same check on everything in the commit, so code written another way is covered too |
+| Clear styles (0.24.0) | `edit.styles`, `commit.styles` | Style code with an unclear name, or that styles again what is styled already |
+| Short comments (0.24.0) | `edit.comments`, `commit.comments` | A new file, type or longer function without one short comment that says what it does or why |
 | Simple code | `commit.simple` | A new function that copies one the project already has, needless complexity, and new lines over 160 characters |
 | Simple code (0.22.0) | `commit.extra` | New imports and functions nothing uses, code left in as comments, a debugger stop |
 | Simple code (0.22.0) | `study.reuse` | A study that does not say what the task uses again |
@@ -454,6 +457,28 @@ Names in old code are left alone until a line brings them in again; `gate names 
 as the keys taken out of an object, are not judged for form. `name-ok: <reason>` on a line keeps a name that a library asks
 for. To go gently, set `"edit.names": "warn"` and `"commit.names": "warn"` under `rules`; the `light` profile does. The check
 reads source text, not types: it finds names that look alike, not every pair that means the same.
+
+## Styles and short comments (0.24.0)
+
+**Styles.** CSS, SCSS and Less files and the style blocks of Vue, Svelte and HTML pages are checked before an edit is written
+and again at the commit. The check covers classes, ids, custom properties and `$` or `@` variables, keyframes, mixins,
+functions and placeholders. It refuses
+
+- a new name that is a code (`t6`), too short (`ab`), cut (`card-hdr`) or not written in the usual form (`rent-card`, with
+  `rent-card__title--open` allowed, and `rentCard` in a CSS module);
+- the same selector styled in two places of one file, under the same conditions;
+- a rule with three or more declarations that repeats all of another rule, in any file of the project.
+
+It asks, as for other names, when a new name looks like one that exists or a new variable holds the same colour or long
+value as another. `gate names --all` lists what older styles have. Files made by a build are skipped, and so are files
+outside the folders the packs look after. An `.html` page is compared only with itself. `style-ok: <reason>` or
+`name-ok: <reason>` on the line keeps one. The indented `.sass` form and classes that exist only in markup are not read.
+
+**Comments.** A new code file or stylesheet of ten lines or more, a new type, and a new function with five lines or more in
+its body need a comment: above it, on its first line, or as a docstring. It says what the code does or why, in one or two
+lines; one that only repeats the name does not count, and more than four lines is too long. Short functions, tests and old
+code are left alone; `gate comments --all` lists the old code without one. `comment-ok: <reason>` on the line keeps an
+exception. The check sees that a comment is there and says something, not that it is true.
 
 ## Repeats, outages, a way back and slow requests (0.21.0)
 
@@ -714,7 +739,7 @@ Remove the hook entries whose command contains `gate.mjs" hook` from `~/.claude/
 
 ## Status
 
-Version 0.23.0. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
+Version 0.24.0. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
 
 ## Contributing
 

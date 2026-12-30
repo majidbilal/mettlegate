@@ -129,3 +129,6 @@ Pass. The commit after the entry above changed docs/HANDOFF.md only; the code is
 
 ## 2026-12-30 0.23.0, every new name is checked before it is written
 Pass. Read declared.mjs whole and its wiring in gate.mjs: it works on text only, with no network call, secret, eval or new dependency. The one new file it writes is docs/gate/names.json, from the words of gate name. Rules got tighter, not looser: commit.names now blocks and edit.names is new and blocks. A project without a git repository gets no commit check, because it can commit nothing; a repository git can't read is still refused. The four limits before an edit (budget, context, spend, own rules) moved into one helper in the same order.
+
+## 2026-12-30 0.24.0, styles and short comments are checked
+Pass. Read styles.mjs and comments.mjs whole and their wiring in gate.mjs: both work on text only, with no file access, network call, secret, eval or new dependency. The files they judge are read by gate.mjs, inside the project. Rules got tighter, not looser: edit.styles, commit.styles, edit.comments and commit.comments are new and block; the light profile warns. Tried with 189 malformed inputs of 60,000 characters: endless nesting used up the memory and an unclosed "#{" took 4 seconds. Both are bounded now, the first has a test, nothing throws and the slowest takes 1.0 second.
