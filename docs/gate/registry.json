@@ -1884,6 +1884,47 @@
               "Write"
             ]
           }
+        },
+        {
+          "id": "true-checks",
+          "order": 3,
+          "tasks": [
+            {
+              "id": "long-logs",
+              "title": "Session logs of any size can be read",
+              "functions": [
+                "logs.long"
+              ],
+              "budget": 1500000,
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/longlogs.test.mjs",
+                  "package.json",
+                  "README.md",
+                  "CHANGELOG.md",
+                  "docs/**"
+                ],
+                "notes": "transcriptTokens, lastContext, readRule and sessionResults each read the whole session log as one text; hooks call the first two on every turn",
+                "reuse": "the block reading in transcriptTokens moves into one shared reader; contextTokens is a second copy of lastContext that nothing calls and goes",
+                "at": "2026-12-30T21:28"
+              },
+              "status": "done",
+              "noQuestions": "one crash with a known cause; the behaviour of every check stays the same",
+              "simpler": "four ways of reading the session log became one shared reader; the unused second copy of lastContext is gone"
+            }
+          ],
+          "plan": {
+            "budget": 1500000,
+            "model": "opus",
+            "effort": "medium",
+            "tools": [
+              "Bash",
+              "Edit",
+              "Read",
+              "Write"
+            ]
+          }
         }
       ]
     }
@@ -3288,6 +3329,9 @@
           "text": "Given the gate command When it runs with --version, -v or version Then it prints the package version and exits 0",
           "test": "node-test:test/gate.test.mjs::version: gate --version prints the package version"
         }
+      ],
+      "failedFirst": [
+        "5cbdedb2"
       ]
     },
     "teams.e2e": {
@@ -5999,6 +6043,10 @@
           "text": "Given the new rules When they are checked Then each warns by default and is in the README",
           "test": "node-test:test/release.test.mjs::release: each new rule warns by default and is in the README"
         }
+      ],
+      "failedFirst": [
+        "52cd056c",
+        "85c47306"
       ]
     },
     "testfirst.record": {
@@ -7306,6 +7354,51 @@
       "code": [
         "planning.mjs",
         "reuse.mjs",
+        "gate.mjs"
+      ]
+    },
+    "logs.long": {
+      "feature": "principles",
+      "title": "a session log of any size can be read",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "noscreen": "a terminal command",
+      "spec": "Every check that looks into the session log reads it line by line, so a log past the size one text can hold (512 MB) no longer stops gate finding fix, an excuse, or the token count.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a session log of 600 MB When a proof quotes a tool result in it Then the proof holds and the refusal, rule and token checks answer too",
+          "test": "node-test:test/longlogs.test.mjs::longlogs: a log too big for one text is still searched"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given lines with letters of several bytes When the log is read in blocks that cut them anywhere Then every line comes out whole with the place after it",
+          "test": "node-test:test/longlogs.test.mjs::longlogs: a line cut by a block comes out whole"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given one line longer than the limit When the log is read Then that line comes out empty and the ones after it are read",
+          "test": "node-test:test/longlogs.test.mjs::longlogs: a line past the limit is passed over"
+        }
+      ],
+      "failedFirst": [
+        "b53d515e",
+        "37c4018b",
+        "524727b0"
+      ],
+      "code": [
         "gate.mjs"
       ]
     }

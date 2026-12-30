@@ -56,7 +56,7 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.26.0 (`gate --version`); 0.26.0 makes its reports say exactly what they know (see [True reports](#true-reports-0260)); 0.25.0 refuses a commit
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.26.1 (`gate --version`); 0.26.0 makes its reports say exactly what they know (see [True reports](#true-reports-0260)); 0.25.0 refuses a commit
 while a document leaves out something the project has (see [Complete documents](#complete-documents-0250)); 0.24.0 checks style code for unclear names and repeats and asks for one short comment on new code; 0.23.0 checks every new name as it is written and asks when one looks like a name that exists (see [Clear names](#clear-names-one-per-thing-0230)); 0.22.0 finds copies, mixed names and unused code, and cleans a project that had code before the gate; 0.21.0 adds four checks for repeated payments, silent outside services, a tried way back and slow requests, 0.20.0 checks that tests failed before the code was written, and 0.19.0 adds five working principles as rules that warn first (see [Five working principles](#five-working-principles-0190)); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
 (see [Other agents](#other-agents-gemini-cli-codex-antigravity)).
 
@@ -429,6 +429,8 @@ A check that raises false alarms, or stays quiet about a gap, stops being read. 
 - `commit.study` checks at the commit that every changed code file is one the task studied, so a file written by a script is covered too.
 - `start.criteria` says when a task starts with a function that has no criteria.
 - In this repo, `gate check` compares every module and pack file with the installed copy. A pack you added there for another stack is not a difference.
+- The session log is read line by line (0.26.1), so a session of any length can be searched and counted. Before, a log past 512 MB stopped
+  `gate finding fix` with an `output` proof, an excuse, and the token count. A single line over 64 MB is passed over.
 
 What it still does not see: code a script writes is checked at the commit, not while it is written; a name used in a Vue template and defined
 nowhere is left to your linter; and a short name that was already in a function you change is listed only by `gate names --all`.
@@ -857,7 +859,7 @@ Remove the hook entries whose command contains `gate.mjs" hook` from `~/.claude/
 
 ## Status
 
-Version 0.26.0. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
+Version 0.26.1. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
 
 ## Contributing
 

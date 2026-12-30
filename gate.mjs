@@ -113,7 +113,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.26.0';
+export const VERSION = '0.26.1';
 const GIT_OUTPUT_LIMIT = 256 * 1024 * 1024; // the default 1 MB cuts a large diff short, and a cut diff reads as empty
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
@@ -580,6 +580,23 @@ export function merge(ctx, keep, drop) {
   return null;
 }
 
+// a session log grows past what one text can hold (512 MB), so it is read in blocks and handed out line by line;
+// next is the place after the line, null while the last line has no end yet; a line past the limit comes out empty
+export function* logLines(path, { from = 0, block = 8 * 1024 * 1024, longest = 64 * 1024 * 1024 } = {}) {
+  const file = openSync(path, 'r'), room = Buffer.alloc(block); let place = from, held = [], heldBytes = 0;
+  const lineWith = (end) => (heldBytes + end.length > longest ? '' : Buffer.concat([...held, end]).toString('utf8'));
+  try {
+    for (let got; (got = readSync(file, room, 0, block, place)) > 0; place += got) {
+      const bytes = room.subarray(0, got); let start = 0;
+      for (let end; (end = bytes.indexOf(10, start)) >= 0; start = end + 1) {
+        yield { text: lineWith(bytes.subarray(start, end)), next: place + end + 1 }; held = []; heldBytes = 0;
+      }
+      heldBytes += got - start;
+      if (heldBytes > longest) held = []; else if (start < got) held.push(Buffer.from(bytes.subarray(start)));
+    }
+    if (heldBytes) yield { text: lineWith(Buffer.alloc(0)), next: null };
+  } finally { closeSync(file); }
+}
 const TCACHE = () => join(HOME_GATE, 'tcache.json');
 export function transcriptTokens(path, fromLine = 0, toLine = Infinity) {
   if (!path || !existsSync(path)) return { lines: fromLine, t: null };
@@ -587,15 +604,10 @@ export function transcriptTokens(path, fromLine = 0, toLine = Infinity) {
   // seen (its line number and byte offset) and read from there when the caller starts at or past it.
   const size = statSync(path).size, key = norm(resolve(path)), cache = readJson(TCACHE(), {});
   let c = cache[key]; if (!c || c.size > size || c.byte > size || c.line > fromLine) c = { line: 0, byte: 0 };
-  const buf = Buffer.alloc(size - c.byte), fd = openSync(path, 'r');
-  try { let at = 0; while (at < buf.length) { const n = readSync(fd, buf, at, buf.length - at, c.byte + at); if (!n) break; at += n; } } finally { closeSync(fd); }
-  const lines = buf.toString('utf8').split('\n'); const seen = new Set(), base = c.line, nl = buf.lastIndexOf(10);
-  if (nl >= 0) { cache[key] = { line: base + lines.length - 1, byte: c.byte + nl + 1, size, at: new Date().toISOString().slice(0, 16) };
-    const ks = Object.keys(cache).sort((x, y) => (cache[x].at < cache[y].at ? 1 : -1)); for (const old of ks.slice(50)) delete cache[old];
-    try { writeJson(TCACHE(), cache); } catch { /* read-only home */ } }
-  const t = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }; const models = {};
-  for (let k = Math.max(Math.min(fromLine, base + lines.length) - base, 0); k < Math.min(toLine, base + lines.length) - base; k++) {
-    if (!lines[k]) continue; let o; try { o = JSON.parse(lines[k]); } catch { continue; }
+  const t = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }, models = {}, seen = new Set(); let line = c.line, known = null;
+  for (const { text, next } of logLines(path, { from: c.byte })) {
+    const at = line++; if (next) known = { line, byte: next };
+    if (at < fromLine || at >= toLine || !text.includes('"usage"')) continue; let o; try { o = JSON.parse(text); } catch { continue; }
     const m = o.message; if (o.type !== 'assistant' || !m || !m.usage) continue;
     if (m.id) { if (seen.has(m.id)) continue; seen.add(m.id); }
     t.input += m.usage.input_tokens || 0; t.cacheRead += m.usage.cache_read_input_tokens || 0;
@@ -604,19 +616,13 @@ export function transcriptTokens(path, fromLine = 0, toLine = Infinity) {
     const id = String(m.model || 'unknown'); const x = models[id] = models[id] || { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
     x.input += m.usage.input_tokens || 0; x.cacheRead += m.usage.cache_read_input_tokens || 0; x.cacheWrite += m.usage.cache_creation_input_tokens || 0; x.output += m.usage.output_tokens || 0;
   }
-  // a file ending in a newline splits into a trailing '': do not count it, or the next read skips a line
-  return { lines: base + lines.length - (lines[lines.length - 1] === '' ? 1 : 0), t, models };
+  if (known) { cache[key] = { ...known, size, at: new Date().toISOString().slice(0, 16) };
+    const newestFirst = Object.keys(cache).sort((x, y) => (cache[x].at < cache[y].at ? 1 : -1)); for (const old of newestFirst.slice(50)) delete cache[old];
+    try { writeJson(TCACHE(), cache); } catch { /* read-only home */ } }
+  return { lines: line, t, models };
 }
 // what the work costs: fresh input, cache writes and output in full, cache reads at a tenth (their price)
 export const cost = (t) => Math.round(t.input + t.cacheWrite + t.output + t.cacheRead / 10);
-// how big the context is now: the last call's input (fresh + cache read + cache write); every call pays to re-read it
-export function contextTokens(path) {
-  if (!path || !existsSync(path)) return 0;
-  const lines = readFileSync(path, 'utf8').split('\n');
-  for (let i = lines.length - 1; i >= 0; i--) { if (!lines[i].includes('"usage"')) continue; let o; try { o = JSON.parse(lines[i]); } catch { continue; }
-    const u = o.type === 'assistant' && o.message?.usage; if (u) return (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0); }
-  return 0;
-}
 export const AUTO_COMPACT = 100000; // owner trial 2026-12-03: compact at the 100k minimum; restore 200000 if work gets worse
 const ledgerPath = (ctx) => join(ctx.R, '.claude', LO(ctx).state, 'ledger.jsonl');
 // v0.8.0: a bad line (a crash mid-write) is skipped instead of breaking every hook; rollLedger keeps the file short
@@ -672,10 +678,13 @@ const BUDGET_FILES = ['docs/gate/IMPROVEMENTS.md', 'docs/HANDOFF.md'];
 export const closing = (cmd) => cmd.replace(/\s2>&1\b/g, ' ').replace(/(?:node\s+"?[^\s"]*gate\.mjs"?|\bgate)\s+(?:done|budget)\b(?:"[^"]*"|'[^']*'|[^;&|<>\n"'])*/g, 'ls');
 // the context the last call carried: every call re-reads it, so a big one is the usual cause of an overrun
 export function lastContext(path) {
-  if (!path || !existsSync(path)) return 0; const lines = readFileSync(path, 'utf8').trimEnd().split('\n');
-  for (let i = lines.length - 1; i >= 0 && i >= lines.length - 400; i--) { let o; try { o = JSON.parse(lines[i]); } catch { continue; }
-    const u = o.type === 'assistant' && o.message?.usage; if (u) return (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0); }
-  return 0;
+  if (!path || !existsSync(path)) return 0; let size = 0; // only the end of the log is read: the last call is there
+  for (const { text } of logLines(path, { from: Math.max(statSync(path).size - 16 * 1024 * 1024, 0) })) {
+    if (!text.includes('"usage"')) continue; let entry; try { entry = JSON.parse(text); } catch { continue; }
+    const used = entry.type === 'assistant' && entry.message?.usage;
+    if (used) size = (used.input_tokens || 0) + (used.cache_read_input_tokens || 0) + (used.cache_creation_input_tokens || 0);
+  }
+  return size;
 }
 export const BIG_CONTEXT = 120000, CTX_STOP = 150000;
 const contextHint = (input) => { const c = lastContext(input.transcript_path);
@@ -1190,7 +1199,7 @@ export function splitProof(text) {
 function sessionResults(path) {
   const calls = new Map(), out = [];
   if (!path || !existsSync(path)) return out;
-  for (const l of readFileSync(path, 'utf8').split('\n')) { let o; try { o = JSON.parse(l); } catch { continue; }
+  for (const { text } of logLines(path)) { if (!text.includes('"tool_')) continue; let o; try { o = JSON.parse(text); } catch { continue; }
     for (const c of (Array.isArray(o.message?.content) ? o.message.content : [])) {
       if (c?.type === 'tool_use') calls.set(c.id, JSON.stringify(c.input || {}));
       if (c?.type === 'tool_result') out.push({ input: calls.get(c.tool_use_id) || '', error: !!c.is_error, text: typeof c.content === 'string' ? c.content : (Array.isArray(c.content) ? c.content.map((x) => x?.text || '').join('\n') : '') });
@@ -1236,8 +1245,8 @@ export const excuseMode = (ctx) => (ctx.adapter.excuseMode === 'owner' || [manag
 export function readRule(path, id) {
   if (!path || !existsSync(path)) return false;
   const esc = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), rules = new RegExp(`\\brules\\s+${esc}\\b`);
-  for (const l of readFileSync(path, 'utf8').split('\n')) {
-    if (!l.includes(id)) continue; let o; try { o = JSON.parse(l); } catch { continue; }
+  for (const { text } of logLines(path)) {
+    if (!text.includes(id)) continue; let o; try { o = JSON.parse(text); } catch { continue; }
     for (const c of (Array.isArray(o.message?.content) ? o.message.content : [])) {
       if (c?.type !== 'tool_use' || !c.input) continue; const cmd = String(c.input.command || '');
       if (cmd && !/\b(?:GATE|FW)_OK=/.test(cmd) && rules.test(cmd)) return true;
