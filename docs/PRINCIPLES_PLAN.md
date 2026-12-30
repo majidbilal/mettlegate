@@ -23,6 +23,7 @@ Tasks, specs, criteria and status live in docs/gate/registry.json (feature `prin
 | 16 | documented | commit.documented | A document names everything the project says it must; runs only where the setting is present, and then blocks (owner, 2026-12-30; ships as 0.25.0) |
 | 17 | true-checks | commit.study, start.criteria | Reports say what they know: no alarm for names a library fixes or for generated files, failed told apart from not run, and code written by a script is held to the study (owner, 2026-12-30; ships as 0.26.0) |
 | 18 | long-logs | none | A session log of any size can be read: every check that looks into it goes line by line (0.26.1) |
+| 19 | hook-errors | none | An error inside gate refuses the call it could not check, and names the error (0.26.1) |
 
 Held for every task
 - Tests come first and fail first. A task is done only on `gate prove` output.

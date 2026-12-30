@@ -163,3 +163,6 @@ Pass. Read leftover.mjs whole and the diff of gate.mjs, code.mjs, names.mjs, pla
 
 ## 2026-12-30 0.26.0 release check
 Pass. The packed file (45 files, shasum a466d545) equals commit 2973e57 file by file. 1 Secrets: a scan for keys and tokens found none. 2 Personal data: no network call in any file, no private project, user or server name. 3 Production: no dependency, no install script; installed offline in an empty project it says 0.26.0. 4 Input: unchanged since the entry above. 5 Attacker review: no eval; the split of prove was read line by line and runs the same commands as before.
+
+## 2026-12-31 0.26.1, a gate error refuses the call
+Pass. Read the whole diff of gate.mjs since 2931f87. 1 Secrets: gitleaks found none. 2 Personal data: the session log is read on the machine only, in blocks; nothing new is stored or sent. 3 Production: no dependency and no install script added; the check for a published package is still to run on the packed file. 4 Input: call text that cannot be read is refused, not taken for an empty call; one log line past 64 MB is skipped, so memory stays bounded. 5 Attacker review: an error can no longer be used to get past a check. What stays open: a hook the agent stops for being too slow lets the call through, a hook called with no input at all counts as no call, and errors for the end of a turn are shown, not enforced.

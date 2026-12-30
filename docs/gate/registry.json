@@ -1912,6 +1912,29 @@
               "status": "done",
               "noQuestions": "one crash with a known cause; the behaviour of every check stays the same",
               "simpler": "four ways of reading the session log became one shared reader; the unused second copy of lastContext is gone"
+            },
+            {
+              "id": "hook-errors",
+              "title": "An error inside gate never lets a call through unchecked",
+              "functions": [
+                "hook.errors"
+              ],
+              "budget": 1500000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/hookerrors.test.mjs",
+                  "package.json",
+                  "README.md",
+                  "docs/**"
+                ],
+                "notes": "hookCore calls hookRun with nothing round it; an exception ends node with code 1, which the agent treats as go ahead",
+                "reuse": "readOnly and closing already say which commands are always allowed; the load error path already refuses the same way",
+                "at": "2026-12-30T22:00"
+              },
+              "noQuestions": "nothing for the owner to decide: refusing an unchecked call is what the gate already promises",
+              "simpler": "one catch around the whole hook instead of a guard in each check; the hook part of main became its own function"
             }
           ],
           "plan": {
@@ -7401,6 +7424,58 @@
       "code": [
         "gate.mjs"
       ]
+    },
+    "hook.errors": {
+      "feature": "principles",
+      "title": "an error inside gate never lets a call through unchecked",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "noscreen": "a terminal command",
+      "spec": "When gate itself fails while checking an edit or a command, the call is refused and the error shown; reading and gate commands still work; at the end of a turn the error is shown and the session goes on.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given the same broken log When a command only reads or runs gate Then it goes through",
+          "test": "node-test:test/hookerrors.test.mjs::hookerrors: reading and gate itself still work so the fault can be mended"
+        },
+        {
+          "id": "c2",
+          "kind": "state",
+          "text": "Given the same broken log When a turn ends Then the error is shown and the session is not held",
+          "test": "node-test:test/hookerrors.test.mjs::hookerrors: a turn end that could not be counted says so and does not hold the session"
+        },
+        {
+          "id": "c3",
+          "kind": "deny",
+          "text": "Given a session log that cannot be read When an edit or a command is checked Then it is refused and the error is named",
+          "test": "node-test:test/hookerrors.test.mjs::hookerrors: an edit or command gate could not check is refused with the error"
+        },
+        {
+          "id": "c4",
+          "kind": "validation",
+          "text": "Given a call whose text is cut off When the hook reads it Then the call is refused for every agent",
+          "test": "node-test:test/hookerrors.test.mjs::hookerrors: a call that arrives as broken text is refused, for every agent"
+        }
+      ],
+      "failedFirst": [
+        "24cc5b6d",
+        "61615f01",
+        "a1b2bd9f"
+      ],
+      "code": [
+        "gate.mjs"
+      ],
+      "nofail": "c1 guards what already worked: reading commands were allowed before the log was opened, and must stay allowed"
     }
   },
   "schemaVersion": 1

@@ -2626,7 +2626,11 @@ function answerCommand(ctx, [taskId, number, ...answer], save) {
   return 0;
 }
 function kv(args) { const o = {}; for (const a of args) { const i = a.indexOf('='); if (i > 0) o[a.slice(0, i)] = a.slice(i + 1); } return o; }
-function readStdin() { try { return JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { return {}; } }
+// text that cannot be read is named, never taken for an empty call
+function readStdin() {
+  try { return JSON.parse(readFileSync(0, 'utf8') || '{}') || { unreadable: 'it is empty' }; }
+  catch (error) { return { unreadable: error.message }; }
+}
 
 // ---------- QA runs (v0.6.0, owner 2026-12-09): pilot first, a token budget per step, a method flaw stops the work ----------
 // A QA tool exits 0 (clean), 1 (it found app flaws: the report) or 3 (the tool itself is wrong: a flaw in the method).
@@ -2726,7 +2730,24 @@ export function githookRun(which, cwd = process.cwd(), env = process.env) {
 // v0.14.0: the hook checks answer in Claude Code's form { code, out, err }; agents.mjs turns that into another agent's form
 export function hookCore(which, input) {
   const io = { out: '', err: '', o(t) { this.out += t; }, e(t) { this.err += t; } };
-  const code = hookRun(which, input, io); return { code: code || 0, out: io.out, err: io.err };
+  let code;
+  try { if (input.unreadable) throw new Error(`the call could not be read: ${input.unreadable}`); code = hookRun(which, input, io); }
+  catch (error) { code = hookFault(which, input, error, io); }
+  return { code: code || 0, out: io.out, err: io.err };
+}
+// v0.26.1: gate itself failed. An agent takes any exit code but 2 for "go ahead", so a call that was not checked is refused;
+// reading and closing commands pass, so the fault can be looked at. The end of a turn is shown the error, never held.
+function hookFault(which, input, error, io) {
+  if (which === 'pre-edit' || which === 'pre-bash') {
+    const command = String(input.tool_input?.command || '');
+    if (command && readOnly(closing(command))) return 0;
+    io.e(`Build framework: gate could not check this call: ${error.message}\n`);
+    io.e('Nothing ran. Reading commands still work. Fix the cause, or install a working gate again (gate install).\n');
+    return 2;
+  }
+  if (which === 'stop') io.o(JSON.stringify({ systemMessage: `gate could not finish its stop check: ${error.message}` }));
+  else io.e(`gate could not finish its ${which} check: ${error.message}\n`);
+  return 0;
 }
 function hookRun(which, input, io) {
   if (which === 'tokens') { const r = T.tokensHook(input); if (r.out) io.o(r.out); if (r.err) io.e(r.err); return r.code; }
@@ -2777,21 +2798,24 @@ function hookRun(which, input, io) {
   if (which === 'session') { io.o(sessionText(ctx) + '\n'); return 0; }
   return 0;
 }
+// gate hook <stage>: reads the agent's call, checks it and answers in that agent's own form
+function hookCommand(args) {
+  const which = args[0], from = (args.find((a) => a.startsWith('--from=')) || '').slice(7) || 'claude';
+  const put = (r) => { if (r.out) process.stdout.write(r.out); if (r.err) process.stderr.write(r.err); return r.code; };
+  const input = readStdin();
+  if (from === 'claude') return put(hookCore(which, input));
+  if (!A.AGENTS.includes(from)) { process.stderr.write(`gate hook: unknown agent ${from} (${A.AGENTS.join(', ')})\n`); return 0; }
+  let r = { code: 0, out: '', err: '' };
+  if (input.unreadable) r = hookCore(which, input);
+  else if (which === 'pre-edit' || which === 'pre-bash') { const call = A.readCall(from, input);
+    if (call) r = A.firstAnswer(A.claudeInputs(call).map((i) => hookCore(call.kind === 'shell' ? 'pre-bash' : 'pre-edit', i))); }
+  else if (which === 'stop' || which === 'session') r = hookCore(which, A.claudeEvent(from, input));
+  return put(A.answer(from, which, r, input));
+}
 export function main(argv) {
   const [cmd, ...args] = argv;
   if (cmd === '--version' || cmd === '-v' || cmd === 'version') { console.log(VERSION); return 0; }
-  if (cmd === 'hook') {
-    const which = args[0], from = (args.find((a) => a.startsWith('--from=')) || '').slice(7) || 'claude';
-    const put = (r) => { if (r.out) process.stdout.write(r.out); if (r.err) process.stderr.write(r.err); return r.code; };
-    const input = readStdin();
-    if (from === 'claude') return put(hookCore(which, input));
-    if (!A.AGENTS.includes(from)) { process.stderr.write(`gate hook: unknown agent ${from} (${A.AGENTS.join(', ')})\n`); return 0; }
-    let r = { code: 0, out: '', err: '' };
-    if (which === 'pre-edit' || which === 'pre-bash') { const call = A.readCall(from, input);
-      if (call) r = A.firstAnswer(A.claudeInputs(call).map((i) => hookCore(call.kind === 'shell' ? 'pre-bash' : 'pre-edit', i))); }
-    else if (which === 'stop' || which === 'session') r = hookCore(which, A.claudeEvent(from, input));
-    return put(A.answer(from, which, r, input));
-  }
+  if (cmd === 'hook') return hookCommand(args);
   if (cmd === 'install' && args.some((a) => a.startsWith('--agent='))) {
     const list = args.filter((a) => a.startsWith('--agent=')).flatMap((a) => a.slice(8).split(',')).filter(Boolean), bad = list.filter((a) => a !== 'all' && !A.AGENTS.includes(a));
     if (bad.length) { console.log(`gate install: unknown agent ${bad.join(', ')} (${A.AGENTS.join(', ')}, all)`); return 1; }

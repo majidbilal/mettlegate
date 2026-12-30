@@ -431,6 +431,9 @@ A check that raises false alarms, or stays quiet about a gap, stops being read. 
 - In this repo, `gate check` compares every module and pack file with the installed copy. A pack you added there for another stack is not a difference.
 - The session log is read line by line (0.26.1), so a session of any length can be searched and counted. Before, a log past 512 MB stopped
   `gate finding fix` with an `output` proof, an excuse, and the token count. A single line over 64 MB is passed over.
+- If gate itself fails while it checks an edit or a command (0.26.1), the call is refused and the error shown. Before, the call went through
+  unchecked: with a task open and a log past 512 MB, that was every call. Reading commands, `gate done` and `gate budget` still work then.
+  At the end of a turn the error is shown and the session goes on.
 
 What it still does not see: code a script writes is checked at the commit, not while it is written; a name used in a Vue template and defined
 nowhere is left to your linter; and a short name that was already in a function you change is listed only by `gate names --all`.
