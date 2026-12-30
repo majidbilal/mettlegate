@@ -1741,6 +1741,38 @@
               },
               "status": "done",
               "simpler": "one check, hasAppCode, tells init and the hub whether code exists, and tidy reuses the existing checks instead of its own"
+            },
+            {
+              "id": "clear-names",
+              "title": "Every new name is clear, and a lookalike is questioned",
+              "functions": [
+                "names.clear",
+                "names.ask"
+              ],
+              "noQuestions": "the owner asked for this on 2026-12-30 and the scope follows that request",
+              "budget": 4000000,
+              "budgetWhy": "about 40 calls at a long context of roughly 90k each",
+              "status": "done",
+              "study": {
+                "files": [
+                  "declared.mjs",
+                  "names.mjs",
+                  "usual.mjs",
+                  "code.mjs",
+                  "reuse.mjs",
+                  "gate.mjs",
+                  "package.json",
+                  "schema/gate.schema.json",
+                  "test/declared.test.mjs",
+                  "test/names.test.mjs",
+                  "test/usual.test.mjs",
+                  "README.md"
+                ],
+                "notes": "nameProblems is called by the commit branch of preBash, gate names and gate tidy; preEdit runs before every edit so it must stay fast and quiet on old code",
+                "reuse": "readCode, localNames, parametersOf, wordsOf, nameProblem, functionsLike's word groups, unusualNames, clashingFunctions",
+                "at": "2026-12-30T02:15"
+              },
+              "simpler": "the four limits before an edit share one helper; the check reuses the tokenizer and helpers of code.mjs instead of a second parser"
             }
           ],
           "plan": {
@@ -5606,8 +5638,8 @@
         {
           "id": "c4",
           "kind": "state",
-          "text": "Given a bad new name When a commit runs Then it is warned by default and refused when the project blocks",
-          "test": "node-test:test/names.test.mjs::names: a commit is only warned by default and refused once the project blocks"
+          "text": "Given a bad new name When a commit runs Then it is refused by default and only warned when the project says so",
+          "test": "node-test:test/names.test.mjs::names: a commit is refused by default and only warned once the project says so"
         }
       ]
     },
@@ -6688,6 +6720,112 @@
         "32a4e00e",
         "77204b4e"
       ]
+    },
+    "names.clear": {
+      "feature": "principles",
+      "title": "every new name says what it holds",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "noscreen": "a terminal command",
+      "spec": "At each edit and commit the gate reads every new variable, parameter, function, method, field, type, imported name and file. It refuses names that are too short, are codes or vague words, cut a word short, break the language's usual form, or use a word the glossary replaced.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given clear names in the language's own style When code is written Then the gate says nothing",
+          "test": "node-test:test/declared.test.mjs::declared: clear names pass in every language"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a short, coded, vague or cut-short name of any kind When it is declared Then it is refused with the reason",
+          "test": "node-test:test/declared.test.mjs::declared: an unclear name of any kind is reported"
+        },
+        {
+          "id": "c3",
+          "kind": "validation",
+          "text": "Given a name in the wrong style or with a replaced glossary word When it is declared Then the right form is named",
+          "test": "node-test:test/declared.test.mjs::declared: the style and the glossary cover variables too"
+        },
+        {
+          "id": "c4",
+          "kind": "state",
+          "text": "Given old code with short names When another line is edited Then only the new names are judged",
+          "test": "node-test:test/declared.test.mjs::declared: names that were there before are left alone"
+        },
+        {
+          "id": "c5",
+          "kind": "state",
+          "text": "Given an unclear name When it is written, edited or committed through the shell Then the call is refused",
+          "test": "node-test:test/declared.test.mjs::declared: an edit and a commit are both refused"
+        }
+      ],
+      "code": [
+        "declared.mjs",
+        "names.mjs",
+        "usual.mjs",
+        "gate.mjs"
+      ],
+      "nofail": "seen failing first on 2026-12-30 in a plain test run, before the code was written, but that run was not recorded with gate prove"
+    },
+    "names.ask": {
+      "feature": "principles",
+      "title": "a new name that looks like an existing one is questioned",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "noscreen": "a terminal command",
+      "spec": "When a new function or type looks like one the project has, or a new variable or constant is given a value that already has a name, the edit stops with a question. gate name <new> unlike=<old> why=.. records what differs, and the answer holds for later edits and the commit.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a function that gets a unit When another one with the same meaning is written Then the edit stops and shows the first with its place",
+          "test": "node-test:test/declared.test.mjs::declared: a function that means the same is questioned"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given a value or a constant that already has a name When a second name is declared for it Then the gate asks which one to keep",
+          "test": "node-test:test/declared.test.mjs::declared: a second variable for the same value is questioned"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given a question When it is answered with gate name Then the same edit passes and the answer is kept in the project",
+          "test": "node-test:test/declared.test.mjs::declared: an answer lets the name through and is kept"
+        },
+        {
+          "id": "c4",
+          "kind": "validation",
+          "text": "Given an empty or short answer When gate name runs Then it is refused",
+          "test": "node-test:test/declared.test.mjs::declared: an answer has to say what differs"
+        }
+      ],
+      "code": [
+        "declared.mjs",
+        "names.mjs",
+        "usual.mjs",
+        "gate.mjs"
+      ],
+      "nofail": "seen failing first on 2026-12-30 in a plain test run, before the code was written, but that run was not recorded with gate prove"
     }
   },
   "schemaVersion": 1

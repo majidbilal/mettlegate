@@ -46,7 +46,7 @@ test('names: agreed words, an outside system\'s own name and an excused line pas
 });
 test('names: old code that is edited or moved to another file is left alone', () => {
   const R = repo({ code: 'export function oldInvoice() {}\nexport function moveCustomer() {}\n' });
-  change(R, 'b.mjs', 'export function moveCustomer() {}\n');
+  change(R, 'other.mjs', 'export function moveCustomer() {}\n');
   change(R, 'a.mjs', 'export function oldInvoice(limit) { return limit; }\n');
   assert.deepEqual(problems(R), []);
 });
@@ -64,13 +64,13 @@ test('names: a large commit is still read in full', () => {
   change(R, 'big.mjs', '// filler line to make the diff long\n'.repeat(60000) + 'function lastCustomer() {}\n');
   assert.deepEqual(problems(R), ['big.mjs:60001: "lastCustomer" says "customer"; the agreed word is "buyer"']);
 });
-test('names: a commit is only warned by default and refused once the project blocks', () => {
+test('names: a commit is refused by default and only warned once the project says so', () => {
   const R = repo();
   change(R, 'a.mjs', 'function sendInvoice() {}\n');
-  const first = G.load(R); G.preBash(first, { tool_input: { command: 'git commit -m x' } });
-  assert.match((first.notes || []).join('\n'), /\[commit\.names, warn\].*sendInvoice/s);
-  const strict = G.load(R); strict.adapter.rules = { ...strict.adapter.rules, 'commit.names': 'block' };
-  assert.match(G.preBash(strict, { tool_input: { command: 'git commit -m x' } }), /\[commit\.names\].*sendInvoice/s);
+  assert.match(G.preBash(G.load(R), { tool_input: { command: 'git commit -m x' } }), /\[commit\.names\].*sendInvoice/s);
+  const lenient = G.load(R); lenient.adapter.rules = { ...lenient.adapter.rules, 'commit.names': 'warn' };
+  G.preBash(lenient, { tool_input: { command: 'git commit -m x' } });
+  assert.match((lenient.notes || []).join('\n'), /\[commit\.names, warn\].*sendInvoice/s);
 });
 test('names: gate names lists the staged problems, and --all counts old code too', () => {
   const R = repo({ code: 'export function oldInvoice() {}\n' });

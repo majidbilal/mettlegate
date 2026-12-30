@@ -12,12 +12,12 @@ const usual = (name, call) => [1, 2, 3, 4].map((i) => use(i, name, call)).join('
 
 test('usual: a second name for the same thing is reported', () => {
   const R = project({ 'a.mjs': [1, 2, 3, 4].map((i) => `export function show${i}(key) {\n  const unit = await loadUnit(key);\n  return unit.rent;\n}\n`).join('') });
-  write(R, { 'b.mjs': 'export function later(key) {\n  const flat = await loadUnit(key);\n  return flat.rent;\n}\n' });
-  assert.deepEqual(problems(R), ['b.mjs:2: "flat" holds what the project calls "unit" (4 of 4 places); use that name']);
+  write(R, { 'late.mjs': 'export function later(key) {\n  const flat = await loadUnit(key);\n  return flat.rent;\n}\n' });
+  assert.deepEqual(problems(R), ['late.mjs:2: "flat" holds what the project calls "unit" (4 of 4 places); use that name']);
   assert.deepEqual(inPython({ 'a.py': usual('booking') }, { 'b.py': use('late', 'reservation', 'store.new_doc("Booking")') }), [
     'b.py:2: "reservation" holds what the project calls "booking" (4 of 4 places); use that name']);
-  assert.match(commitNotes(R, 'commit.names').notes, /\[commit\.names, warn\].*flat/s);
-  assert.match(commitNotes(R, 'commit.names', 'block').refusal, /\[commit\.names\].*flat/s);
+  assert.match(commitNotes(R, 'commit.names', 'warn').notes, /\[commit\.names, warn\].*flat/s);
+  assert.match(commitNotes(R, 'commit.names').refusal, /\[commit\.names\].*flat/s);
 });
 test('usual: the same function under another verb is reported', () => {
   const old = { 'a.py': 'def get_unit(key):\n    return read_unit_row(key)\n' };

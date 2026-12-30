@@ -94,7 +94,7 @@ export function readCode({ file, text }) {
   return { file, text, language: languageOf(file), tokens, comments, functions };
 }
 
-const isName = (token) => token?.kind === 'name';
+export const isName = (token) => token?.kind === 'name';
 export const isField = (tokens, i) => ['.', '?.'].includes(tokens[i - 1]?.value);
 // { name } in an object is a field name and a variable at once, so it can't be renamed freely.
 export const isShorthand = (tokens, i) => tokens[i].inside === '{'

@@ -72,6 +72,10 @@ function withoutPhrases(words, allowed) {
 
 export function nameProblem(name, glossary) {
   if (name.replace(/[_$]/g, '').length < MIN_NAME_LENGTH) return `"${name}" is too short to say what it does`;
+  return replacedWord(name, glossary);
+}
+
+export function replacedWord(name, glossary) {
   const words = wordsOf(name);
   for (const { word, replaces, allowedIn } of glossary) {
     const checked = withoutPhrases(words, allowedIn);

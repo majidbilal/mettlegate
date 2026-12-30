@@ -126,3 +126,6 @@ Pass. Read tidy.mjs and its wiring in gate.mjs, and checked extra.mjs, reuse.mjs
 
 ## 2026-12-29 0.22.0 release
 Pass. The commit after the entry above changed docs/HANDOFF.md only; the code is the reviewed ef2b7cb. The package lists the gate modules, packs, schema, bench, contrib, README and licence; no secrets, no dependencies.
+
+## 2026-12-30 0.23.0, every new name is checked before it is written
+Pass. Read declared.mjs whole and its wiring in gate.mjs: it works on text only, with no network call, secret, eval or new dependency. The one new file it writes is docs/gate/names.json, from the words of gate name. Rules got tighter, not looser: commit.names now blocks and edit.names is new and blocks. A project without a git repository gets no commit check, because it can commit nothing; a repository git can't read is still refused. The four limits before an edit (budget, context, spend, own rules) moved into one helper in the same order.

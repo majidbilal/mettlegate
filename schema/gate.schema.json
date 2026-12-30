@@ -363,8 +363,39 @@
             }
           ]
         },
+        "edit.names": {
+          "description": "every new name says what it holds, and one like an existing name is questioned (gate name)",
+          "oneOf": [
+            {
+              "enum": [
+                "off",
+                "observe",
+                "warn",
+                "rewrite",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "off",
+                    "observe",
+                    "warn",
+                    "rewrite",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            }
+          ]
+        },
         "commit.names": {
-          "description": "new functions and classes use the glossary's agreed words",
+          "description": "the same check on every name a commit brings in, however it was written",
           "oneOf": [
             {
               "enum": [

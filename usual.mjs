@@ -6,16 +6,17 @@ import { wordsOf } from './names.mjs';
 const MIN_USES = 3;
 const MIN_SHARE = 0.75;
 const SHORT_NAME = 3; // a usual name this short, such as bk, is an abbreviation nobody should be told to copy
-const CONVENTION = 3; // a function name that this many files give is a convention, such as one resolver per screen
+export const CONVENTION = 3; // a function name that this many files give is a convention, such as one resolver per screen
 const LOADERS = new Set(['get', 'load', 'fetch', 'find', 'read', 'retrieve', 'new', 'create', 'make', 'open', 'current', 'lookup']);
 // Words that name a role or a shape, never the thing itself. They are fine anywhere.
 const NEUTRAL = new Set(('doc document data result results res response reply obj object item items row rows record records value values val temp tmp '
   + 'existing current previous old new first last next one other another it self this found entry entries list out ret copy source target parent child '
   + 'args kwargs params options config state info raw text body payload match name key id').split(' '));
-const SAME_VERB = [['get', 'fetch', 'retrieve'], ['delete', 'remove'], ['create', 'make'], ['update', 'modify'], ['calculate', 'calc', 'compute'], ['show', 'display']];
+export const SAME_VERB = [['get', 'fetch', 'retrieve'], ['delete', 'remove'], ['create', 'make'], ['update', 'modify'],
+  ['calculate', 'calc', 'compute'], ['show', 'display']];
 // Names a framework or a tool gives a function; many files may each have one.
-const COMMON_NAMES = new Set(('main init setup run handler execute default validate load save render start stop open close close submit cancel reset toggle '
-  + 'test build create update get set add remove list parse format send refresh clear apply check go show hide select back next prev').split(' '));
+export const COMMON_NAMES = new Set(('main init setup run handler execute default validate load save render start stop open close close submit cancel '
+  + 'reset toggle test build create update get set add remove list parse format send refresh clear apply check go show hide select back next prev').split(' '));
 
 // ---------- variables ----------
 function callAt(tokens, start) {
@@ -91,7 +92,7 @@ export function unusualNames(files, known = files) {
     }).map((place) => ({ ...place, usual: usual.get(place.thing) }));
   });
 }
-const describeUnusual = ({ file, line, name, usual }) =>
+export const describeUnusual = ({ file, line, name, usual }) =>
   `${file}:${line}: "${name}" holds what the project calls "${usual.name}" (${usual.uses} of ${usual.total} places); use that name`;
 
 // Things the project never settled on a name for, one line each, with every name in use.
@@ -134,16 +135,16 @@ export function clashingFunctions(functions) {
     if (meaning && !alike) meant.set(meaning, found);
     const at = (other) => `${other.file}:${other.line}`;
     if (twin && twin.file !== found.file && files.get(found.name) < CONVENTION && bodyOf(twin) !== bodyOf(found)) {
-      return [{ found, text: `${at(found)}: "${found.name}" already names another function at ${at(twin)}; use that one, or name what differs` }];
+      return [{ found, other: twin, text: `${at(found)}: "${found.name}" already names another function at ${at(twin)}; use that one, or name what differs` }];
     }
     if (!twin && alike && !uses(found, alike.name) && !uses(alike, found.name)) {
-      return [{ found, text: `${at(found)}: "${found.name}" reads like "${alike.name}" at ${at(alike)}; use that one, or name what differs` }];
+      return [{ found, other: alike, text: `${at(found)}: "${found.name}" reads like "${alike.name}" at ${at(alike)}; use that one, or name what differs` }];
     }
     return [];
   });
 }
 
-export function newUnusualNames(changes, files) {
+export function newUnusualNames(changes, files, isAnswered = () => false) {
   const fresh = newIn(changes);
   const changed = files.filter(({ file }) => changes.some((change) => change.file === file));
   const byAge = files.flatMap((file) => file.functions).sort((a, b) => fresh.hasFunction(a) - fresh.hasFunction(b));
@@ -151,7 +152,8 @@ export function newUnusualNames(changes, files) {
   const isExcusedAt = ({ file, line }) => isExcused(files.find((each) => each.file === file), line, 'name-ok');
   return [
     ...unusualNames(changed, older).filter(({ file, line }) => fresh.hasLine(file, line)).map(describeUnusual),
-    ...clashingFunctions(byAge).filter(({ found }) => fresh.hasFunction(found) && !isExcusedAt(found)).map(({ text }) => text)];
+    ...clashingFunctions(byAge).filter(({ found }) => fresh.hasFunction(found) && !isExcusedAt(found))
+      .filter(({ found, other }) => !isAnswered({ name: found.name, unlike: other.name })).map(({ text }) => text)];
 }
 
 export function everyUnusualName(files) {

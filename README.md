@@ -56,7 +56,7 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.22.0 (`gate --version`); 0.22.0 finds copies, mixed names and unused code, and cleans a project that had code before the gate; 0.21.0 adds four checks for repeated payments, silent outside services, a tried way back and slow requests, 0.20.0 checks that tests failed before the code was written, and 0.19.0 adds five working principles as rules that warn first (see [Five working principles](#five-working-principles-0190)); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.23.0 (`gate --version`); 0.23.0 checks every new name as it is written and asks when one looks like a name that exists (see [Clear names](#clear-names-one-per-thing-0230)); 0.22.0 finds copies, mixed names and unused code, and cleans a project that had code before the gate; 0.21.0 adds four checks for repeated payments, silent outside services, a tried way back and slow requests, 0.20.0 checks that tests failed before the code was written, and 0.19.0 adds five working principles as rules that warn first (see [Five working principles](#five-working-principles-0190)); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
 (see [Other agents](#other-agents-gemini-cli-codex-antigravity)).
 
 ```bash
@@ -367,14 +367,15 @@ and an agent may not write it by hand.
 ## Five working principles (0.19.0)
 
 Tests show that code works. They do not show that it was worth building, that people can reach it, or that the next
-person can read it. Eight rules cover that. Each one only warns until a project sets it to `block`, and only new and
-changed code is checked, so old code stays as it is until someone touches it.
+person can read it. Nine rules cover that. The two name rules block (since 0.23.0); each of the others only warns until a
+project sets it to `block`. Only new and changed code is checked, so old code stays as it is until someone touches it.
 
 | Principle | Rule | What it reports |
 |---|---|---|
 | Question the plan | `start.questions` | A task started with open questions, or with none asked and no reason given |
 | Small steps | `start.size` | A task with more than three functions |
-| Shared names | `commit.names` | New names that are too short to explain themselves, use a word the glossary replaced, or are a second name for a known thing |
+| Shared names (0.23.0) | `edit.names` | Before an edit is written: a new name that does not say what it holds, or one that looks like a name that exists |
+| Shared names | `commit.names` | The same check on everything in the commit, so code written another way is covered too |
 | Simple code | `commit.simple` | A new function that copies one the project already has, needless complexity, and new lines over 160 characters |
 | Simple code (0.22.0) | `commit.extra` | New imports and functions nothing uses, code left in as comments, a debugger stop |
 | Simple code (0.22.0) | `study.reuse` | A study that does not say what the task uses again |
@@ -427,6 +428,32 @@ The glossary is the project's own file, `docs/GLOSSARY.md`: a table with the col
 `playwright` or `androidTest` folder, or one named `*.e2e.*`; add your own folders with `screenTests`. A function that
 has no screen says so with `gate spec <fn> noscreen="<why>"`. Projects that do not set `screenCode` are not asked. Ad
 hoc tasks are not asked for questions.
+
+## Clear names, one per thing (0.23.0)
+
+Every name a change brings in is checked before the edit is written: functions, methods, classes and types, parameters,
+variables, constants, fields, imported names and new files, in Python, JavaScript, TypeScript and Vue. An edit is refused when a
+new name
+
+- does not say what it holds: one or two letters, a code such as `t6`, a cut word such as `cur` or `btn`, or a word that
+  fits anything, such as `data` or `tmp`;
+- uses a word the glossary replaced;
+- is not in the language's usual form (`snake_case` in Python, `camelCase` in JavaScript, `PascalCase` for types);
+- names something the project already calls something else.
+
+When a new name looks like one that exists, because the words are the same, in another order or under another verb, or because it is given the same value,
+gate asks: use the one that exists, or say how the new one differs. The answer is kept in `docs/gate/names.json`, so
+nobody is asked twice:
+
+```bash
+gate name openUnit unlike=getUnit why="opens the unit's page, reads nothing"
+gate name                    # the answers so far
+```
+
+Names in old code are left alone until a line brings them in again; `gate names --all` lists them. Names from outside, such
+as the keys taken out of an object, are not judged for form. `name-ok: <reason>` on a line keeps a name that a library asks
+for. To go gently, set `"edit.names": "warn"` and `"commit.names": "warn"` under `rules`; the `light` profile does. The check
+reads source text, not types: it finds names that look alike, not every pair that means the same.
 
 ## Repeats, outages, a way back and slow requests (0.21.0)
 
@@ -600,6 +627,7 @@ file that writes code is not seen.
 | `gate findings [--all]` | List open findings (or all) |
 | `gate question <task> ask=".." rec=".."` | Add a question to settle before the task starts (`none="why"` when there are none) |
 | `gate answer <task> <n> yes\|".."` | Record the owner's answer |
+| `gate name <new> unlike=<old> why=".."` | Says how a new name differs from one it looks like; with no words, lists the answers |
 | `gate names [--all]` | Names to change in the current change (or everywhere) |
 | `gate simple [--all]` | Copies, needless complexity and overlong lines in the current change (or everywhere) |
 | `gate extra [--all]` | Code nothing uses, in the current change (or everywhere) |
@@ -686,7 +714,7 @@ Remove the hook entries whose command contains `gate.mjs" hook` from `~/.claude/
 
 ## Status
 
-Version 0.22.0. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
+Version 0.23.0. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
 
 ## Contributing
 

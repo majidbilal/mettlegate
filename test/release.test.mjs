@@ -8,7 +8,7 @@ import { RULE_DEFAULT, VERSION } from '../gate.mjs';
 const ROOT = join(import.meta.dirname, '..');
 const read = (path) => readFileSync(join(ROOT, path), 'utf8');
 const modulesLoadedBy = (path) => [...read(path).matchAll(/from '\.\/([\w-]+\.mjs)'/g)].map((found) => found[1]);
-const NEW_RULES = ['commit.names', 'commit.simple', 'start.questions', 'start.size', 'spec.screen', 'spec.expected', 'close.design', 'test.first'];
+const NEW_RULES = ['commit.simple', 'start.questions', 'start.size', 'spec.screen', 'spec.expected', 'close.design', 'test.first'];
 
 test('release: every module gate.mjs loads is in the package', () => {
   const { files, version } = JSON.parse(read('package.json'));
@@ -17,6 +17,13 @@ test('release: every module gate.mjs loads is in the package', () => {
   assert.ok(loaded.size > 5, 'the test found the modules');
   assert.deepEqual([...loaded].filter((name) => !files.includes(name)), []);
   assert.equal(version, VERSION);
+});
+test('release: the name rules block, for an edit and for a commit', () => {
+  const readme = read('README.md');
+  for (const id of ['edit.names', 'commit.names']) {
+    assert.equal(RULE_DEFAULT[id] ?? 'block', 'block', id);
+    assert.ok(readme.includes(`\`${id}\``), `${id} is in the README`);
+  }
 });
 test('release: each new rule warns by default and is in the README', () => {
   const readme = read('README.md');
