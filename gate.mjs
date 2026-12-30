@@ -100,6 +100,8 @@ import * as TF from './testfirst.mjs';
 import * as C from './closing.mjs';
 import * as O from './outside.mjs';
 import * as Release from './release.mjs';
+import { documentProblem, settingProblem } from './documented.mjs';
+export { namesLeftOut } from './documented.mjs';
 
 const FW = dirname(fileURLToPath(import.meta.url));
 export const HOME_GATE = join(process.env.GATE_HOME || process.env.FW_HOME || join(homedir(), '.claude'), 'gate');
@@ -110,7 +112,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.24.0';
+export const VERSION = '0.25.0';
 const GIT_OUTPUT_LIMIT = 256 * 1024 * 1024; // the default 1 MB cuts a large diff short, and a cut diff reads as empty
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
@@ -1316,6 +1318,7 @@ export const RULES = [
   ['commit.simple', 'new code repeats no function that exists and keeps lines readable'],
   ['commit.extra', 'new code is used, and nothing is left commented out'],
   ['commit.timeout', 'a new call to an outside service sets a time limit'],
+  ['commit.documented', 'a document names everything the setting "documented" asks of it'],
   ['start.questions', 'a task starts with its questions answered'], ['start.size', 'a task has at most three functions'],
   ['spec.screen', 'what people use is proven on a screen'], ['spec.expected', 'a money figure is checked against a worked example'],
   ['spec.repeat', 'a money function sent twice gives one result'], ['spec.outage', 'an outside service that never answers is tested'],
@@ -1350,7 +1353,7 @@ export const PROFILES = {
     rules: { 'edit.names': 'warn', 'commit.names': 'warn', 'edit.styles': 'warn', 'commit.styles': 'warn',
       'edit.comments': 'warn', 'commit.comments': 'warn',
       'edit.task': 'warn', 'edit.stale': 'warn', 'edit.spec': 'warn', 'edit.study': 'warn', 'edit.design': 'warn',
-      'commit.handoff': 'warn', 'push.review': 'warn', 'ship.standards': 'warn', 'stop.*': 'warn', spend: 'warn' } },
+      'commit.handoff': 'warn', 'commit.documented': 'warn', 'push.review': 'warn', 'ship.standards': 'warn', 'stop.*': 'warn', spend: 'warn' } },
   ci: { about: 'no edit or stop gates (no agent at the keyboard); commit, push and deploy gates block', rules: { 'edit.*': 'off', 'stop.*': 'off', budget: 'off', spend: 'off', 'tokens.*': 'off' } },
   observe: { about: 'nothing blocks except secrets; every gate logs what it would have done', rules: { '*': 'observe', 'commit.secrets': 'block' } },
 };
@@ -1532,7 +1535,8 @@ export function addonProblems(ctx) {
 // the keys the code reads; gate config set refuses anything else, so a typo is caught where it is made
 export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'bases', 'override', 'registry', 'evidence', 'excuses',
   'excuseMode', 'deployMatch', 'scanOnCommit', 'screenCode', 'screenTests',
-  'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'glossary', 'handoff', 'handoffDays', 'services', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch', 'rollback', 'speed',
+  'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'documented',
+  'glossary', 'handoff', 'handoffDays', 'services', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch', 'rollback', 'speed',
   'budgets', 'prices', 'stack', 'outMaxMB'];
 export const SCHEMA_URL = 'https://unpkg.com/mettlegate/schema/gate.schema.json';
 // a command writes one layer's own file, read fresh, so values from other layers never leak into it
@@ -1738,6 +1742,7 @@ export function preBash(ctx, input) {
     p.push(...keep('commit.simple', readOrSay(() => simpleProblems(ctx, commitsAll))));
     p.push(...keep('commit.extra', readOrSay(() => extraProblems(ctx, commitsAll))));
     p.push(...keep('commit.timeout', readOrSay(() => timeoutProblems(ctx, commitsAll))));
+    p.push(...keep('commit.documented', documentedProblems(ctx, commitsAll)));
   }
   if (push) { const r = reviewProblem(ctx); if (r) p.push(...keep('push.review', [r]));
     // v0.15.0: a push with gate's hooks gone from an agent it was installed for means gate was switched off
@@ -2143,6 +2148,22 @@ export function handoffProblem(ctx, all = false) {
   const code = names.filter((f) => Object.values(ctx.packs).some((p) => matches(f, p.codeGlobs) && !matches(f, p.ignoreGlobs)));
   if (!code.length || names.includes(doc)) return null;
   return `handoff: this commit changes app code (${code.slice(0, 4).join(', ')}) but not ${doc}. Add a line: what changed, why, and anything the next session must know, then stage it.`;
+}
+// v0.25.0: a document as this commit will have it: the staged text, or the file itself with commit -a; null when there is none
+function committedText(context, file, all) {
+  if (all && existsSync(join(context.R, file))) return readFileSync(join(context.R, file), 'utf8');
+  const staged = spawnSync('git', ['show', `:./${norm(file)}`], { cwd: context.R, encoding: 'utf8', maxBuffer: GIT_OUTPUT_LIMIT });
+  return staged.status === 0 ? staged.stdout : null;
+}
+const LIST_TIME_LIMIT = 60000;
+// The setting "documented": each document names every line its command prints.
+export function documentedProblems(context, all = false) {
+  if (ruleAction(context, 'commit.documented') === 'off') return []; // a rule that is off must not cost a command
+  const entries = context.adapter.documented ?? [];
+  const wrong = settingProblem(entries);
+  if (wrong) return [wrong];
+  return entries.map((entry) => documentProblem(entry, committedText(context, entry.doc, all),
+    spawnSync(entry.cmd, { cwd: context.R, encoding: 'utf8', shell: true, timeout: LIST_TIME_LIMIT }))).filter(Boolean);
 }
 // step 7: after a deploy, production is checked with the adapter's "watch" commands
 export function watch(ctx) {

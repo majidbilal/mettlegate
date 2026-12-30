@@ -1,6 +1,6 @@
 {
   "name": "mettlegate",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "description": "Build gates for AI coding agents: every function is specified, tested and proven on real test output before it can be committed, pushed or deployed. Zero dependencies.",
   "type": "module",
   "license": "MIT",
@@ -34,6 +34,7 @@
     "closing.mjs",
     "outside.mjs",
     "release.mjs",
+    "documented.mjs",
     "agents.mjs",
     "bench/",
     "schema/",

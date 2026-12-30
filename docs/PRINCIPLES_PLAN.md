@@ -20,10 +20,11 @@ Tasks, specs, criteria and status live in docs/gate/registry.json (feature `prin
 | 13 | tidy | | gate tidy finds, plans and fixes old code in a project that installs the gate late (ships as 0.22.0) |
 | 14 | clear-names | edit.names, commit.names | Every new name says what it holds and names one thing; both rules block (owner, 2026-12-30; ships as 0.23.0) |
 | 15 | clear-styles | edit.styles, commit.styles, edit.comments, commit.comments | Style names are clear, nothing is styled twice, and new code has a short comment; all four block (owner, 2026-12-30; ships as 0.24.0) |
+| 16 | documented | commit.documented | A document names everything the project says it must; runs only where the setting is present, and then blocks (owner, 2026-12-30; ships as 0.25.0) |
 
 Held for every task
 - Tests come first and fail first. A task is done only on `gate prove` output.
-- Every rule warns by default, except the name, style and comment rules (owner, 2026-12-30). A project turns it to block after a real task raised no false alarm.
+- Every rule warns by default, except the name, style, comment and document rules (owner, 2026-12-30). A project turns it to block after a real task raised no false alarm.
 - Only new or changed code is checked. Work already shipped is left alone until someone changes it.
 - Each rule's logic sits in its own small file, away from gate.mjs.
 - Project words stay in the project's glossary, never in the framework.

@@ -56,8 +56,8 @@ mapped  ->  specced  ->  designed  ->  built  ->  proven  ->  shipped
 
 ## Install
 
-Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.24.0 (`gate --version`); 0.24.0 checks
-style code for unclear names and repeats and asks for one short comment on new code; 0.23.0 checks every new name as it is written and asks when one looks like a name that exists (see [Clear names](#clear-names-one-per-thing-0230)); 0.22.0 finds copies, mixed names and unused code, and cleans a project that had code before the gate; 0.21.0 adds four checks for repeated payments, silent outside services, a tried way back and slow requests, 0.20.0 checks that tests failed before the code was written, and 0.19.0 adds five working principles as rules that warn first (see [Five working principles](#five-working-principles-0190)); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
+Requires [Claude Code](https://claude.com/claude-code) and Node.js 20.15 or newer. The current version is 0.25.0 (`gate --version`); 0.25.0 refuses a commit
+while a document leaves out something the project has (see [Complete documents](#complete-documents-0250)); 0.24.0 checks style code for unclear names and repeats and asks for one short comment on new code; 0.23.0 checks every new name as it is written and asks when one looks like a name that exists (see [Clear names](#clear-names-one-per-thing-0230)); 0.22.0 finds copies, mixed names and unused code, and cleans a project that had code before the gate; 0.21.0 adds four checks for repeated payments, silent outside services, a tried way back and slow requests, 0.20.0 checks that tests failed before the code was written, and 0.19.0 adds five working principles as rules that warn first (see [Five working principles](#five-working-principles-0190)); 0.18.0 tracks audit findings until proof closes them, and in owner mode a `gate-ok:` line marker counts only once you approved that line; 0.17.0 makes one gate serve one repo (paths outside it are refused) and adds `gate drop` for a task that never shipped; 0.16.0 makes every refusal name its rule and makes an agent hand over proof the gate checks before it may skip one; 0.15.0 decides who may skip a gate and on what evidence (see "Who may skip"); 0.14.0 added hooks for other coding agents
 (see [Other agents](#other-agents-gemini-cli-codex-antigravity)).
 
 ```bash
@@ -557,6 +557,8 @@ misreading it, and a `minVersion` key makes older gates warn with the update com
 | `review` | Gate 5 on or off | `true` |
 | `handoff` | A commit with app code must also update this file | `"docs/HANDOFF.md"` |
 | `standards` | `[{ "doc": "docs/UI_STANDARDS.md", "cmd": "npm run a11y", "msg": "..." }]`: docs that must exist, commands run before push and deploy | `[]` |
+| `documented` | `[{ "doc": "README.md", "cmd": "node scripts/list.mjs" }]`: at a commit the document must name every line the command prints (see below) | `[]` |
+| `designDoc` | Where the design system is, for a project with screens | `DESIGN.md`, also in `docs/` or `design/` |
 | `screenCode` | Globs for screen code; a screen cannot be edited until its functions are marked designed | `[]` |
 | `screenTests` | More globs for tests that use a screen, next to the built-in ones | `[]` |
 | `glossary` | The project's agreed words | `"docs/GLOSSARY.md"` |
@@ -566,18 +568,43 @@ misreading it, and a `minVersion` key makes older gates warn with the update com
 | `audit` | Security audit file and age, e.g. `{ "doc": "docs/SECURITY_AUDIT.md", "maxDays": 30 }` | as shown |
 | `staleTask` | When an open task needs renewing, e.g. `{ "openDays": 7, "idleHours": 48 }`; `openDays: 0` turns it off | as shown |
 | `handoffDays` | Age at which the hub flags the handoff | `7` |
-| `hub.connectors` | Commands that feed `gate hub` | `[]` |
+| `hub` | `{ "connectors": [...] }`: commands that feed `gate hub` | no connectors |
 | `actors` | Where the actors table is, e.g. `{ "file": "docs/ACTORS.md" }`; add `workspaces` to check workspace names | as shown |
 | `preflight` | `[{ "cmd": "...", "msg": "..." }]`: checks `gate preflight` runs before building | `[]` |
 | `traps` | Known mistakes for this project, shown when a task opens | `[]` |
 | `team` | Team mode (set by `gate team on`) | off |
 | `protect` | Branches a push may not go to in team mode | the default branch |
+| `defaultBranch` | The main branch, when git cannot tell | `origin/HEAD`, else `main` or `master` |
+| `scanOnCommit` | Run the packs' security scanners at each commit; at a deploy they always run | `true` |
+| `deployMatch` | A pattern for the project's own deploy command, next to the ones the gate knows | none |
+| `packs` | The stack packs in use | found by `gate init` |
+| `bases` | The folders each pack looks after, e.g. `{ "node-web": ["web"] }` | the project root |
+| `override` | Changes to one pack: its `code`, `tests`, `ignore`, `results`, `rules` or `security` | `{}` |
+| `budgets` | Spend limits, set with `gate budget set` (see "All commands") | none |
+| `excuseMode` | Who may lift a gate: `"agent"` or `"owner"` | `"agent"` |
+| `stack` | The stack named in `gate setup`; kept as a note, nothing reads it | none |
+| `version` | The form of this settings file, written by `gate init` | `1` |
 | `registry`, `evidence`, `excuses` | Where those files live | under `docs/gate/` |
 | `profile` | Sets every rule's action at once (see below) | `"solo"` |
 | `rules` | One rule's action, `"prefix.*"` or `"*"`, or a rule of your own | `{}` |
 | `addons` | Add-ons turned on (see below) | `[]` |
 
 `gate init` adds `"$schema"` to `gate.json`, so editors complete and check it as you type (`schema/gate.schema.json`).
+
+### Complete documents (0.25.0)
+
+`documented` keeps a document in step with the project. Give it a document and a command that prints one name per line, such
+as every route, command or setting the code has. At each commit the gate runs the command and refuses, under the rule
+`commit.documented`, while the text being committed leaves a name out:
+
+```
+[commit.documented] README.md does not name 2 of 130: gate tidy, `documented`
+```
+
+A name must stand on its own: `reopen.late` does not name `open.late`. A command that stops, prints nothing or takes over a
+minute refuses the commit too, because an empty list would make every document look complete. The check sees that a name is
+there, not that what is said about it is true. The command runs on the files as they are on disk, the document is read as it
+is staged. This repo uses it on this README; its list is `scripts/facilities.mjs`.
 
 ### Layers
 
@@ -642,6 +669,7 @@ your project's own levels and where each one comes from.
 | `commit.simple` | warns | new code repeats no function that exists and keeps lines readable |
 | `commit.extra` | warns | new code is used, and nothing is left commented out |
 | `commit.timeout` | warns | a new call to an outside service sets a time limit |
+| `commit.documented` | blocks | a document names everything the setting "documented" asks of it |
 | `start.questions` | warns | a task starts with its questions answered |
 | `start.size` | warns | a task has at most three functions |
 | `spec.screen` | warns | what people use is proven on a screen |
@@ -806,7 +834,7 @@ Remove the hook entries whose command contains `gate.mjs" hook` from `~/.claude/
 
 ## Status
 
-Version 0.24.0. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
+Version 0.25.0. Early. Its predecessor gates the author's own projects every day. Run its tests with `npm test`.
 
 ## Contributing
 

@@ -1651,6 +1651,32 @@
                 "at": "2026-12-30T03:21"
               },
               "simpler": "one shared reader for earlier versions of a file; name checks reuse the same word rules for code and styles"
+            },
+            {
+              "id": "documented",
+              "title": "A document names everything it must",
+              "functions": [
+                "documented.check"
+              ],
+              "noQuestions": "the owner asked for this check on 2026-12-30 and the scope follows that request",
+              "budget": 4000000,
+              "budgetWhy": "about 30 calls at a long context of roughly 110k each",
+              "study": {
+                "files": [
+                  "documented.mjs",
+                  "gate.mjs",
+                  "package.json",
+                  "schema/gate.schema.json",
+                  "test/documented.test.mjs",
+                  "README.md",
+                  "scripts/facilities.mjs"
+                ],
+                "notes": "preBash commit branch gains a rule; standardsProblems runs commands only at push; buildSchema and CONFIG_KEYS carry the new setting; a commit gets slower only where the setting is used",
+                "reuse": "readOrSay, gitOutput and keep in gate.mjs; CONFIG_KEYS and RULE_IDS for the list",
+                "at": "2026-12-30T04:55"
+              },
+              "status": "done",
+              "simpler": "one small module and one script; no new command, and the setting is off until a project adds it"
             }
           ],
           "plan": {
@@ -6984,6 +7010,87 @@
       ],
       "code": [
         "comments.mjs"
+      ]
+    },
+    "documented.check": {
+      "feature": "principles",
+      "title": "a commit is refused when a document leaves out something the project has",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "terminal",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "noscreen": "a terminal command",
+      "spec": "A project says in its settings which document must name what: a command prints one thing per line. At each commit the gate runs it and refuses while the document being committed leaves one out. A project without the setting sees nothing.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "happy",
+          "text": "Given a document that names everything the command prints When a commit is made Then the gate says nothing",
+          "test": "node-test:test/documented.test.mjs::documented: a document that names everything passes"
+        },
+        {
+          "id": "c2",
+          "kind": "validation",
+          "text": "Given a document that leaves things out When a commit is made Then it is refused and each missing thing is named",
+          "test": "node-test:test/documented.test.mjs::documented: a missing name refuses the commit and is listed"
+        },
+        {
+          "id": "c3",
+          "kind": "state",
+          "text": "Given a longer word that holds the name When the document is read Then it does not count as naming it",
+          "test": "node-test:test/documented.test.mjs::documented: a longer word does not count as the name"
+        },
+        {
+          "id": "c4",
+          "kind": "state",
+          "text": "Given a document corrected but not staged When a commit is made Then the staged text decides",
+          "test": "node-test:test/documented.test.mjs::documented: the text being committed is what counts"
+        },
+        {
+          "id": "c5",
+          "kind": "validation",
+          "text": "Given a command that stops, prints nothing or a setting with no document When a commit is made Then it is refused with the reason",
+          "test": "node-test:test/documented.test.mjs::documented: a list that cannot be made refuses the commit"
+        },
+        {
+          "id": "c6",
+          "kind": "scope",
+          "text": "Given a project without the setting When a commit is made Then nothing runs and nothing is reported",
+          "test": "node-test:test/documented.test.mjs::documented: a project without the setting sees nothing"
+        },
+        {
+          "id": "c7",
+          "kind": "state",
+          "text": "Given this package When its own list is made Then the README names every command, rule and setting",
+          "test": "node-test:test/documented.test.mjs::documented: the README names every command, rule and setting of the gate"
+        },
+        {
+          "id": "c8",
+          "kind": "state",
+          "text": "Given the rule is off or only warns When a commit is made Then no command runs, or the commit goes through with a note",
+          "test": "node-test:test/documented.test.mjs::documented: a rule that is off runs no command, and one that warns lets the commit through"
+        }
+      ],
+      "failedFirst": [
+        "1f12f801",
+        "11621f4e",
+        "08bc99b5",
+        "1e438ec4",
+        "e2e4a7c9",
+        "12781f11",
+        "e19aa9f0",
+        "debd665a"
+      ],
+      "code": [
+        "documented.mjs",
+        "gate.mjs"
       ]
     }
   },

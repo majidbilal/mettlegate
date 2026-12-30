@@ -143,3 +143,6 @@ Checked on the 43 files npm would pack (183.5 kB, shasum 8e6abadb6a1326200249ddf
 | 3 Production | Pass. No dependency and no install script; the only script is `test`. | package.json |
 | 4 Auth, payments, input | Not applicable to sign-in and payments. Input: 189 malformed style and code texts, none throws, slowest 1.0 second. | styles.mjs, comments.mjs |
 | 5 Attacker review | Pass. No eval. Git is called with a list of arguments, not through a shell, so a file name cannot run a command. Commands that do go through a shell come from the project's own settings, as in 0.22.0. | gate.mjs |
+
+## 2026-12-30 0.25.0, a document must name everything
+Pass. Read documented.mjs and scripts/facilities.mjs whole and their wiring in gate.mjs. documented.mjs works on text only. gate.mjs now runs one command per entry of the setting "documented" at a commit: it comes from the project's own .claude/gate.json, as the commands under "standards" and "hub" already do, so a project that is not trusted should not be committed to; it stops after 60 seconds, and nothing runs without the setting or with the rule off. The document's name goes to git as an argument, never through a shell. Names are escaped before they become a pattern. No network call, secret or new dependency. The rule only adds a refusal; none got looser.

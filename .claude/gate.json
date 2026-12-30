@@ -18,6 +18,12 @@
   "review": true,
   "handoff": "docs/HANDOFF.md",
   "standards": [],
+  "documented": [
+    {
+      "doc": "README.md",
+      "cmd": "node scripts/facilities.mjs"
+    }
+  ],
   "watch": [],
   "audit": {},
   "hub": {
