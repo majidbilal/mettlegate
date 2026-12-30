@@ -142,3 +142,30 @@ test('testfirst: what ran is said before what did not', () => {
   const other = proveWith(root, caseOf('', 'something else'));
   assert.match(other, /1 unproven: 0 failed in this run, 1 did not run/);
 });
+
+// A project whose function is proven, for what a later run may and may not take away.
+function provenProject() {
+  const root = project();
+  proveWith(root, FAILED);
+  build(root);
+  proveWith(root, PASSED);
+  assert.equal(statusOf(root), 'proven');
+  return root;
+}
+test('testfirst: results of one file leave the proof of the others alone', () => {
+  const root = provenProject();
+  const said = proveWith(root, caseOf('', 'something else'));
+  assert.equal(statusOf(root), 'proven', said);
+  assert.match(said, /0 unproven; 1 kept from an earlier run/);
+});
+test('testfirst: a failed or skipped test, or changed code, takes the proof away', () => {
+  for (const testcase of [FAILED, SKIPPED]) {
+    const root = provenProject();
+    proveWith(root, testcase);
+    assert.equal(statusOf(root), 'built');
+  }
+  const changed = provenProject();
+  writeFileSync(join(changed, 'package.json'), '{"name":"changed"}');
+  proveWith(changed, caseOf('', 'something else'));
+  assert.equal(statusOf(changed), 'built');
+});

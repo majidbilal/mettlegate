@@ -857,58 +857,95 @@ function recordFailedFirst(ctx, id, fn, packName, failed) {
   }
   return seen;
 }
-export function prove(ctx, packName, from, run = false, write = true) {
-  const pack = ctx.packs[packName]; if (!pack) throw new Error('unknown pack ' + packName);
-  const passed = new Set(), failed = new Set(); let read = 0; const runErr = [];
-  for (const r of pack.results || []) {
-    if (run && r.cmd) for (const b of pack.bases) {
-      if (!/[*?{]/.test(r.file)) mkdirSync(dirname(join(ctx.R, fill(r.file, ctx, b))), { recursive: true });
-      const cmd = fill(r.cmd, ctx, b).replace(/^\.\//, process.platform === 'win32' ? '.\\' : './');
-      try { const env = { ...process.env }; delete env.NODE_TEST_CONTEXT; const out = execSync(cmd, { cwd: join(ctx.R, b), stdio: 'pipe', shell: true, timeout: 1800000, env }); if (r.stdout) writeFileSync(join(ctx.R, fill(r.file, ctx, b)), out); }
-      catch (e) { if (r.stdout && e.stdout) writeFileSync(join(ctx.R, fill(r.file, ctx, b)), e.stdout); runErr.push(`${b}: ${String(e.stderr || e.message).trim().split('\n').slice(-3).join(' | ')}`); }
-    }
-    const files = from ? (existsSync(join(ctx.R, from)) ? [from] : []) : resultFiles(ctx.R, fill(r.file, ctx));
+// runs one test command of a pack in one base folder; gives the end of its error text, or null when it passed
+function runTestCommand(context, result, base) {
+  const resultPath = fill(result.file, context, base);
+  if (!/[*?{]/.test(result.file)) mkdirSync(dirname(join(context.R, resultPath)), { recursive: true });
+  const command = fill(result.cmd, context, base).replace(/^\.\//, process.platform === 'win32' ? '.\\' : './');
+  const keepOutput = (output) => { if (result.stdout && output) writeFileSync(join(context.R, resultPath), output); };
+  const env = { ...process.env }; delete env.NODE_TEST_CONTEXT; // set by a surrounding node test, it would silence this one
+  try {
+    keepOutput(execSync(command, { cwd: join(context.R, base), stdio: 'pipe', shell: true, timeout: 1800000, env }));
+    return null;
+  } catch (error) {
+    keepOutput(error.stdout);
+    return `${base}: ${String(error.stderr || error.message).trim().split('\n').slice(-3).join(' | ')}`;
+  }
+}
+// "file::test name" as the results are kept; "*" is a report that names no file
+const resultKey = (test) => { const [file, name] = test.split('::'); return (file === '*' ? '*' : stem(file)) + '::' + name; };
+const isListed = (keys, test) => keys.has(`${stem(test.file)}::${test.name}`) || keys.has(`*::${test.name}`);
+// reads a pack's test results (running its tests first when asked): which tests passed, failed or were skipped
+function readTestResults(context, packName, from, run) {
+  const pack = context.packs[packName]; if (!pack) throw new Error('unknown pack ' + packName);
+  const results = { passed: new Set(), failed: new Set(), skipped: new Set() }; const runErrors = []; let filesRead = 0;
+  for (const result of pack.results || []) {
+    if (run && result.cmd) runErrors.push(...pack.bases.map((base) => runTestCommand(context, result, base)).filter(Boolean));
+    const files = from ? [from].filter((file) => existsSync(join(context.R, file))) : resultFiles(context.R, fill(result.file, context));
     for (const file of files) {
-      read++;
-      const res = PARSERS[r.parser](readFileSync(join(ctx.R, file), 'utf8'));
-      const keyOf = (x) => { const [f, n] = x.split('::'); return (f === '*' ? '*' : stem(f)) + '::' + n; };
-      for (const x of res.passed) passed.add(keyOf(x));
-      const skipped = new Set(res.skipped || []); for (const x of res.failed || []) if (!skipped.has(x)) failed.add(keyOf(x));
+      filesRead++;
+      const report = PARSERS[result.parser](readFileSync(join(context.R, file), 'utf8')); const skipped = new Set(report.skipped || []);
+      for (const test of report.passed) results.passed.add(resultKey(test));
+      for (const test of report.failed || []) results[skipped.has(test) ? 'skipped' : 'failed'].add(resultKey(test));
     }
     if (from && files.length) break;
   }
-  if (!read) throw new Error(`no test output for ${packName}; run its tests first (or gate prove --pack ${packName} --run)${runErr.length ? '\n  the test command failed: ' + runErr.join('\n  ') : ''}`);
-  const out = { proven: [], short: [], notRun: 0, waiting: [], failedFirst: [] }; const add = []; ctx.evf = ctx.evf || new Map(); ctx.ev = ctx.ev || {};
-  for (const [id, fn] of Object.entries(ctx.reg.functions)) {
-    if (rank(fn.status) !== rank('built')) out.failedFirst.push(...recordFailedFirst(ctx, id, fn, packName, failed));
-    // v0.10.0: a function whose tests pass but is not marked built is named, so "0 newly proven" is never silent
-    if (rank(fn.status) < rank('built')) { const ts = (fn.criteria || []).map((c) => parseTest(c.test)).filter((t) => t?.pack === packName);
-      if (ts.length && ts.every((t) => passed.has(stem(t.file) + '::' + t.name) || passed.has('*::' + t.name))) out.waiting.push(id); continue; }
-    const hash = fnHash(ctx, fn); let touched = false;
-    for (const c of fn.criteria || []) {
-      const t = parseTest(c.test); if (!t || t.pack !== packName) continue;
-      touched = true;
-      const ok = passed.has(stem(t.file) + '::' + t.name) || passed.has('*::' + t.name);
-      // a fact is written only when it is new or its result changed, so proving again adds nothing
-      const f = { fn: id, c: c.id, ch: critHash(c), h: hash, pack: packName, ok }; const k = factKey(f);
-      if (ctx.evf.get(k)?.ok !== ok) { add.push(JSON.stringify(f)); ctx.evf.set(k, f); }
-      (ctx.ev[id] = ctx.ev[id] || {})[c.id] = { ok, hash, pack: packName };
-      if (ok) continue;
-      const hasRun = failed.has(stem(t.file) + '::' + t.name) || failed.has('*::' + t.name);
-      if (!hasRun) out.notRun++;
-      out.short.push(`${id}.${c.id} (${c.test})${hasRun ? '' : ' did not run'}`);
+  if (filesRead) return results;
+  const why = runErrors.length ? '\n  the test command failed: ' + runErrors.join('\n  ') : '';
+  throw new Error(`no test output for ${packName}; run its tests first (or gate prove --pack ${packName} --run)${why}`);
+}
+// writes one criterion's result as a fact, only when it is new or changed, so proving again adds nothing
+function judgeCriterion(context, id, criterion, hash, packName, results, from, out, factLines) {
+  const test = parseTest(criterion.test); const ok = isListed(results.passed, test); const hasFailed = isListed(results.failed, test);
+  const fact = { fn: id, c: criterion.id, ch: critHash(criterion), h: hash, pack: packName, ok }; const key = factKey(fact);
+  // v0.26.0: a file of results says nothing about a test that is not in it, so that test keeps its proof of this same code
+  const isInRun = ok || hasFailed || isListed(results.skipped, test);
+  if (from && !isInRun && context.evf.get(key)?.ok) { out.kept++; return; }
+  if (context.evf.get(key)?.ok !== ok) { factLines.push(JSON.stringify(fact)); context.evf.set(key, fact); }
+  (context.ev[id] = context.ev[id] || {})[criterion.id] = { ok, hash, pack: packName };
+  if (ok) return;
+  if (!hasFailed) out.notRun++;
+  out.short.push(`${id}.${criterion.id} (${criterion.test})${hasFailed ? '' : ' did not run'}`);
+}
+// saves the facts, then the statuses decided here. v0.15.0: a run can take minutes, so the registry is read again
+// and only those statuses are set, which keeps a raise made meanwhile
+function saveProof(context, factLines) {
+  if (factLines.length) {
+    mkdirSync(dirname(context.evPath), { recursive: true }); appendFileSync(context.evPath, factLines.join('\n') + '\n');
+    ensureAttrs(context.R, LO(context).docs);
+  }
+  const fresh = readJson(context.regPath, null);
+  if (fresh) {
+    for (const [id, fn] of Object.entries(context.reg.functions || {})) {
+      if (!fresh.functions?.[id]) continue;
+      fresh.functions[id].status = fn.status;
+      if (fn.failedFirst) fresh.functions[id].failedFirst = fn.failedFirst;
     }
-    if (!touched) continue;
+    context.reg = fresh;
+  }
+  writeJson(context.regPath, context.reg);
+}
+// matches a pack's test results to the criteria of every function; a built function with all of them passing is proven
+export function prove(ctx, packName, from, run = false, write = true) {
+  const results = readTestResults(ctx, packName, from, run); const factLines = [];
+  const out = { proven: [], short: [], notRun: 0, kept: 0, waiting: [], failedFirst: [] };
+  ctx.evf = ctx.evf || new Map(); ctx.ev = ctx.ev || {};
+  for (const [id, fn] of Object.entries(ctx.reg.functions)) {
+    const criteria = (fn.criteria || []).filter((criterion) => parseTest(criterion.test)?.pack === packName);
+    if (rank(fn.status) !== rank('built')) out.failedFirst.push(...recordFailedFirst(ctx, id, fn, packName, results.failed));
+    if (!criteria.length) continue;
+    if (rank(fn.status) < rank('built')) {
+      // v0.10.0: a function whose tests pass but is not marked built is named, so "0 newly proven" is never silent
+      if (criteria.every((criterion) => isListed(results.passed, parseTest(criterion.test)))) out.waiting.push(id);
+      continue;
+    }
+    const hash = fnHash(ctx, fn);
+    for (const criterion of criteria) judgeCriterion(ctx, id, criterion, hash, packName, results, from, out, factLines);
     const { missing } = proofState(ctx, id);
     if (!missing.length && rank(fn.status) < rank('proven')) { fn.status = 'proven'; out.proven.push(id); }
     if (missing.length && rank(fn.status) >= rank('proven')) fn.status = 'built';
   }
-  if (!write) return out;
-  if (add.length) { mkdirSync(dirname(ctx.evPath), { recursive: true }); appendFileSync(ctx.evPath, add.join('\n') + '\n'); ensureAttrs(ctx.R, LO(ctx).docs); }
-  // v0.15.0: a run can take minutes; re-read the registry and set only the statuses decided here, so a raise made meanwhile is kept
-  const fresh = readJson(ctx.regPath, null);
-  if (fresh) { for (const [id, fn] of Object.entries(ctx.reg.functions || {})) if (fresh.functions?.[id]) { fresh.functions[id].status = fn.status; if (fn.failedFirst) fresh.functions[id].failedFirst = fn.failedFirst; } ctx.reg = fresh; }
-  writeJson(ctx.regPath, ctx.reg);
+  if (write) saveProof(ctx, factLines);
   return out;
 }
 // gate ci (v0.9.0): runs every pack's tests itself and checks each criterion of every built function against that fresh
@@ -3142,8 +3179,9 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
       const out = prove(ctx, o.pack, typeof o.from === 'string' ? o.from : null, !!o.run);
       const unproven = out.short.length;
       const causes = unproven ? `: ${unproven - out.notRun} failed in this run, ${out.notRun} did not run` : '';
+      const kept = out.kept ? `; ${out.kept} kept from an earlier run` : '';
       console.log(`gate prove ${o.pack}: ${out.proven.length} newly proven`
-        + `${out.proven.length ? ' (' + out.proven.join(', ') + ')' : ''}; ${unproven} unproven${causes}`);
+        + `${out.proven.length ? ' (' + out.proven.join(', ') + ')' : ''}; ${unproven} unproven${causes}${kept}`);
       if (out.failedFirst.length) console.log(`  seen failing first: ${out.failedFirst.join(', ')} (now write the code)`);
       if (out.waiting.length) console.log(`  tests pass but not marked built, so not proven: ${out.waiting.join(', ')} (gate set <id> built code=<files>, then prove again)`);
       out.short.forEach((x) => console.log('  ' + x)); // last, because the list can be long

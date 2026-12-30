@@ -421,6 +421,8 @@ A check that raises false alarms, or stays quiet about a gap, stops being read. 
 - `gate simple` skips long lines in a file whose first lines say it is generated.
 - `gate find` reads what a function says about itself as well as its name, and shows that line.
 - `gate prove` tells a test that failed in this run from one that did not run.
+- `gate prove --from <file>` with the results of a few tests leaves the proof of the other tests alone while their code has not changed. A failed
+  or skipped test, changed code, or a full run without the test still takes the proof away.
 - A list of test results may arrive on a line that starts with `GATERESULT`, followed by JSON: `{"passed": [...], "failed": [...]}`, each entry
   written `file::test name`. A test the line calls passed counts as failed when unittest or pytest prints it as failed in the same output.
 - `gate study <task>` shows what was studied. `gate study <task> add=<glob>` widens it and keeps the note.
