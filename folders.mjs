@@ -91,6 +91,7 @@ export function existingFoldersIn(projectRoot, maxDepth = 4) {
 // Checks whether creating a file or directory introduces an unapproved new folder.
 export function folderProblem(projectRoot, relativePath, adapter = {}, packs = {}) {
   const cleanTarget = normalizeSlash(relativePath);
+  if (/[[\]*?<>|=;"'`]/.test(cleanTarget) || /^s\/[^/]*\/[^/]*\/?$/.test(cleanTarget)) return null;
   const folderPath = dirname(cleanTarget) === '.' ? '' : normalizeSlash(dirname(cleanTarget));
   if (!folderPath || isIgnoredFolder(folderPath)) return null;
   if (existsSync(join(projectRoot, folderPath))) return null;

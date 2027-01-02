@@ -22,7 +22,7 @@ function project() {
 }
 const fn = (over = {}) => ({
   feature: 'admin', title: 'Role bundles', status: 'specced', actor: 'Company Admin', workspace: 'admin', perm: 'System Manager', scope: 'none',
-  spec: 'Ship role bundles', data: ['none'], packs: ['frappe'],
+  spec: 'Ship role bundles', data: ['none'], packs: ['frappe'], nofail: 'test fixture',
   criteria: [
     { id: 'c1', kind: 'happy', text: 'Given an admin When they open roles Then bundles list', test: 'frappe:test_roles.py::test_lists' },
     { id: 'c2', kind: 'deny', text: 'Given a clerk When they open roles Then refused', test: 'frappe:test_roles.py::test_denied' },

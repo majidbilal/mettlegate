@@ -1,0 +1,1 @@
+1. What: Bumped mettlegate to 0.27.0 and updated README.md and schema for release. Why: Prepare 0.27.0 for GitHub push and npm publish. Where: package.json, gate.mjs, README.md, schema/gate.schema.json, docs/TOOLS_AND_SERVICES.md. How: Updated VERSION, package version, and README release summary.

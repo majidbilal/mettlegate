@@ -2104,7 +2104,7 @@
     "setup.init": {
       "feature": "setup",
       "title": "Set a project up",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2137,7 +2137,7 @@
     "setup.install": {
       "feature": "setup",
       "title": "Install globally",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2170,7 +2170,7 @@
     "setup.legacy": {
       "feature": "setup",
       "title": "Keep pre-rename projects working",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2197,7 +2197,7 @@
     "plan.registry": {
       "feature": "plan",
       "title": "Check the registry",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2242,7 +2242,7 @@
     "plan.budget": {
       "feature": "plan",
       "title": "Token budgets",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2317,7 +2317,7 @@
     "plan.tasks": {
       "feature": "plan",
       "title": "Open, merge and close tasks",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2362,7 +2362,7 @@
     "build.edit": {
       "feature": "build",
       "title": "Gate code edits",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "terminal",
       "perm": "public",
@@ -2407,7 +2407,7 @@
     "build.prove": {
       "feature": "build",
       "title": "Prove on real output",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2452,7 +2452,7 @@
     "build.qa": {
       "feature": "build",
       "title": "Gate test-tool runs",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2479,7 +2479,7 @@
     "review.push": {
       "feature": "review",
       "title": "Review before push",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "terminal",
       "perm": "public",
@@ -2512,7 +2512,7 @@
     "ship.security": {
       "feature": "ship",
       "title": "Security gate",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2563,7 +2563,7 @@
     "ship.deploy": {
       "feature": "ship",
       "title": "Deploy gate",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2608,7 +2608,7 @@
     "overrides.log": {
       "feature": "overrides",
       "title": "Log every skip",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2659,7 +2659,7 @@
     "hub.board": {
       "feature": "hub",
       "title": "One board: gate hub",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2698,7 +2698,7 @@
     "build.junit": {
       "feature": "build",
       "title": "Read node --test results",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2743,7 +2743,7 @@
     "setup.onboard": {
       "feature": "setup",
       "title": "Tell a new agent how to work here",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "terminal",
       "perm": "public",
@@ -2788,7 +2788,7 @@
     "build.shellgate": {
       "feature": "build",
       "title": "Gate code written through the shell",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "terminal",
       "perm": "public",
@@ -2821,7 +2821,7 @@
     "plan.fields": {
       "feature": "plan",
       "title": "Describe a function from the CLI",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2854,7 +2854,7 @@
     "setup.packs": {
       "feature": "setup",
       "title": "Packs for more stacks",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -2899,7 +2899,7 @@
     "setup.autoinit": {
       "feature": "setup",
       "title": "Set up a detected project on its own",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "terminal",
       "perm": "public",
@@ -2932,7 +2932,7 @@
     "setup.detectcache": {
       "feature": "setup",
       "title": "New packs are seen without waiting a day",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -2959,7 +2959,7 @@
     "build.cdscope": {
       "feature": "build",
       "title": "Shell commands that cd into a repo meet its gates",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -2992,7 +2992,7 @@
     "build.abswrite": {
       "feature": "build",
       "title": "Shell writes meet the gates of the repo that owns the file",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -3025,7 +3025,7 @@
     "setup.offertools": {
       "feature": "setup",
       "title": "contrib packs for gistline and graphify ship off by default; gate addon lists them and turns them on or off",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3060,7 +3060,7 @@
     "setup.toolhooks": {
       "feature": "setup",
       "title": "A turned-on add-on adds its rules under the repo's own; turned off it does nothing",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3095,7 +3095,7 @@
     "check.tools": {
       "feature": "setup",
       "title": "gate check says when a turned-on add-on is unknown or its tool is not installed",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3124,7 +3124,7 @@
     "plan.sessionledger": {
       "feature": "plan",
       "title": "A session's tokens are charged to the repo it works in",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -3157,7 +3157,7 @@
     "ship.closetask": {
       "feature": "ship",
       "title": "Finished tasks are closed before they ship",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -3190,7 +3190,7 @@
     "teams.facts": {
       "feature": "teams",
       "title": "Shared facts as append-only JSONL",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3229,7 +3229,7 @@
     "teams.evidence": {
       "feature": "teams",
       "title": "Evidence as content-addressed facts",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3262,7 +3262,7 @@
     "teams.adhocname": {
       "feature": "teams",
       "title": "Adhoc summary names carry who",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3289,7 +3289,7 @@
     "teams.mode": {
       "feature": "teams",
       "title": "Solo by default, team mode on request",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3322,7 +3322,7 @@
     "teams.claims": {
       "feature": "teams",
       "title": "Task claims in team mode",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3361,7 +3361,7 @@
     "teams.spend": {
       "feature": "teams",
       "title": "Shared spend in team mode",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3394,7 +3394,7 @@
     "teams.push": {
       "feature": "teams",
       "title": "Protected branches in team mode",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3433,7 +3433,7 @@
     "teams.ci": {
       "feature": "teams",
       "title": "gate ci for pipelines",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3472,7 +3472,7 @@
     "teams.version": {
       "feature": "teams",
       "title": "Registry schema version",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3508,7 +3508,7 @@
     "teams.e2e": {
       "feature": "teams",
       "title": "Both modes end to end",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3541,7 +3541,7 @@
     "plan.critedit": {
       "feature": "plan",
       "title": "Edit or drop a criterion from the CLI",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3568,7 +3568,7 @@
     "rules.layers": {
       "feature": "rules",
       "title": "Config layers",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3595,7 +3595,7 @@
     "rules.gates": {
       "feature": "rules",
       "title": "Existing gates run as rules",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3634,7 +3634,7 @@
     "rules.excuse": {
       "feature": "rules",
       "title": "Excuse one rule",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3661,7 +3661,7 @@
     "rules.profiles": {
       "feature": "rules",
       "title": "Profiles",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3688,7 +3688,7 @@
     "rules.custom": {
       "feature": "rules",
       "title": "Declared repo rules",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3721,7 +3721,7 @@
     "rules.fixtures": {
       "feature": "rules",
       "title": "Rule fixtures",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3748,7 +3748,7 @@
     "rules.cli": {
       "feature": "rules",
       "title": "Rule and config commands",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3781,7 +3781,7 @@
     "rules.schema": {
       "feature": "rules",
       "title": "Config schema",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -3808,7 +3808,7 @@
     "flaw.openblock": {
       "feature": "build",
       "title": "gate check --push and gate ship refuse while the flaw log has an open entry",
-      "status": "built",
+      "status": "proven",
       "perm": "public",
       "scope": "none",
       "data": [
@@ -3835,7 +3835,7 @@
     "flaw.hardclose": {
       "feature": "build",
       "title": "the budget hard stop lets the open task close: its summary file and gate done go through",
-      "status": "built",
+      "status": "proven",
       "perm": "public",
       "scope": "none",
       "data": [
@@ -3862,7 +3862,7 @@
     "flaw.shapes": {
       "feature": "build",
       "title": "gate study prints the definition line of each name the notes mention, so data shapes are not guessed",
-      "status": "built",
+      "status": "proven",
       "perm": "public",
       "scope": "none",
       "data": [
@@ -3889,7 +3889,7 @@
     "flaw.batchhint": {
       "feature": "build",
       "title": "gate start's merge hint ignores files every task in the repo touches",
-      "status": "built",
+      "status": "proven",
       "perm": "public",
       "scope": "none",
       "data": [
@@ -3916,7 +3916,7 @@
     "flaw.schemagen": {
       "feature": "build",
       "title": "the schema generator lives in the repo and a test fails when schema/gate.schema.json is stale",
-      "status": "built",
+      "status": "proven",
       "perm": "public",
       "scope": "none",
       "data": [
@@ -3943,7 +3943,7 @@
     "flaw.taskcmd": {
       "feature": "build",
       "title": "gate task creates a group and task from mapped functions, so nobody hand-edits the registry",
-      "status": "built",
+      "status": "proven",
       "perm": "public",
       "scope": "none",
       "data": [
@@ -3976,7 +3976,7 @@
     "out.redact": {
       "feature": "tokens",
       "title": "secrets are redacted before command output is written or shown",
-      "status": "built",
+      "status": "proven",
       "spec": "gate squeeze and gate run replace secret values (the commit-scan patterns and key=value secrets) with [redacted] before the saved copy is written",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4004,7 +4004,7 @@
     "out.squeeze": {
       "feature": "tokens",
       "title": "gate squeeze shortens long output and keeps every error line",
-      "status": "built",
+      "status": "proven",
       "spec": "stdin over the size limit keeps its head, its tail and every error-like line with a line of context, collapses repeated lines, saves the full redacted copy under ~/.claude/gate/out and ends with a footer naming gate out <id>; short output passes unchanged",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4038,7 +4038,7 @@
     "out.dedup": {
       "feature": "tokens",
       "title": "a repeat of the same output says so instead of printing it again",
-      "status": "built",
+      "status": "proven",
       "spec": "the same label and the same redacted output as an earlier run prints one line naming that run, plus its last lines",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4066,7 +4066,7 @@
     "out.read": {
       "feature": "tokens",
       "title": "gate out reads a saved copy by id",
-      "status": "built",
+      "status": "proven",
       "spec": "gate out <id> prints the saved copy shortened, gate out <id> grep <re> the matching lines with numbers, gate out <id> slice a:b those lines; an unknown id is refused",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4100,7 +4100,7 @@
     "out.prune": {
       "feature": "tokens",
       "title": "the output store stays under its size cap",
-      "status": "built",
+      "status": "proven",
       "spec": "over 200 MB (outMaxMB) the oldest saved copies are deleted at gate done, gate hub and gate out prune, never inside a hook",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4128,7 +4128,7 @@
     "out.run": {
       "feature": "tokens",
       "title": "gate run runs a command and keeps its exit code",
-      "status": "built",
+      "status": "proven",
       "spec": "gate run [--label L] -- <cmd> runs the command, squeezes its output and exits with the command's own code; --ps <base64> runs a PowerShell command the same way",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4156,7 +4156,7 @@
     "tok.engine": {
       "feature": "tokens",
       "title": "token rules can rewrite a call, with parameters and profile defaults",
-      "status": "built",
+      "status": "proven",
       "spec": "actions gain rewrite (only for rules that have a fix); token rules default to rewrite, tokens.web and tokens.agents to off, ci turns tokens off, observe logs; a rule object can set its params (gate rule <id> <action> key=value)",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4190,7 +4190,7 @@
     "tok.shell": {
       "feature": "tokens",
       "title": "heavy shell commands are wrapped so their output is squeezed",
-      "status": "built",
+      "status": "proven",
       "spec": "tests, builds, installs, git diff/log/show, logcat, gh api and curl are rewritten to pipe through gate squeeze with the exit code kept; never structured output (--json, --porcelain, jq) or a command already cut by head, tail, grep, wc, a file or a squeezer",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4224,7 +4224,7 @@
     "tok.read": {
       "feature": "tokens",
       "title": "a large file read gets an outline or a slice instead of the whole file",
-      "status": "built",
+      "status": "proven",
       "spec": "a Read with no offset or limit of a file over fileTokensOver: code is refused once per session with an outline; logs get their last lines, lockfiles, minified and data files their first lines; cat of such a file is swapped for head or tail",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4275,7 +4275,7 @@
     "tok.outline": {
       "feature": "tokens",
       "title": "outline lists top-level symbols with line ranges",
-      "status": "built",
+      "status": "proven",
       "spec": "regex only, stops at 20 ms or 80 symbols, falls back to a line count",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4303,7 +4303,7 @@
     "tok.browser": {
       "feature": "tokens",
       "title": "browser page reads and screenshots are clamped",
-      "status": "built",
+      "status": "proven",
       "spec": "get_page_text and read_page calls get max_chars at most maxChars (4000); screenshot and zoom calls get scale at most maxScale (0.5), inside a browser batch too",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4331,7 +4331,7 @@
     "tok.image": {
       "feature": "tokens",
       "title": "an oversized image read is refused with its size",
-      "status": "built",
+      "status": "proven",
       "spec": "PNG, JPEG, GIF and WebP widths are read from the file header; over maxWidth (1600) the Read is refused with a hint to make a smaller copy",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4359,7 +4359,7 @@
     "tok.webagents": {
       "feature": "tokens",
       "title": "web fetches and subagents can be steered, off by default",
-      "status": "built",
+      "status": "proven",
       "spec": "tokens.web (WebFetch, WebSearch) points to curl | gate squeeze, tokens.agents (Agent, Task) asks for the work in this session; both are off unless turned on",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4387,7 +4387,7 @@
     "tok.hook": {
       "feature": "tokens",
       "title": "gate hook tokens fixes or refuses a call and names the rule",
-      "status": "built",
+      "status": "proven",
       "spec": "rewrites return updatedInput with no permission decision (the user's permission rules still apply) and a note naming the rule and the command to change it; refusals exit 2 with the same; install registers it for the tools it handles",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4421,7 +4421,7 @@
     "runs.log": {
       "feature": "tokens",
       "title": "every token rule decision is logged per session",
-      "status": "built",
+      "status": "proven",
       "spec": "runs/<session>.jsonl under ~/.claude/gate holds rule, action, tool, tokens before and after",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4449,7 +4449,7 @@
     "learn.report": {
       "feature": "tokens",
       "title": "gate learn reports what watch mode saw and recommends a profile",
-      "status": "built",
+      "status": "proven",
       "spec": "counts observed hits and tokens that rules would have saved per rule; under 5 sessions it says how many more; then recommends token fixes on (solo) or light",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4483,7 +4483,7 @@
     "stats.report": {
       "feature": "tokens",
       "title": "gate stats shows savings and friction",
-      "status": "built",
+      "status": "proven",
       "spec": "tokens saved per rule, rewrites, refusals, refusals repeated for the same target in a session (not recovered), and a Task Friction Index: sessions with an unrecovered refusal over sessions with a token rule hit",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4511,7 +4511,7 @@
     "bench.set": {
       "feature": "tokens",
       "title": "a fixed benchmark shows the token rules save at least 25% and lose no errors",
-      "status": "built",
+      "status": "proven",
       "spec": "bench/cases hold recorded tool calls and outputs; bench/run.mjs replays them with and without the rules",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4539,7 +4539,7 @@
     "setup.wizard": {
       "feature": "tokens",
       "title": "gate install asks a few questions, or takes flags",
-      "status": "built",
+      "status": "proven",
       "spec": "who you are (solo, team, admin), stack, daily budget, token rules on or watch; flags --profile --budget day=2M --tokens on|watch --stack --yes skip them; with no terminal the defaults are used; answers go to the user layer (admin: managed)",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4579,7 +4579,7 @@
     "setup.rerun": {
       "feature": "tokens",
       "title": "gate setup changes the answers later",
-      "status": "built",
+      "status": "proven",
       "spec": "the same questions and flags as install, without copying files or touching hooks",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4607,7 +4607,7 @@
     "status.view": {
       "feature": "tokens",
       "title": "gate status shows profile, token rules, budget and savings on one screen",
-      "status": "built",
+      "status": "proven",
       "spec": "adds the profile, each token rule's action and layer, the daily budget, and today's runs and tokens saved",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4635,7 +4635,7 @@
     "spend.log": {
       "feature": "budgets",
       "title": "every turn's spend is logged with its model, agent and price",
-      "status": "built",
+      "status": "proven",
       "spec": "the Stop hook appends a row to ~/.claude/gate/spend.jsonl (project, session, model, agent, tokens, cost, usd from the price table); a SubagentStop hook logs a subagent's own transcript under its agent type; rows older than 40 days go at gate done",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4669,7 +4669,7 @@
     "budget.set": {
       "feature": "budgets",
       "title": "gate budget set writes a budget in tokens or dollars for any scope",
-      "status": "built",
+      "status": "proven",
       "spec": "gate budget set <day|week|session|project|context|model:<id>|agent:<name>> <2M|300k|$5|70%> [warn=50,80] [stop=150%] [layer=user|repo|local]; gate budget show lists each budget with its spend; a bad scope or amount is refused",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4703,7 +4703,7 @@
     "spend.gate": {
       "feature": "budgets",
       "title": "budgets warn at their marks and stop calls at the stop mark",
-      "status": "built",
+      "status": "proven",
       "spec": "on each edit and shell call the day, week, session and project spend (logged plus this turn) is compared with each budget: one note per mark crossed, and past stop% a refusal (rule spend: light warns, ci off); read-only commands and gate itself still pass; GATE_OK=\"spend: why\" lifts it once",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4737,7 +4737,7 @@
     "budget.context": {
       "feature": "budgets",
       "title": "a context budget in percent suggests a fresh session",
-      "status": "built",
+      "status": "proven",
       "spec": "budgets.context N% of the window (budgets.window, 200k by default): past it the context rule notes once per 25k that a fresh session is due, with the handoff written first",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4765,7 +4765,7 @@
     "managed.floor": {
       "feature": "budgets",
       "title": "the managed layer is a floor the other layers cannot loosen",
-      "status": "built",
+      "status": "proven",
       "spec": "a rule in the managed layer cannot be set weaker (off < observe < warn < rewrite < block), its profile cannot be swapped for a looser one, and its budgets cannot be raised; each override is undone and listed by gate status and gate rules",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4799,7 +4799,7 @@
     "import.guard": {
       "feature": "budgets",
       "title": "gate import guard maps a Claude Guard config to gate rules",
-      "status": "built",
+      "status": "proven",
       "spec": "reads .claude/guard.json and the CLAUDE_*_GUARD=off switches: token off turns tokens.* off, bigFileLines sets tokens.read.size fileTokensOver, project blocks become repo rules, handoff off turns commit.handoff off; prints what it maps and what it cannot; --write merges into .claude/gate.json",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4833,7 +4833,7 @@
     "budget.agents": {
       "feature": "budgets",
       "title": "each agent and model gets its own token and dollar cap",
-      "status": "built",
+      "status": "proven",
       "spec": "budgets.agents.<name> and budgets.models.<id> hold day, week, tokens or usd caps; spend for an agent counts only its rows (GATE_AGENT, the hook's agent_type, else main); gate budget show breaks spend down per agent and model",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4867,7 +4867,7 @@
     "handoff.done": {
       "feature": "lifecycle",
       "title": "gate done drafts the handoff line from the summary",
-      "status": "built",
+      "status": "proven",
       "spec": "gate done appends one dated line to the handoff file (adapter handoff, else docs/HANDOFF.md when it exists) built from the What parts of the task summary; the same task on the same day is not added twice",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4901,7 +4901,7 @@
     "docs.services": {
       "feature": "lifecycle",
       "title": "a command using an unlisted external service is flagged",
-      "status": "built",
+      "status": "proven",
       "spec": "rule docs.services (warn by default): a shell call that runs a known service CLI (gh, vercel, firebase, eas, supabase, aws, gcloud, stripe and others) when the services doc (adapter services, else docs/SERVICES.md or docs/TOOLS_AND_SERVICES.md) does not name it gets a note to add a row",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4935,7 +4935,7 @@
     "build.paid": {
       "feature": "lifecycle",
       "title": "paid builds are refused until a local check is named",
-      "status": "built",
+      "status": "proven",
       "spec": "rule build.paid (block by default): eas build, gh workflow run, gh run rerun, gcloud builds submit and Codemagic build API calls spend paid minutes; refused unless GATE_OK=\"build: <what was checked>\" names what was checked locally (logged); eas build --local and listing commands pass",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4969,7 +4969,7 @@
     "routine.add": {
       "feature": "lifecycle",
       "title": "gate routine add stores a scheduled check",
-      "status": "built",
+      "status": "proven",
       "spec": "gate routine add <name> \"<cmd>\" every=hour|day|week [at=HH:MM] [day=mon..sun] writes docs/gate/routines.json; gate routine list shows them and gate routine rm <name> removes one; a bad name, interval or time is refused",
       "actor": "Developer",
       "workspace": "terminal",
@@ -5003,7 +5003,7 @@
     "routine.export": {
       "feature": "lifecycle",
       "title": "routines become cron, Task Scheduler or Actions schedule entries",
-      "status": "built",
+      "status": "proven",
       "spec": "gate routine export cron|windows|actions prints crontab lines, schtasks commands or a GitHub Actions workflow with one schedule per routine; --write writes .github/workflows/gate-routines.yml for actions only (no daemon; system schedulers are left to the user)",
       "actor": "Developer",
       "workspace": "terminal",
@@ -5031,7 +5031,7 @@
     "approve.human": {
       "feature": "lifecycle",
       "title": "approve criteria are signed by a human at a terminal",
-      "status": "built",
+      "status": "proven",
       "spec": "kind approve criteria use test=approve:<role>::<name>; gate approve <fn> [cN] by=<name> records a signed fact on the current code hash, refused without a terminal (an agent shell has none) or before built; the function is proven when every criterion has proof; gate ci keeps approvals",
       "actor": "Developer",
       "workspace": "terminal",
@@ -5065,7 +5065,7 @@
     "group.goal": {
       "feature": "lifecycle",
       "title": "a goal on a group is shown in every task brief",
-      "status": "built",
+      "status": "proven",
       "spec": "gate goal <group> \"<text>\" stores the goal on the group (8+ characters); gate next and gate start print goal: <text> for any task in that group",
       "actor": "Developer",
       "workspace": "terminal",
@@ -5093,7 +5093,7 @@
     "agent.input": {
       "feature": "agents",
       "title": "an agent hook call is read into one shape",
-      "status": "built",
+      "status": "proven",
       "spec": "the adapter layer turns a Gemini CLI, Codex or Antigravity hook call into the one shape the gate checks read: the shell command or the files being written, the working folder, and the session id; a tool gate does not check gives nothing",
       "actor": "Developer",
       "workspace": "terminal",
@@ -5133,7 +5133,7 @@
     "agent.output": {
       "feature": "agents",
       "title": "a gate answer is written the way each agent expects",
-      "status": "built",
+      "status": "proven",
       "spec": "a refusal, a note, a stop and a session brief are written back in each agent's own form: exit 2 with the reason for Gemini CLI and Codex; JSON with decision deny or allow for Antigravity; a retry or continue decision at the end of a turn; the brief as the agent's start-of-session context",
       "actor": "Developer",
       "workspace": "terminal",
@@ -5173,7 +5173,7 @@
     "agent.hook": {
       "feature": "agents",
       "title": "gate checks run unchanged under another agent",
-      "status": "built",
+      "status": "proven",
       "spec": "gate hook <event> --agent=<gemini|codex|antigravity> reads that agent's input, runs the same edit, shell, stop and session checks as for Claude Code, and answers in that agent's form",
       "actor": "Developer",
       "workspace": "terminal",
@@ -5207,7 +5207,7 @@
     "agent.install": {
       "feature": "agents",
       "title": "gate install --agent writes hooks into the other agent",
-      "status": "built",
+      "status": "proven",
       "spec": "gate install --agent=gemini|codex|antigravity (comma list or all) writes the gate hooks into that agent's own user hook file (~/.gemini/settings.json, ~/.codex/hooks.json, ~/.gemini/config/hooks.json) with a backup, keeping its other hooks; a rerun replaces the gate entries instead of adding more; gate agents lists each agent and whether it is hooked",
       "actor": "Developer",
       "workspace": "terminal",
@@ -5241,7 +5241,7 @@
     "git.hooks": {
       "feature": "agents",
       "title": "git hooks catch commits from agents without hooks",
-      "status": "built",
+      "status": "proven",
       "spec": "gate githooks writes pre-commit and pre-push hooks (into core.hooksPath when set) that run the same commit and push checks as the shell gate, so any agent or person committing in the repo is gated; GATE_OK in the environment is the excuse; a hook file gate did not write is left alone and named",
       "actor": "Developer",
       "workspace": "terminal",
@@ -5275,7 +5275,7 @@
     "review.ledger": {
       "feature": "consent",
       "title": "push review survives the review-record commit",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5308,7 +5308,7 @@
     "excuse.evidence": {
       "feature": "consent",
       "title": "an agent excuse needs evidence or is pushed back",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5347,7 +5347,7 @@
     "excuse.mode": {
       "feature": "consent",
       "title": "setup chooses who may lift a gate",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5381,7 +5381,7 @@
     "excuse.notice": {
       "feature": "consent",
       "title": "agent excuses shown to the owner next session",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5408,7 +5408,7 @@
     "excuse.grant": {
       "feature": "consent",
       "title": "gate allow: owner grant an agent cannot forge",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5447,7 +5447,7 @@
     "gate.selfguard": {
       "feature": "consent",
       "title": "agents cannot edit or remove gate itself",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5487,7 +5487,7 @@
     "budget.closing": {
       "feature": "budgets",
       "title": "past the hard stop, gate budget and gate done pass with quoted reasons and output pipes",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5526,7 +5526,7 @@
     "prove.merge": {
       "feature": "budgets",
       "title": "gate prove keeps registry changes made while it ran",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5553,7 +5553,7 @@
     "refusal.label": {
       "feature": "refusal",
       "title": "every refusal names the rule that refused, why, and how it may be lifted",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5592,7 +5592,7 @@
     "excuse.proof": {
       "feature": "refusal",
       "title": "an agent excuse carries proofs the gate validates itself",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5649,7 +5649,7 @@
     "pack.deps": {
       "feature": "refusal",
       "title": "a dependency audit is skipped only when the gate verifies there are no dependencies",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5684,7 +5684,7 @@
     "deploy.detect": {
       "feature": "refusal",
       "title": "a deploy is the command run, not text that mentions one",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5717,7 +5717,7 @@
     "deploy.clear": {
       "feature": "deployclear",
       "title": "clear a deploy mark only when the recorded command is not a deploy",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5768,7 +5768,7 @@
     "json.bom": {
       "feature": "deployclear",
       "title": "gate reads JSON files saved with a byte-order mark",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5795,7 +5795,7 @@
     "repo.one": {
       "feature": "onerepo",
       "title": "one gate serves one repo: paths outside the repo are refused",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5834,7 +5834,7 @@
     "task.drop": {
       "feature": "onerepo",
       "title": "gate drop retires a task that never shipped",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5873,7 +5873,7 @@
     "media.claims": {
       "feature": "media",
       "title": "every claim in the video cites a proven function",
-      "status": "built",
+      "status": "proven",
       "criteria": [
         {
           "id": "c1",
@@ -5916,7 +5916,7 @@
     "names.check": {
       "feature": "principles",
       "title": "new code uses the project's agreed words",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -5962,7 +5962,7 @@
     "simple.check": {
       "feature": "principles",
       "title": "new code does not repeat code that exists",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6002,7 +6002,7 @@
     "plan.questions": {
       "feature": "principles",
       "title": "a task starts with its questions answered",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6042,7 +6042,7 @@
     "plan.size": {
       "feature": "principles",
       "title": "a big task is split before it starts",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6076,7 +6076,7 @@
     "proof.screen": {
       "feature": "principles",
       "title": "what people use is proven on a screen",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6116,7 +6116,7 @@
     "proof.expected": {
       "feature": "principles",
       "title": "a money test says where its expected figure comes from",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6150,7 +6150,7 @@
     "close.design": {
       "feature": "principles",
       "title": "closing a task records its design check",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6341,7 +6341,7 @@
     "repeat.rule": {
       "feature": "principles",
       "title": "a money function without a send-it-twice test is reported",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6394,7 +6394,7 @@
     "outage.rule": {
       "feature": "principles",
       "title": "a function that calls an outside service without an outage test is reported",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6440,7 +6440,7 @@
     "timeout.check": {
       "feature": "principles",
       "title": "a new outside call without a time limit is reported",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6500,7 +6500,7 @@
     "rollback.rule": {
       "feature": "principles",
       "title": "a deploy with no tried way back is reported",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6560,7 +6560,7 @@
     "checks.rule": {
       "feature": "principles",
       "title": "a deploy with fewer than two production checks is reported",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6599,7 +6599,7 @@
     "speed.check": {
       "feature": "principles",
       "title": "requests are judged by their slowest 5%",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6652,7 +6652,7 @@
     "copies.renamed": {
       "feature": "principles",
       "title": "a copy is a copy even when its variables are renamed",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6707,7 +6707,7 @@
     "names.usual": {
       "feature": "principles",
       "title": "one thing keeps one name",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6788,7 +6788,7 @@
     "complex.check": {
       "feature": "principles",
       "title": "logic that is longer or deeper than it needs to be is reported",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6836,7 +6836,7 @@
     "extra.check": {
       "feature": "principles",
       "title": "code nothing uses is reported",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6890,7 +6890,7 @@
     "reuse.first": {
       "feature": "principles",
       "title": "existing code is looked for before new code is written",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6936,7 +6936,7 @@
     "tidy.report": {
       "feature": "principles",
       "title": "an existing project learns what to clean up",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6989,7 +6989,7 @@
     "tidy.fix": {
       "feature": "principles",
       "title": "the safe part of the clean-up is done for you",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -7044,7 +7044,7 @@
     "names.clear": {
       "feature": "principles",
       "title": "every new name says what it holds",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -7100,7 +7100,7 @@
     "names.ask": {
       "feature": "principles",
       "title": "a new name that looks like an existing one is questioned",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -7150,7 +7150,7 @@
     "styles.check": {
       "feature": "principles",
       "title": "style names are clear and nothing is styled twice",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -7216,7 +7216,7 @@
     "comments.check": {
       "feature": "principles",
       "title": "new code says in one short line what it does",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -7275,7 +7275,7 @@
     "documented.check": {
       "feature": "principles",
       "title": "a commit is refused when a document leaves out something the project has",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -7356,7 +7356,7 @@
     "checks.true": {
       "feature": "principles",
       "title": "the checks say only what is true, and miss less",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -7470,7 +7470,7 @@
     "commands.clear": {
       "feature": "principles",
       "title": "the commands answer what was asked",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -7531,7 +7531,7 @@
     "logs.long": {
       "feature": "principles",
       "title": "a session log of any size can be read",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -7576,7 +7576,7 @@
     "hook.errors": {
       "feature": "principles",
       "title": "an error inside gate never lets a call through unchecked",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -7628,7 +7628,7 @@
     "folders.enforce": {
       "feature": "folders",
       "title": "Enforce clean folder layout and justify new folders",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7662,7 +7662,7 @@
     "folders.files": {
       "feature": "folders",
       "title": "Block duplicate-responsibility source files",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7696,7 +7696,7 @@
     "lifecycle.services": {
       "feature": "lifecycle",
       "title": "Enforce services doc on manifests, stop handoff, and cross-project catalog",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7730,7 +7730,7 @@
     "lifecycle.author": {
       "feature": "lifecycle",
       "title": "Enforce single commit author and block Co-Authored-By trailers",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7764,7 +7764,7 @@
     "tokens.guard": {
       "feature": "tokens",
       "title": "Consolidate token-guard rules and built-in docsec",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7799,7 +7799,7 @@
     "tokens.graphify": {
       "feature": "tokens",
       "title": "Enforce mandatory Graphify resource search",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7833,7 +7833,7 @@
     "ponytail.ladder": {
       "feature": "ponytail",
       "title": "Integrate Ponytail lazy-senior-dev discipline and levels",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7861,7 +7861,7 @@
     "ponytail.deps": {
       "feature": "ponytail",
       "title": "Block speculative new dependencies without justification",
-      "status": "built",
+      "status": "proven",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",

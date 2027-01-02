@@ -186,3 +186,4 @@ for 0.8.4 is in this tree and goes out with 0.9.0.
 - 2027-01-02 ponytail-mode: Integrated Ponytail lazy-senior-dev discipline (lite, full, ultra) into mettlegate; Added speculative dependency guard (edit.deps, commit.deps, gate dep approve)
 - 2027-01-02 adhoc: Kept docs.services default at warn and preserved gate init compatibility while commit.services and stop.services block
 - 2027-01-02 enforce-test-first: Enforced test.first as blocking by default in solo profile (while keeping warn in light)
+- 2027-01-02 release-0.27.0: Bumped mettlegate to 0.27.0, updated README.md and schema, running full proof suite for GitHub push and npm publish
