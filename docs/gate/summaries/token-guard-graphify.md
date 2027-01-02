@@ -1,0 +1,2 @@
+1. What: Consolidated token-guard rules and gate docsec into mettlegate. Why: Replace standalone token-guard hooks with one framework. Where: docsec.mjs, tokens.mjs, gate.mjs. How: Blocks long markdown reads, binary docs, phone screenshots, browser call caps, and unchecked new sessions.
+2. What: Made Graphify a mandatory first-class resource search gate. Why: Keep codebase and resource searches cheap. Where: tokens.mjs, gate.mjs. How: Enforces a 30-minute graphify query recency check before recursive grep, Grep, or whole source reads when graphify-out/graph.json exists.

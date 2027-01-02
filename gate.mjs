@@ -101,6 +101,9 @@ import * as TF from './testfirst.mjs';
 import * as C from './closing.mjs';
 import * as O from './outside.mjs';
 import * as Release from './release.mjs';
+import * as Folders from './folders.mjs';
+import * as Ponytail from './ponytail.mjs';
+import { searchDocSections } from './docsec.mjs';
 import { documentProblem, settingProblem } from './documented.mjs';
 export { namesLeftOut } from './documented.mjs';
 
@@ -1337,15 +1340,25 @@ export const TOKEN_RULES = [
   ['tokens.image.size', 'an image over 1600 px wide is refused with its size'],
   ['tokens.browser.read', 'browser page text and page trees are capped at 4000 characters'],
   ['tokens.browser.shot', 'browser screenshots are taken at scale 0.5 or less'],
+  ['tokens.browser.cap', 'interactive browser calls are capped per session so multi-step flows are scripted'],
+  ['tokens.doc.sections', 'markdown docs over 120 lines are read by section (gate docsec) instead of whole'],
+  ['tokens.binary.read', 'binary documents and large HTML files are compressed or extracted instead of dumped raw'],
+  ['tokens.phone.shot', 'phone screenshots and screen recordings need SCREENSHOT_OK'],
+  ['tokens.session.reuse', 'check linked sessions (list_sessions) before starting a new session'],
+  ['tokens.graphify', 'when graphify-out/graph.json exists, query graphify before recursive grep or whole source reads'],
   ['tokens.web', 'WebFetch and WebSearch point to curl | gate squeeze (off by default)'],
   ['tokens.agents', 'subagents are refused: do the work in this session (off by default)'],
 ];
 // rules whose fix changes the call; the others can only warn or refuse
 export const REWRITABLE = new Set(['tokens.shell.heavy', 'tokens.read.size', 'tokens.browser.read', 'tokens.browser.shot']);
 export const TOKEN_DEFAULTS = { 'tokens.shell.heavy': 'rewrite', 'tokens.read.size': 'rewrite', 'tokens.image.size': 'block',
-  'tokens.browser.read': 'rewrite', 'tokens.browser.shot': 'rewrite', 'tokens.web': 'off', 'tokens.agents': 'off' };
+  'tokens.browser.read': 'rewrite', 'tokens.browser.shot': 'rewrite', 'tokens.browser.cap': 'block',
+  'tokens.doc.sections': 'block', 'tokens.binary.read': 'block', 'tokens.phone.shot': 'block',
+  'tokens.session.reuse': 'block', 'tokens.graphify': 'block', 'tokens.web': 'off', 'tokens.agents': 'off' };
 export const TOKEN_PARAMS = { 'tokens.shell.heavy': { budget: 2000 }, 'tokens.read.size': { fileTokensOver: 20000, sliceLines: 400 },
-  'tokens.image.size': { maxWidth: 1600 }, 'tokens.browser.read': { maxChars: 4000 }, 'tokens.browser.shot': { maxScale: 0.5 } };
+  'tokens.image.size': { maxWidth: 1600 }, 'tokens.browser.read': { maxChars: 4000 }, 'tokens.browser.shot': { maxScale: 0.5 },
+  'tokens.browser.cap': { maxCalls: 30 }, 'tokens.doc.sections': { maxLines: 120 }, 'tokens.binary.read': { maxHtmlLines: 200 },
+  'tokens.graphify': { recencyMinutes: 30 } };
 export function paramsProblem(id, params) {
   if (params === undefined) return null;
   if (!params || typeof params !== 'object' || Array.isArray(params)) return 'params is an object';
@@ -1369,8 +1382,18 @@ export const RULES = [
   ['edit.spec', 'the open task\'s functions are specced before code'], ['edit.study', 'a task is studied before its first code edit'],
   ['study.reuse', 'a study says what the task reuses'], ['edit.design', 'screens come after design'], ['commit.secrets', 'no secrets in a commit (SECURITY_OK only)'],
   ['commit.handoff', 'a commit updates the handoff file'],
+  ['commit.services', 'a commit changing manifests or service configs updates the services doc'],
+  ['commit.author', 'commits stay under the configured owner with no Co-Authored-By trailers'],
+  ['stop.handoff', 'ending a turn after code edits updates the handoff file'],
+  ['stop.services', 'ending a turn after manifest changes updates the services doc'],
   ['edit.names', 'every new name says what it holds, and one like an existing name is questioned (gate name)'],
   ['commit.names', 'the same check on every name a commit brings in, however it was written'],
+  ['edit.folders', 'every new folder is justified against existing folders or the stack layout (gate folder approve)'],
+  ['commit.folders', 'the same folder check on every new directory a commit brings in'],
+  ['edit.files', 'no second source file is created for a responsibility an existing file already handles'],
+  ['commit.files', 'the same duplicate-responsibility file check on every new file a commit brings in'],
+  ['edit.deps', 'a new dependency is justified against stdlib and existing code (gate dep approve)'],
+  ['commit.deps', 'the same dependency check on every new dependency a commit brings in'],
   ['edit.styles', 'style code has clear names, and styles nothing that is styled already'],
   ['commit.styles', 'the same check on every style a commit brings in'],
   ['edit.comments', 'new files, types and longer functions carry one short comment'],
@@ -1413,10 +1436,10 @@ export const PROFILES = {
   team: { about: 'solo plus team mode: protected branches, claims, shared spend', rules: {}, team: true },
   strict: { about: 'solo, and GATE_OK must name the rule it lifts', rules: {}, namedExcuse: true },
   light: { about: 'proof, secrets and security block; workflow gates only warn',
-    rules: { 'edit.names': 'warn', 'commit.names': 'warn', 'edit.styles': 'warn', 'commit.styles': 'warn',
+    rules: { 'edit.names': 'warn', 'commit.names': 'warn', 'edit.folders': 'warn', 'commit.folders': 'warn', 'edit.files': 'warn', 'commit.files': 'warn', 'edit.deps': 'warn', 'commit.deps': 'warn', 'edit.styles': 'warn', 'commit.styles': 'warn',
       'edit.comments': 'warn', 'commit.comments': 'warn',
       'edit.task': 'warn', 'edit.stale': 'warn', 'edit.spec': 'warn', 'edit.study': 'warn', 'edit.design': 'warn',
-      'commit.handoff': 'warn', 'commit.documented': 'warn', 'commit.study': 'warn',
+      'commit.handoff': 'warn', 'commit.services': 'warn', 'commit.author': 'warn', 'docs.services': 'warn', 'commit.documented': 'warn', 'commit.study': 'warn',
       'push.review': 'warn', 'ship.standards': 'warn', 'stop.*': 'warn', spend: 'warn' } },
   ci: { about: 'no edit or stop gates (no agent at the keyboard); commit, push and deploy gates block', rules: { 'edit.*': 'off', 'stop.*': 'off', budget: 'off', spend: 'off', 'tokens.*': 'off' } },
   observe: { about: 'nothing blocks except secrets; every gate logs what it would have done', rules: { '*': 'observe', 'commit.secrets': 'block' } },
@@ -1600,7 +1623,7 @@ export function addonProblems(ctx) {
 export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'bases', 'override', 'registry', 'evidence', 'excuses',
   'excuseMode', 'deployMatch', 'scanOnCommit', 'screenCode', 'screenTests',
   'study', 'review', 'staleTask', 'actors', 'audit', 'defaultBranch', 'designDoc', 'documented',
-  'glossary', 'handoff', 'handoffDays', 'services', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch', 'rollback', 'speed',
+  'glossary', 'handoff', 'handoffDays', 'services', 'author', 'layout', 'ponytail', 'hub', 'preflight', 'protect', 'standards', 'team', 'traps', 'watch', 'rollback', 'speed',
   'budgets', 'prices', 'stack', 'outMaxMB'];
 export const SCHEMA_URL = 'https://unpkg.com/mettlegate/schema/gate.schema.json';
 // a command writes one layer's own file, read fresh, so values from other layers never leak into it
@@ -1669,6 +1692,18 @@ export function preEdit(ctx, input) {
   const file = input.tool_input?.file_path || input.tool_input?.notebook_path; if (!file) return null;
   const rel = norm(relative(ctx.R, resolve(input.cwd || ctx.R, file))); if (rel.startsWith('..')) return null;
   const limit = limitGate(ctx, input, rel); if (limit) return limit;
+  const folderRefusal = rule(ctx, 'edit.folders', Folders.folderProblem(ctx.R, rel, ctx.adapter, ctx.packs)); if (folderRefusal) return folderRefusal;
+  const fileRefusal = rule(ctx, 'edit.files', Folders.duplicateFileProblem(ctx.R, rel, nameAnswers(ctx))); if (fileRefusal) return fileRefusal;
+  if (/(^|\/)(package\.json|requirements[^/]*\.txt)$/i.test(rel)) {
+    const absPath = join(ctx.R, rel);
+    const beforeManifest = existsSync(absPath) ? readFileSync(absPath, 'utf8') : '';
+    const afterManifest = input.tool_input?.content !== undefined ? String(input.tool_input.content)
+      : input.tool_input?.old_string !== undefined ? beforeManifest.replace(String(input.tool_input.old_string), String(input.tool_input.new_string ?? '')) : '';
+    const activeTask = ctx.state.active?.id && ctx.state.active.id !== 'adhoc' ? groupOf(ctx.reg, ctx.state.active.id)?.t : null;
+    const studyNote = activeTask?.study ? `${activeTask.study.notes || ''} ${activeTask.study.reuse || ''}` : '';
+    const depRefusal = rule(ctx, 'edit.deps', afterManifest ? Ponytail.dependencyProblem(ctx.R, rel, beforeManifest, afterManifest, studyNote, ctx.adapter) : null);
+    if (depRefusal) return depRefusal;
+  }
   // a style file needs no task of its own, but its names and rules are checked
   if (!isAppCode(ctx)(rel)) return styleGate(ctx, input, rel) || commentGate(ctx, input, rel);
   const a = ctx.state.active;
@@ -1768,8 +1803,15 @@ export function preBash(ctx, input) {
   const rb = repoRules(ctx, 'Bash', cmd); if (rb) return rb; // GATE_OK does not lift the budget; only gate budget why= does
   // v0.13.0: a paid build names what was checked locally (only GATE_OK="build: ..." lifts it); an unlisted service is noted
   { const pb = L.paidBuild(cmd); if (pb) { if (named?.id === 'build.paid') excuse(ctx, 'gate', ok[1], cmd, ['build.paid']); else { const r = rule(ctx, 'build.paid', L.paidBuildMsg(pb)); if (r) return r; } } }
-  rule(ctx, 'docs.services', L.servicesProblem(ctx.R, ctx.adapter, cmd));
+  { const serviceRefusal = rule(ctx, 'docs.services', L.servicesProblem(ctx.R, ctx.adapter, cmd)); if (serviceRefusal) return serviceRefusal; }
   for (const f of shellWrites(cmd)) { const why = preEdit(ctx, { ...input, tool_input: { file_path: f } }); if (why) return why + ' (written through the shell)'; }
+  for (const target of Folders.mkdirTargets(cmd)) {
+    const relFolder = norm(relative(ctx.R, resolve(input.cwd || ctx.R, target)));
+    if (!relFolder.startsWith('..')) {
+      const why = rule(ctx, 'edit.folders', Folders.folderProblem(ctx.R, `${relFolder}/.keep`, ctx.adapter, ctx.packs));
+      if (why) return why + ' (mkdir in shell)';
+    }
+  }
   if (!commit && !push && !deploy) return null;
   // security is excused only by SECURITY_OK, never by GATE_OK
   const secOk = /\bSECURITY_OK=("[^"]{8,}"|'[^']{8,}')/.exec(cmd); if (secOk) excuse(ctx, 'security', secOk[1], cmd);
@@ -1800,7 +1842,32 @@ export function preBash(ctx, input) {
   const commitsAll = /\bcommit\b[^|;&\n]*\s-(a\w*|-all)\b/.test(cmd);
   if (commit) { const h = handoffProblem(ctx, commitsAll); if (h) p.push(...keep('commit.handoff', [h])); }
   if (commit) {
+    const stagedList = gitOut(ctx.R, 'diff', commitsAll ? 'HEAD' : '--cached', '--name-only').split('\n').map((line) => line.trim()).filter(Boolean);
+    const serviceMiss = L.manifestServicesProblem(ctx.R, ctx.adapter, stagedList);
+    if (serviceMiss) p.push(...keep('commit.services', [serviceMiss]));
+    const authorMiss = L.authorProblem(cmd, ctx.adapter.author, gitOut(ctx.R, 'config', 'user.name'));
+    if (authorMiss) p.push(...keep('commit.author', [authorMiss]));
+  }
+  if (commit) {
     p.push(...keep('commit.names', readOrSay(() => nameProblems(ctx, commitsAll))));
+    p.push(...keep('commit.folders', readOrSay(() => {
+      const added = gitOut(ctx.R, 'diff', '--cached', '--name-only', '--diff-filter=A').split('\n').map((line) => line.trim()).filter(Boolean);
+      return [...new Set(added.map((filePath) => Folders.folderProblem(ctx.R, filePath, ctx.adapter, ctx.packs)).filter(Boolean))];
+    })));
+    p.push(...keep('commit.files', readOrSay(() => {
+      const added = gitOut(ctx.R, 'diff', '--cached', '--name-only', '--diff-filter=A').split('\n').map((line) => line.trim()).filter(Boolean);
+      return added.map((filePath) => Folders.duplicateFileProblem(ctx.R, filePath, nameAnswers(ctx))).filter(Boolean);
+    })));
+    p.push(...keep('commit.deps', readOrSay(() => {
+      const changed = gitOut(ctx.R, 'diff', commitsAll ? 'HEAD' : '--cached', '--name-only').split('\n').map((line) => line.trim()).filter(Boolean);
+      const activeTask = ctx.state.active?.id && ctx.state.active.id !== 'adhoc' ? groupOf(ctx.reg, ctx.state.active.id)?.t : null;
+      const studyNote = activeTask?.study ? `${activeTask.study.notes || ''} ${activeTask.study.reuse || ''}` : '';
+      return changed.filter((filePath) => /(^|\/)(package\.json|requirements[^/]*\.txt)$/i.test(filePath)).map((filePath) => {
+        const beforeText = gitOut(ctx.R, 'show', `HEAD:${filePath}`);
+        const afterText = commitsAll ? (existsSync(join(ctx.R, filePath)) ? readFileSync(join(ctx.R, filePath), 'utf8') : '') : gitOut(ctx.R, 'show', `:${filePath}`);
+        return Ponytail.dependencyProblem(ctx.R, filePath, beforeText, afterText, studyNote, ctx.adapter);
+      }).filter(Boolean);
+    })));
     p.push(...keep('commit.styles', readOrSay(() => styleProblems(ctx, commitsAll))));
     p.push(...keep('commit.comments', readOrSay(() => commentProblems(ctx, commitsAll))));
     p.push(...keep('commit.simple', readOrSay(() => simpleProblems(ctx, commitsAll))));
@@ -1859,6 +1926,16 @@ export function stopHook(ctx, input) {
     const fin = a && a.id !== 'adhoc' && tasks(ctx.reg).find((x) => x.t.id === a.id)?.t.functions;
     if (fin?.length && fin.every((n) => /^(proven|shipped)$/.test(ctx.reg.functions[n]?.status || '')) && !s.asked['close:' + a.id]) { s.asked['close:' + a.id] = true;
       say('stop.close', `Task ${a.id}: all its functions are proven. Close it now: write ${relative(ctx.R, summaryPath(ctx, a)).replace(/\\/g, '/')}, then gate done (a push is refused while a task is open).`); }
+    const dirtyFiles = gitOut(ctx.R, 'status', '--porcelain').split('\n').map((line) => line.slice(3).trim()).filter(Boolean);
+    const stopServiceKey = 'services:' + dirtyFiles.filter((filePath) => /package\.json|pyproject\.toml|requirements|firebase|wrangler|vercel|workflows/i.test(filePath)).join(',');
+    const stopServiceProblem = L.manifestServicesProblem(ctx.R, ctx.adapter, dirtyFiles);
+    if (stopServiceProblem && !s.asked[stopServiceKey]) { s.asked[stopServiceKey] = true; say('stop.services', stopServiceProblem); }
+    const handoffPath = L.handoffFile(ctx.R, ctx.adapter);
+    const dirtyCode = dirtyFiles.filter((filePath) => isAppCode(ctx)(filePath));
+    if (handoffPath && dirtyCode.length && !dirtyFiles.includes(handoffPath) && !s.asked['handoff:' + key]) {
+      s.asked['handoff:' + key] = true;
+      say('stop.handoff', `Code changed (${dirtyCode.slice(0, 3).join(', ')}) without updating ${handoffPath}. Update ${handoffPath} before ending the session.`);
+    }
   }
   writeJson(ctx.statePath, s);
   return msgs.length ? msgs.join('\n') : null;
@@ -1874,10 +1951,16 @@ export function sessionText(ctx) {
   } else if (n) L.push(`Next: ${n.t.id} (${n.t.title}), group ${n.g.id}.${n.g.plan ? '' : ' No token plan yet: decide budget, model, effort and tools (gate plan) before starting.'}`);
   else L.push('No open tasks in the registry.');
   L.push('Before writing a function, look for one that does it: gate find <words>.');
+  L.push(existsSync(join(ctx.R, 'graphify-out', 'graph.json'))
+    ? 'Graphify active: use `graphify query "<question>"` or `graphify explain "<name>"` first for cheap resource search.'
+    : 'Graphify recommended: run `graphify` to build a knowledge graph so codebase and resource searches stay cheap.');
+  const pony = Ponytail.ponytailBanner(Ponytail.ponytailLevel(ctx.adapter));
+  if (pony) L.push(pony);
   L.push(...batchHints(ctx));
   // v0.15.0: the owner sees every gate an agent lifted, until they mark them seen
   const ux = unseenExcuses(ctx); if (ux.length) L.push(`Gates an agent lifted since you last looked (${ux.length}; gate excuses --seen clears):`, ...ux.slice(-10).map((l) => '  ' + l));
   try { const act = projectStatus(ctx).action.filter((i) => !i.source); if (act.length) L.push('Needs action (gate hub): ' + act.map((i) => i.title).join('; ')); } catch { /* the hub never blocks a session */ }
+  try { L.syncServicesCatalog(ctx.R, ctx.adapter, join(HOME_GATE, 'services-catalog.md')); } catch { /* read-only home */ }
   return L.join('\n');
 }
 
@@ -2512,7 +2595,7 @@ export function install(settingsPath = join(dirname(HOME_GATE), 'settings.json')
   if (resolve(FW) !== resolve(HOME_GATE)) copyDir(FW, HOME_GATE);
   const node = `node "${norm(join(HOME_GATE, 'gate.mjs'))}" hook`;
   const s = readJson(settingsPath, {}); s.hooks = s.hooks || {};
-  const want = { PreToolUse: [['Write|Edit|MultiEdit|NotebookEdit', 'pre-edit'], ['Bash|PowerShell', 'pre-bash'], [TOKENS_MATCHER, 'tokens']], Stop: [[null, 'stop']], SubagentStop: [[null, 'subagent-stop']], SessionStart: [[null, 'session']] };
+  const want = { PreToolUse: [['Write|Edit|MultiEdit|NotebookEdit', 'pre-edit'], ['Bash|PowerShell', 'pre-bash'], [TOKENS_MATCHER, 'tokens']], PostToolUse: [['mcp__.*__list_sessions', 'tokens']], Stop: [[null, 'stop']], SubagentStop: [[null, 'subagent-stop']], SessionStart: [[null, 'session']] };
   for (const [ev, list] of Object.entries(want)) {
     s.hooks[ev] = (s.hooks[ev] || []).filter((h) => !(h.hooks || []).some((x) => /(?:fw|gate)\.mjs" hook /.test(String(x.command))));
     for (const [matcher, name] of list) s.hooks[ev].push({ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command: `${node} ${name}`, timeout: name === 'pre-bash' ? 900 : name === 'tokens' ? 10 : 30 }] });
@@ -2524,7 +2607,7 @@ export function install(settingsPath = join(dirname(HOME_GATE), 'settings.json')
   return settingsPath;
 }
 // v0.11.0: the token rules see reads, shell calls, web, subagents and browser reads and screenshots
-export const TOKENS_MATCHER = 'Read|Bash|PowerShell|WebFetch|WebSearch|Agent|Task|mcp__.*__(get_page_text|read_page|computer|browser_batch)';
+export const TOKENS_MATCHER = 'Read|Grep|Bash|PowerShell|WebFetch|WebSearch|Agent|Task|mcp__.*__(get_page_text|read_page|computer|browser_batch|start_session|list_sessions)';
 // v0.11.0 setup: a few questions (or flags) that write the user layer, or the managed layer for an admin. It never copies
 // files or touches settings.json: install does that. Questions are asked only at a terminal; anywhere else the defaults stand.
 export function parseBudget(v) {
@@ -2854,6 +2937,20 @@ export function main(argv) {
   if (cmd === 'squeeze') return T.squeezeCmd(args);
   if (cmd === 'run') return T.runCmd(args);
   if (cmd === 'out') return T.outCmd(args);
+  if (cmd === 'docsec') {
+    const rootDir = findRoot() || process.cwd();
+    const files = []; let maxSections = 3, maxChars = 3000, listOnly = false; const queryParts = [];
+    for (let index = 0; index < args.length; index++) {
+      const arg = args[index];
+      if (arg === '--list') listOnly = true;
+      else if (arg === '-f' && args[index + 1]) { while (args[index + 1] && !args[index + 1].startsWith('-')) files.push(args[++index]); }
+      else if (arg === '-n' && args[index + 1]) maxSections = Number(args[++index]) || 3;
+      else if (arg === '-c' && args[index + 1]) maxChars = Number(args[++index]) || 3000;
+      else queryParts.push(arg);
+    }
+    console.log(searchDocSections(rootDir, queryParts.join(' '), { files, maxSections, maxChars, listOnly }));
+    return 0;
+  }
   if (cmd === 'learn') { console.log(T.learnReport().text); return 0; }
   // v0.12.0: spend budgets (any folder) and the Claude Guard import
   if (cmd === 'budget' && (args[0] === 'set' || args[0] === 'show')) return budgetCmd(args);
@@ -3239,6 +3336,60 @@ usage: gate routine add <name> "<command>" every=hour|day|week [at=HH:MM] [day=m
     case 'names': return namesCommand(ctx, args);
     case 'comments': return commentsCommand(ctx, args);
     case 'name': return nameCommand(ctx, args);
+    case 'folder': {
+      if (args[0] === 'approve') {
+        const targetFolder = args[1]; const options = kv(args.slice(2));
+        if (!targetFolder || String(options.purpose || '').trim().length < 5 || String(options.why || '').trim().length < 8) {
+          console.log('gate folder approve <path> purpose="<what lives here>" unlike="<existing folder>" why="<why existing folder does not fit>"');
+          return 1;
+        }
+        const saved = Folders.saveApprovedFolder(ctx.R, targetFolder, options);
+        console.log(`approved folder ${saved.folder}: ${saved.entry.purpose}`);
+        return 0;
+      }
+      const approved = Folders.readApprovedFolders(ctx.R);
+      const entries = Object.entries(approved);
+      console.log(Folders.formatLayout(ctx.R, ctx.adapter, ctx.packs));
+      if (entries.length) console.log('Approved custom folders:\n' + entries.map(([folder, record]) => `  ${folder}: ${record.purpose} (unlike ${record.unlike || 'none'}: ${record.why})`).join('\n'));
+      return 0;
+    }
+    case 'layout': {
+      if (args.includes('--init')) {
+        const created = Folders.scaffoldLayout(ctx.R, ctx.adapter, ctx.packs);
+        console.log(created.length ? `created layout folders: ${created.join(', ')}` : 'all layout folders already exist');
+        return 0;
+      }
+      console.log(Folders.formatLayout(ctx.R, ctx.adapter, ctx.packs));
+      return 0;
+    }
+    case 'ponytail': {
+      const requested = args[0];
+      if (requested && Ponytail.PONYTAIL_LEVELS.includes(requested)) {
+        writeLayer(ctx.R, layerFlag(args), (layer) => { layer.ponytail = requested; });
+        console.log(`ponytail set to ${requested}`);
+        if (requested !== 'off') console.log(Ponytail.ponytailBanner(requested));
+        return 0;
+      }
+      const level = Ponytail.ponytailLevel(ctx.adapter);
+      console.log(level === 'off' ? 'ponytail is off (gate ponytail full|lite|ultra to enable)' : Ponytail.ponytailBanner(level));
+      return 0;
+    }
+    case 'dep': {
+      if (args[0] === 'approve') {
+        const pkgName = args[1]; const options = kv(args.slice(2));
+        if (!pkgName || String(options.why || '').trim().length < 8) {
+          console.log('gate dep approve <package> why="<why stdlib and existing code cannot do this>"');
+          return 1;
+        }
+        const saved = Ponytail.saveApprovedDep(ctx.R, pkgName, options.why);
+        console.log(`approved dependency ${saved.name}: ${saved.entry.why}`);
+        return 0;
+      }
+      const approved = Ponytail.readApprovedDeps(ctx.R);
+      const entries = Object.entries(approved);
+      console.log(entries.length ? entries.map(([name, record]) => `  ${name}: ${record.why} (${record.recorded})`).join('\n') : 'no approved dependencies recorded');
+      return 0;
+    }
     case 'finding': { const r = findingCmd(ctx, args); console.log(r.out); return r.code; }
     case 'findings': { const l = findingsList(ctx, args.includes('--all')); l.forEach((x) => console.log(x)); console.log(`${l.length} finding(s)${args.includes('--all') ? '' : ' open'}`); return 0; }
     case 'left': {

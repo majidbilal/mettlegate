@@ -180,3 +180,8 @@ for 0.8.4 is in this tree and goes out with 0.9.0.
 - 2026-12-31 hook-errors (0.26.1): an error inside a hook ended with a code Claude Code takes as go ahead, so a broken check let the call through; it now refuses with the error (hookFault), and so does a call that arrives cut off or as null (no input at all still counts as no call). hookCommand split out of main. Next: the npm release of 0.26.1 (owner go and 2FA).
 - 2026-12-30 hook-errors: a call the gate could not check is refused, with the error shown; a call that arrives cut off, or as the bare word null, is refused for all four agents
 - 2026-12-31 0.26.1 is on npm (708de6b, shasum 6ec038e7, the published file equals the checked one). Nothing is in progress. The global npm copy on this machine is still 0.25.0; the hooks use the 0.26.1 copy in ~/.claude/gate.
+- 2027-01-02 folder-gates: Enforced clean folder layouts and new-folder justification; Blocked duplicate-responsibility source files
+- 2027-01-02 lifecycle-parity: Enforced TOOLS_AND_SERVICES.md on manifests, stop handoff check, and services catalog sync; Added single-author commit enforcement blocking Co-Authored-By trailers
+- 2027-01-02 token-guard-graphify: Consolidated token-guard rules and gate docsec into mettlegate; Made Graphify a mandatory first-class resource search gate
+- 2027-01-02 ponytail-mode: Integrated Ponytail lazy-senior-dev discipline (lite, full, ultra) into mettlegate; Added speculative dependency guard (edit.deps, commit.deps, gate dep approve)
+- 2027-01-02 adhoc: Kept docs.services default at warn and preserved gate init compatibility while commit.services and stop.services block

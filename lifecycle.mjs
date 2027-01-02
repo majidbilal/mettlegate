@@ -131,3 +131,69 @@ export function approveProblem({ fn, id, by, tty, crit }) {
 
 // ---------- goals ----------
 export function goalProblem(text) { return String(text || '').trim().length < 8 ? 'a goal is a sentence of 8+ characters: gate goal <group> "<what this group is for>"' : null; }
+
+// ---------- manifest services, cross-project catalog, stop handoff, and commit author ----------
+const MANIFEST_PATTERN = /(^|\/)(package\.json|pubspec\.yaml|pyproject\.toml|requirements[^/]*\.txt|app\.json|firebase\.json|wrangler\.toml|vercel\.json|go\.mod|Cargo\.toml|Gemfile|composer\.json|\.env\.example|supabase\/config\.toml|\.github\/workflows\/[^/]+\.ya?ml)$/i;
+
+// Scaffolds docs/TOOLS_AND_SERVICES.md when a project has no services doc yet.
+export function ensureServicesDoc(projectRoot, adapter = {}) {
+  const targetFile = adapter.services || 'docs/TOOLS_AND_SERVICES.md';
+  const fullPath = join(projectRoot, targetFile);
+  if (existsSync(fullPath)) return null;
+  mkdirSync(dirname(fullPath), { recursive: true });
+  writeFileSync(fullPath, [
+    '# Tools, Applications & Services',
+    '',
+    'List every external service, cloud account, SDK, and tool used by this project (key names only, never values).',
+    '',
+    '| Service / App | Purpose | Account / Owner | Key Env Vars (names only) | Used By |',
+    '|---|---|---|---|---|',
+    '',
+  ].join('\n'));
+  return targetFile;
+}
+
+// Checks whether a manifest/config change updated the services doc alongside it.
+export function manifestServicesProblem(projectRoot, adapter = {}, changedFiles = []) {
+  const normalized = changedFiles.map((filePath) => norm(filePath));
+  const touchedManifests = normalized.filter((filePath) => MANIFEST_PATTERN.test(filePath));
+  if (!touchedManifests.length) return null;
+  const docFile = servicesFile(projectRoot, adapter) || adapter.services || 'docs/TOOLS_AND_SERVICES.md';
+  if (normalized.includes(norm(docFile))) return null;
+  return `Manifest or service config changed (${touchedManifests.slice(0, 4).join(', ')}) without updating ${norm(docFile)}. `
+    + `Add or update the row (service/app, purpose, account, env var names only) before proceeding.`;
+}
+
+// Aggregates this project's services doc into a shared user-level catalog for reuse across projects.
+export function syncServicesCatalog(projectRoot, adapter = {}, catalogPath = '') {
+  const docFile = servicesFile(projectRoot, adapter);
+  if (!docFile || !catalogPath || !existsSync(join(projectRoot, docFile))) return false;
+  const projectLabel = norm(projectRoot).split('/').pop() || 'project';
+  const sourceBody = readFileSync(join(projectRoot, docFile), 'utf8').trim();
+  const markerStart = `<!-- project:${projectLabel} -->`;
+  const markerEnd = `<!-- /project:${projectLabel} -->`;
+  const block = `${markerStart}\n## ${projectLabel}\n\n${sourceBody}\n${markerEnd}`;
+  const existing = existsSync(catalogPath) ? readFileSync(catalogPath, 'utf8') : '# Shared Services Catalog\n\nCheck here before creating a new account or service.\n';
+  const sectionPattern = new RegExp(`${markerStart.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]*?${markerEnd.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+  const updated = sectionPattern.test(existing) ? existing.replace(sectionPattern, block) : `${existing.trimEnd()}\n\n${block}\n`;
+  mkdirSync(dirname(catalogPath), { recursive: true });
+  writeFileSync(catalogPath, updated);
+  return true;
+}
+
+// Checks whether a commit command injects Co-Authored-By trailers or violates the configured single author.
+export function authorProblem(commandText, expectedAuthor = '', configuredName = '') {
+  const rawCommand = String(commandText || '');
+  if (/Co-Authored-By:/i.test(rawCommand)) {
+    return 'Commit message contains a Co-Authored-By trailer. Remove Co-Authored-By so commits stay under the repository owner only.';
+  }
+  const cleanExpected = String(expectedAuthor || '').trim();
+  if (!cleanExpected) return null;
+  const authorFlag = /--author(?:=|\s+)(?:"([^"]+)"|'([^']+)'|(\S+))/i.exec(rawCommand);
+  const effectiveAuthor = (authorFlag?.[1] || authorFlag?.[2] || authorFlag?.[3] || configuredName || '').trim();
+  if (effectiveAuthor && !effectiveAuthor.toLowerCase().includes(cleanExpected.toLowerCase())) {
+    return `Commit author "${effectiveAuthor}" does not match configured owner "${cleanExpected}". Set git config user.name "${cleanExpected}" and retry.`;
+  }
+  return null;
+}
+

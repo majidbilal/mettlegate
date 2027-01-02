@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync, statSync, unlinkSync, openSync, readSync, closeSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { HOME_GATE, SECRET_RULES, mergeLayers, DEFAULTS, managedPath, findRoot, ruleAction, TOKEN_PARAMS } from './gate.mjs';
 export { TOKEN_RULES, REWRITABLE, TOKEN_DEFAULTS, TOKEN_PARAMS, paramsProblem } from './gate.mjs';
@@ -231,17 +232,77 @@ export function wrapPwsh(cmd, budget, session) {
   return `${selfCmd()} run --label tokens.shell.heavy --budget ${budget}${SAFE_ID.test(String(session || '')) ? ' --run ' + session : ''} --ps ${Buffer.from(script, 'utf16le').toString('base64')}`;
 }
 
+const BINARY_DOC = /\.(pdf|docx|doc|xlsx|xls|pptx|ppt|odt|odp)$/i;
+const MARKDOWN_DOC = /\.(md|markdown)$/i;
+const PHONE_SHOT = /\b(?:adb\b[^|;&\n]*\b(?:screencap|screenrecord)\b|screencap\b|screenrecord\b)/i;
+const RECURSIVE_GREP = /^\s*(?:grep\s+(?:-\w*[rR]\w*\s|--recursive)|rg\s|git\s+grep\s)/;
+const GRAPHIFY_QUERY = /\bgraphify\s+(?:query|path|explain)\b/i;
+
+// Tracks per-session markers in tmpdir for graphify recency, session reuse, and browser call counts.
+function markerFile(kind, scopeKey) {
+  const safeKey = createHash('sha1').update(String(scopeKey || 'default')).digest('hex').slice(0, 12);
+  return join(tmpdir(), `mettlegate-${kind}-${safeKey}`);
+}
+
+export function recordGraphifyQuery(projectRoot) {
+  try { writeFileSync(markerFile('graphify', resolve(projectRoot)), String(Date.now())); } catch { /* ignore */ }
+}
+
+// Returns true when graphify query/path/explain ran in this repo within recencyMinutes.
+export function graphifyRecentlyUsed(projectRoot, recencyMinutes = 30) {
+  const marker = markerFile('graphify', resolve(projectRoot));
+  if (!existsSync(marker)) return false;
+  try {
+    const timestamp = Number(readFileSync(marker, 'utf8').trim());
+    return Number.isFinite(timestamp) && (Date.now() - timestamp) <= recencyMinutes * 60000;
+  } catch { return false; }
+}
+
+export function recordSessionList(sessionId) {
+  try { writeFileSync(markerFile('session-list', sessionId), String(Date.now())); } catch { /* ignore */ }
+}
+
+export function sessionListSeen(sessionId) {
+  return existsSync(markerFile('session-list', sessionId));
+}
+
+// Increments and returns the interactive browser tool call count for this session.
+function nextBrowserCount(sessionId) {
+  const marker = markerFile('browser-count', sessionId);
+  let current = 0;
+  try { if (existsSync(marker)) current = Number(readFileSync(marker, 'utf8').trim()) || 0; } catch { /* ignore */ }
+  const updated = current + 1;
+  try { writeFileSync(marker, String(updated)); } catch { /* ignore */ }
+  return updated;
+}
+
 // ---------- the decision ----------
 // findings: { rule, message, fix?(input) -> new input, before?, after?, key?, outline? }. No fix means the rule can only refuse.
 export function findings(input, adapter) {
   const tool = String(input.tool_name || ''); const ti = input.tool_input || {}; const cwd = input.cwd || process.cwd();
   const P = (id) => paramsOf(adapter, id); const out = [];
+  const repoRoot = findRoot(cwd) || cwd;
+  const hasGraphify = existsSync(join(repoRoot, 'graphify-out', 'graph.json'));
   const big = (fp) => { try { const s = statSync(fp); return s.isFile() ? Math.ceil(s.size / 4) : 0; } catch { return 0; } };
   if (tool === 'Bash' || tool === 'PowerShell') {
     const cmd = String(ti.command || '');
-    const cat = /^\s*cat\s+("[^"]+"|'[^']+'|[^\s|;&<>]+)\s*$/.exec(cmd);
+    if (GRAPHIFY_QUERY.test(cmd)) recordGraphifyQuery(repoRoot);
+    if (PHONE_SHOT.test(cmd) && !/\bSCREENSHOT_OK=/.test(cmd)) {
+      out.push({ rule: 'tokens.phone.shot', key: keyOf(cmd), message: 'phone screenshot/screenrecord blocked: check state via UI dump or logs first; if truly needed, pass SCREENSHOT_OK="<why>"' });
+    }
+    if (hasGraphify && !/\bGRAPHIFY_SKIP=/.test(cmd) && segments(cmd).some((segment) => RECURSIVE_GREP.test(segment))) {
+      const recency = P('tokens.graphify').recencyMinutes || 30;
+      if (!graphifyRecentlyUsed(repoRoot, recency)) {
+        out.push({ rule: 'tokens.graphify', key: keyOf(cmd), message: 'graphify-out/graph.json exists: query the knowledge graph first (`graphify query "<question>"` or `graphify explain "<name>"`) before recursive grep so resource search stays cheap (or pass GRAPHIFY_SKIP="<why>").' });
+      }
+    }
+    const cat = /^\s*(?:cat|type|Get-Content)\s+("[^"]+"|'[^']+'|[^\s|;&<>]+)\s*$/i.exec(cmd);
     if (cat) {
-      const fp = resolve(cwd, cat[1].replace(/^(["'])(.*)\1$/, '$2')); const tok = big(fp); const p = P('tokens.read.size');
+      const fp = resolve(cwd, cat[1].replace(/^(["'])(.*)\1$/, '$2'));
+      if (BINARY_DOC.test(fp)) {
+        out.push({ rule: 'tokens.binary.read', key: keyOf(fp), message: `${basename(fp)} is a binary document; convert and compress it first (e.g. npx gistline --file "${basename(fp)}") instead of dumping raw bytes.` });
+      }
+      const tok = big(fp); const p = P('tokens.read.size');
       if (tok > p.fileTokensOver) { const n = p.sliceLines; const swap = `${fileKind(fp) === 'log' ? 'tail' : 'head'} -n ${n} ${cat[1]}`;
         out.push({ rule: 'tokens.read.size', key: keyOf(fp), before: tok, after: Math.min(tok, n * 12), message: `${basename(fp)} is ~${tok} tokens; ran ${swap} instead of cat (head, tail, grep or sed -n for other parts)`, fix: (i) => ({ ...i, tool_input: { ...i.tool_input, command: swap } }) }); }
     } else if (!ti.run_in_background && cmd.length < 10000 && isHeavy(cmd)) {
@@ -250,12 +311,39 @@ export function findings(input, adapter) {
         fix: (i) => ({ ...i, tool_input: { ...i.tool_input, command: tool === 'Bash' ? wrapBash(cmd, b, input.session_id) : wrapPwsh(cmd, b, input.session_id) } }) });
     }
   }
+  if (tool === 'Grep' && hasGraphify) {
+    const recency = P('tokens.graphify').recencyMinutes || 30;
+    if (!graphifyRecentlyUsed(repoRoot, recency)) {
+      out.push({ rule: 'tokens.graphify', key: keyOf(String(ti.pattern || 'grep')), message: 'graphify-out/graph.json exists: run `graphify query "<question>"` or `graphify explain "<name>"` before broad Grep searches.' });
+    }
+  }
   if (tool === 'Read' && ti.file_path) {
     const fp = resolve(cwd, String(ti.file_path));
-    if (IMG.test(fp)) {
+    if (BINARY_DOC.test(fp) && ti.pages === undefined) {
+      out.push({ rule: 'tokens.binary.read', key: keyOf(fp), message: `${basename(fp)} is a binary document; extract only what you need (npx gistline --file "${basename(fp)}" or Read with pages).` });
+    } else if (/\.html?$/i.test(fp) && ti.offset === undefined && ti.limit === undefined && existsSync(fp)) {
+      const lineTotal = countLines(fp);
+      const maxHtml = P('tokens.binary.read').maxHtmlLines || 200;
+      if (lineTotal > maxHtml) {
+        out.push({ rule: 'tokens.binary.read', key: keyOf(fp), message: `${basename(fp)} is ${lineTotal} lines of HTML (over ${maxHtml}); compress it with npx gistline --file "${basename(fp)}" or Read with offset and limit.` });
+      }
+    } else if (MARKDOWN_DOC.test(fp) && ti.offset === undefined && ti.limit === undefined && existsSync(fp)) {
+      const lineTotal = countLines(fp);
+      const maxMarkdown = P('tokens.doc.sections').maxLines || 120;
+      if (lineTotal > maxMarkdown) {
+        const stem = basename(fp).replace(MARKDOWN_DOC, '');
+        out.push({ rule: 'tokens.doc.sections', key: keyOf(fp), message: `${basename(fp)} has ${lineTotal} lines (over ${maxMarkdown}); read only the section you need: gate docsec "<words>" -f ${stem} (or --list), or Read with offset and limit.` });
+      }
+    } else if (IMG.test(fp)) {
       const w = (() => { try { return imageWidth(fp); } catch { return null; } })(); const mx = P('tokens.image.size').maxWidth;
       if (w && w > mx) out.push({ rule: 'tokens.image.size', key: keyOf(fp), message: `${basename(fp)} is ${w} px wide (over ${mx}); read a smaller copy, e.g. magick "${basename(fp)}" -resize ${mx}x small.png` });
     } else if (ti.offset === undefined && ti.limit === undefined && ti.pages === undefined && !/\.(pdf|ipynb)$/i.test(fp)) {
+      if (hasGraphify && fileKind(fp) === 'code') {
+        const recency = P('tokens.graphify').recencyMinutes || 30;
+        if (!graphifyRecentlyUsed(repoRoot, recency) && existsSync(fp) && countLines(fp) > 120) {
+          out.push({ rule: 'tokens.graphify', key: keyOf(fp), message: `graphify-out/graph.json exists: query the graph (\`graphify explain "${basename(fp)}"\` or \`graphify query\`) or Read with offset+limit instead of reading whole source files.` });
+        }
+      }
       const tok = big(fp); const p = P('tokens.read.size');
       if (tok > p.fileTokensOver) {
         const kind = fileKind(fp); const n = p.sliceLines; const name = basename(fp); const key = keyOf(fp);
@@ -274,10 +362,21 @@ export function findings(input, adapter) {
     }
   }
   const leaf = tool.split('__').pop();
+  const isMcp = tool.startsWith('mcp__');
+  if (isMcp && leaf === 'list_sessions') recordSessionList(input.session_id);
+  if (isMcp && leaf === 'start_session' && input.hook_event_name !== 'PostToolUse' && !ti.proposal_id && !sessionListSeen(input.session_id)) {
+    out.push({ rule: 'tokens.session.reuse', key: keyOf(input.session_id || 'session'), message: 'reuse an existing session before starting a new one: call list_sessions first and send work to the session that already has context.' });
+  }
   const rd = P('tokens.browser.read').maxChars, sc = P('tokens.browser.shot').maxScale;
   const fixRead = (x) => (typeof x.max_chars === 'number' && x.max_chars <= rd ? null : { ...x, max_chars: rd });
   const fixShot = (x) => (!['screenshot', 'zoom'].includes(x.action) || (typeof x.scale === 'number' && x.scale <= sc) ? null : { ...x, scale: sc });
-  const isMcp = tool.startsWith('mcp__');
+  if (isMcp && ['get_page_text', 'read_page', 'computer', 'browser_batch'].includes(leaf) && !existsSync(join(repoRoot, '.claude', 'browser_ok'))) {
+    const cap = P('tokens.browser.cap').maxCalls || 30;
+    const count = nextBrowserCount(input.session_id || 'session');
+    if (count > cap) {
+      out.push({ rule: 'tokens.browser.cap', key: keyOf(input.session_id || 'session'), message: `interactive browser call ${count} exceeds cap (${cap} per session): script the remaining flow with Playwright instead of clicking step by step.` });
+    }
+  }
   if (isMcp && ['get_page_text', 'read_page'].includes(leaf) && fixRead(ti)) out.push({ rule: 'tokens.browser.read', message: `page text capped at ${rd} characters (read_page ref_id or find for a part)`, fix: (i) => ({ ...i, tool_input: fixRead(i.tool_input) || i.tool_input }) });
   if (isMcp && leaf === 'computer' && fixShot(ti)) out.push({ rule: 'tokens.browser.shot', message: `screenshot at scale ${sc} (zoom a region for detail)`, fix: (i) => ({ ...i, tool_input: fixShot(i.tool_input) || i.tool_input }) });
   if (isMcp && leaf === 'browser_batch' && Array.isArray(ti.actions)) {

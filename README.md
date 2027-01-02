@@ -594,6 +594,9 @@ misreading it, and a `minVersion` key makes older gates warn with the update com
 | `audit` | Security audit file and age, e.g. `{ "doc": "docs/SECURITY_AUDIT.md", "maxDays": 30 }` | as shown |
 | `staleTask` | When an open task needs renewing, e.g. `{ "openDays": 7, "idleHours": 48 }`; `openDays: 0` turns it off | as shown |
 | `handoffDays` | Age at which the hub flags the handoff | `7` |
+| `layout` | Map of approved folders to their purpose, extending the stack pack blueprint | from stack packs |
+| `author` | Required commit author name; commits with `Co-Authored-By:` or another author are refused | none |
+| `ponytail` | Ponytail lazy-senior-dev mode: `"off"`, `"lite"`, `"full"` or `"ultra"` | `"full"` |
 | `hub` | `{ "connectors": [...] }`: commands that feed `gate hub` | no connectors |
 | `actors` | Where the actors table is, e.g. `{ "file": "docs/ACTORS.md" }`; add `workspaces` to check workspace names | as shown |
 | `preflight` | `[{ "cmd": "...", "msg": "..." }]`: checks `gate preflight` runs before building | `[]` |
@@ -686,8 +689,18 @@ your project's own levels and where each one comes from.
 | `edit.design` | blocks | screens come after design |
 | `commit.secrets` | blocks | no secrets in a commit (SECURITY_OK only) |
 | `commit.handoff` | blocks | a commit updates the handoff file |
+| `commit.services` | blocks | a commit changing manifests or service configs updates the services doc |
+| `commit.author` | blocks | commits stay under the configured owner with no Co-Authored-By trailers |
+| `stop.handoff` | blocks | ending a turn after code edits updates the handoff file |
+| `stop.services` | blocks | ending a turn after manifest changes updates the services doc |
 | `edit.names` | blocks | every new name says what it holds, and one like an existing name is questioned (gate name) |
 | `commit.names` | blocks | the same check on every name a commit brings in, however it was written |
+| `edit.folders` | blocks | every new folder is justified against existing folders or the stack layout (gate folder approve) |
+| `commit.folders` | blocks | the same folder check on every new directory a commit brings in |
+| `edit.files` | blocks | no second source file is created for a responsibility an existing file already handles |
+| `commit.files` | blocks | the same duplicate-responsibility file check on every new file a commit brings in |
+| `edit.deps` | blocks | a new dependency is justified against stdlib and existing code (gate dep approve) |
+| `commit.deps` | blocks | the same dependency check on every new dependency a commit brings in |
 | `edit.styles` | blocks | style code has clear names, and styles nothing that is styled already |
 | `commit.styles` | blocks | the same check on every style a commit brings in |
 | `edit.comments` | blocks | new files, types and longer functions carry one short comment |
@@ -735,6 +748,12 @@ your project's own levels and where each one comes from.
 | `tokens.image.size` | blocks | an image over 1600 px wide is refused with its size |
 | `tokens.browser.read` | rewrites the call | browser page text and page trees are capped at 4000 characters |
 | `tokens.browser.shot` | rewrites the call | browser screenshots are taken at scale 0.5 or less |
+| `tokens.browser.cap` | blocks | interactive browser calls are capped per session so multi-step flows are scripted |
+| `tokens.doc.sections` | blocks | markdown docs over 120 lines are read by section (`gate docsec`) instead of whole |
+| `tokens.binary.read` | blocks | binary documents and large HTML files are compressed or extracted instead of dumped raw |
+| `tokens.phone.shot` | blocks | phone screenshots and screen recordings need `SCREENSHOT_OK` |
+| `tokens.session.reuse` | blocks | check linked sessions (`list_sessions`) before starting a new session |
+| `tokens.graphify` | blocks | when `graphify-out/graph.json` exists, query `graphify` before recursive grep or whole source reads |
 | `tokens.web` | off | WebFetch and WebSearch point to curl \| gate squeeze (off by default) |
 | `tokens.agents` | off | subagents are refused: do the work in this session (off by default) |
 
@@ -776,6 +795,11 @@ file that writes code is not seen.
 | `gate question <task> ask=".." rec=".."` | Add a question to settle before the task starts (`none="why"` when there are none) |
 | `gate answer <task> <n> yes\|".."` | Record the owner's answer |
 | `gate name <new> unlike=<old> why=".."` | Says how a new name differs from one it looks like; with no words, lists the answers |
+| `gate folder [approve <path> purpose=".." unlike=".." why=".."]` | List the approved folder layout or record why a new folder is required |
+| `gate layout [--init]` | Show the recommended folder layout for the detected stack (`--init` creates missing folders) |
+| `gate ponytail [off\|lite\|full\|ultra]` | Show or set the Ponytail lazy-senior-dev ladder level |
+| `gate dep [approve <pkg> why=".."]` | List approved dependencies or justify adding a new package |
+| `gate docsec "<words>" [-f NAME] [--list]` | Search project markdown documentation by section within a token budget |
 | `gate names [--all]` | Names to change in the current change (or everywhere) |
 | `gate simple [--all]` | Copies, needless complexity and overlong lines in the current change (or everywhere) |
 | `gate extra [--all]` | Code nothing uses, in the current change (or everywhere) |

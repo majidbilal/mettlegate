@@ -12,6 +12,10 @@
     "**/*.js",
     "**/doctype/*/*.json"
   ],
+  "layout": {
+    "tests": "Frappe test suites",
+    "docs": "project documentation and gate records"
+  },
   "tests": [
     "**/tests/test_*.py"
   ],

@@ -3,6 +3,15 @@
   "about": "Web front ends on Node (Vue, React, Svelte, Next, Nuxt, Angular). Unit tests with Vitest, browser checks with Playwright. Rule patterns use [x] classes so this file does not trip the machine-wide security guard.",
   "detect": [{ "glob": "**/package.json", "match": "\"(vue|react|svelte|next|nuxt|@angular/core)\"\\s*:" }],
   "code": ["src/**/*.{js,ts,jsx,tsx,vue,svelte}"],
+  "layout": {
+    "src": "application source code",
+    "src/components": "reusable UI components",
+    "src/pages": "route views and screens",
+    "src/lib": "shared pure logic and helpers",
+    "src/styles": "design tokens and stylesheets",
+    "tests": "automated unit and browser tests",
+    "docs": "project documentation and gate records"
+  },
   "tests": ["tests/**/*.{test,spec}.{js,ts,mjs}", "src/**/*.{test,spec}.{js,ts}"],
   "ignore": ["**/node_modules/**", "dist/**"],
   "results": [

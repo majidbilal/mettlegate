@@ -3,6 +3,12 @@
   "about": "Go modules tested with go test. Results come from go test -json, which names no test file, so criteria match by test name. No templates: write tests by hand.",
   "detect": [{ "glob": "**/go.mod", "match": "^module\\s" }],
   "code": ["**/*.go"],
+  "layout": {
+    "cmd": "command entrypoints",
+    "internal": "private application packages",
+    "pkg": "shared reusable packages",
+    "docs": "project documentation and gate records"
+  },
   "tests": ["**/*_test.go"],
   "ignore": ["**/vendor/**"],
   "results": [

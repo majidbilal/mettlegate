@@ -17,6 +17,7 @@
   "study": true,
   "review": true,
   "handoff": "docs/HANDOFF.md",
+  "author": "majidbilal",
   "standards": [],
   "documented": [
     {

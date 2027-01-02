@@ -1,0 +1,1 @@
+1. What: Resolved commit.names and commit.comments findings in gate.mjs and tokens.mjs. Why: Pass mettlegate's own naming and comment checks cleanly. Where: gate.mjs, tokens.mjs. How: Expanded shortened variable names and added one-line comments above helper functions.

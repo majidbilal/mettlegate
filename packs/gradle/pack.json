@@ -3,6 +3,12 @@
   "about": "Android, Kotlin and Java projects built with Gradle. Results come from the JUnit XML files Gradle writes per test class; the class name stands in for the test file. No templates: write tests by hand.",
   "detect": [{ "glob": "**/gradlew" }],
   "code": ["**/src/main/**/*.{kt,java}"],
+  "layout": {
+    "app/src/main": "production Android/JVM source",
+    "app/src/test": "JVM unit tests",
+    "app/src/androidTest": "instrumented screen tests",
+    "docs": "project documentation and gate records"
+  },
   "tests": ["**/src/test/**/*.{kt,java}", "**/src/androidTest/**/*.{kt,java}"],
   "ignore": ["**/build/**", "**/.gradle/**"],
   "results": [

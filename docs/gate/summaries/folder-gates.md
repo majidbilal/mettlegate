@@ -1,0 +1,2 @@
+1. What: Enforced clean folder layouts and new-folder justification. Why: Stop sprawl and require a reason before adding folders. Where: folders.mjs, gate.mjs, packs/*/pack.json. How: Blocks unapproved new directories on edit, mkdir, and commit until approved with gate folder approve.
+2. What: Blocked duplicate-responsibility source files. Why: Keep one file per responsibility. Where: folders.mjs, test/folders.test.mjs. How: Compares new source file stems and domain synonyms against existing files and refuses overlapping files.

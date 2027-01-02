@@ -1,0 +1,1 @@
+1. What: Kept docs.services default at warn and preserved gate init compatibility while commit.services and stop.services block. Why: Keep existing lifecycle tests green alongside new services enforcement. Where: gate.mjs, README.md. How: Restored docs.services default to warn and left init minimal.

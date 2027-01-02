@@ -3,6 +3,13 @@
   "about": "Node libraries and CLIs tested with the built-in node:test runner. Results come from its JUnit reporter.",
   "detect": [{ "glob": "**/package.json", "match": "node --test" }],
   "code": ["*.{js,mjs,cjs,ts}", "src/**/*.{js,mjs,cjs,ts}", "lib/**/*.{js,mjs,cjs,ts}", "bin/**/*.{js,mjs,cjs}"],
+  "layout": {
+    "lib": "library modules",
+    "bin": "CLI entrypoints",
+    "test": "unit and integration tests",
+    "scripts": "project maintenance scripts",
+    "docs": "project documentation and gate records"
+  },
   "tests": ["test/**/*.test.{js,mjs,cjs,ts}", "tests/**/*.test.{js,mjs,cjs,ts}"],
   "ignore": ["**/node_modules/**", "dist/**", "coverage/**"],
   "results": [

@@ -8,6 +8,12 @@
     { "glob": "**/pytest.ini" }
   ],
   "code": ["**/*.py"],
+  "layout": {
+    "src": "application source package",
+    "tests": "pytest unit and integration suites",
+    "scripts": "utility and maintenance scripts",
+    "docs": "project documentation and gate records"
+  },
   "tests": ["**/test_*.py", "**/*_test.py"],
   "ignore": ["**/.venv/**", "**/venv/**", "**/site-packages/**", "**/node_modules/**"],
   "results": [
