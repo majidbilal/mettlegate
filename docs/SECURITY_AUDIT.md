@@ -181,3 +181,15 @@ Audited new modules (`folders.mjs`, `docsec.mjs`, `ponytail.mjs`) and edits in `
 | 3 Production | Pass. Zero runtime dependencies (`package.json` has no `dependencies`), no install/postinstall scripts, and all regex/file scans are bounded (`maxDepth` 4-5, character caps in `docsec.mjs`). | `folders.mjs`, `docsec.mjs`, `ponytail.mjs`, `package.json` |
 | 4 Auth, payments, input | Pass. Hook payloads are parsed as JSON and never passed to `eval` or a shell. `folderProblem` filters invalid path/regex characters; `authorProblem` inspects commit text only. | `folders.mjs`, `lifecycle.mjs`, `ponytail.mjs` |
 | 5 Attacker review | Pass. No new `shell: true` call sites added; `commit.author` blocks `Co-Authored-By:` spoofing; `edit.deps`/`commit.deps` blocks unapproved supply-chain additions; `test.first` blocks unproven builds. | `gate.mjs`, `ponytail.mjs`, `lifecycle.mjs` |
+
+## 2027-01-02: 0.27.1 (config set type validation and load() packs guard)
+
+Audited `configValueProblem()` and `Array.isArray(adapter.packs)` guard in `gate.mjs`.
+
+| Check | Result | Where |
+|---|---|---|
+| 1 Secrets | Pass. No secrets or tokens added. | `gate.mjs` |
+| 2 Personal data flow | Pass. No data collected or transmitted. | `gate.mjs` |
+| 3 Production | Pass. Zero dependencies; rejects malformed config before writing to disk. | `gate.mjs` (`configValueProblem`) |
+| 4 Auth, payments, input | Pass. Strict type validation for array/object config keys and installed pack names. | `gate.mjs` (`configValueProblem`, `load`) |
+| 5 Attacker review | Pass. Prevents malformed shell-stripped strings from locking out gated repositories. | `gate.mjs` |

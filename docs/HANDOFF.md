@@ -188,3 +188,4 @@ for 0.8.4 is in this tree and goes out with 0.9.0.
 - 2027-01-02 enforce-test-first: Enforced test.first as blocking by default in solo profile (while keeping warn in light)
 - 2027-01-02 release-0.27.0: Bumped mettlegate to 0.27.0, updated README.md and schema, running full proof suite for GitHub push and npm publish
 - 2027-01-02 security-audit-0.27.0: Recorded 5-check security audit for v0.27.0 in docs/SECURITY_AUDIT.md
+- 2027-01-02 config-packs-fix: Validated array and object keys in gate config set and guarded adapter.packs in load()

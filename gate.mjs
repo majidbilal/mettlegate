@@ -116,7 +116,7 @@ export function layout(R) {
   return legacy ? { adapter: 'fw.json', state: 'fw', docs: 'docs/fw' } : { adapter: 'gate.json', state: 'gate', docs: 'docs/gate' };
 }
 const LO = (ctx) => ctx.L || layout(ctx.R);
-export const VERSION = '0.27.0';
+export const VERSION = '0.27.1';
 const GIT_OUTPUT_LIMIT = 256 * 1024 * 1024; // the default 1 MB cuts a large diff short, and a cut diff reads as empty
 // v0.9.0: the registry's format. A newer one is refused (an old gate would write it wrong); minVersion in the registry
 // asks every clone for at least that gate and warns with the update command
@@ -242,6 +242,9 @@ export function load(R) {
   // v0.12.0: the managed layer is a floor; what a later layer loosened is undone and listed in ctx.floored
   const floored = B.applyFloor(adapter, sources, opt(lp.managed));
   const avail = allPacks();
+  if (!Array.isArray(adapter.packs)) {
+    throw new Error(`packs in ${norm(lp.repo)} must be a JSON array (got ${typeof adapter.packs}: ${JSON.stringify(adapter.packs)}); fix it in ${norm(lp.repo)}`);
+  }
   const packs = {};
   for (const name of adapter.packs) {
     if (!avail[name]) throw new Error(`pack "${name}" is not installed (${packsDir()}); a new stack writes its pack first (copy packs/_template)`);
@@ -1627,6 +1630,26 @@ export const CONFIG_KEYS = ['profile', 'rules', 'addons', 'version', 'packs', 'b
   'budgets', 'prices', 'stack', 'outMaxMB'];
 export const SCHEMA_URL = 'https://unpkg.com/mettlegate/schema/gate.schema.json';
 // a command writes one layer's own file, read fresh, so values from other layers never leak into it
+const ARRAY_CONFIG_KEYS = new Set(['packs', 'addons', 'screenCode', 'screenTests', 'documented', 'preflight', 'standards', 'traps', 'watch']);
+const OBJECT_CONFIG_KEYS = new Set(['bases', 'override', 'rules', 'actors', 'audit', 'hub', 'layout', 'budgets', 'prices', 'rollback', 'speed', 'staleTask']);
+// Validates a config set value before writing so malformed shell-stripped strings cannot corrupt gate.json.
+function configValueProblem(settingKey, settingValue) {
+  if (settingKey === 'profile' && !PROFILES[settingValue]) return `unknown profile ${settingValue}: one of ${Object.keys(PROFILES).join(', ')}`;
+  if (settingKey === 'ponytail' && !Ponytail.PONYTAIL_LEVELS.includes(settingValue)) return `unknown ponytail level ${settingValue}: one of ${Ponytail.PONYTAIL_LEVELS.join(', ')}`;
+  if (ARRAY_CONFIG_KEYS.has(settingKey)) {
+    if (!Array.isArray(settingValue)) return `${settingKey} must be a JSON array (got ${typeof settingValue}: ${JSON.stringify(settingValue)}). In PowerShell, escape inner quotes: gate config set ${settingKey} '[\\"node-test\\"]'`;
+    if (settingKey === 'packs') {
+      const installedPacks = allPacks();
+      const invalidPack = settingValue.find((entry) => typeof entry !== 'string' || !installedPacks[entry]);
+      if (invalidPack !== undefined) return `pack ${JSON.stringify(invalidPack)} is not installed (available: ${Object.keys(installedPacks).join(', ')})`;
+    }
+  }
+  if (OBJECT_CONFIG_KEYS.has(settingKey) && (!settingValue || typeof settingValue !== 'object' || Array.isArray(settingValue))) {
+    return `${settingKey} must be a JSON object (got ${Array.isArray(settingValue) ? 'array' : typeof settingValue})`;
+  }
+  return null;
+}
+
 export function writeLayer(R, layer, change) {
   const p = layerPaths(R)[layer]; const cur = existsSync(p) ? JSON.parse(jsonText(p)) : {};
   change(cur); mkdirSync(dirname(p), { recursive: true }); writeJson(p, cur);
@@ -3078,7 +3101,8 @@ export function main(argv) {
         if (!CONFIG_KEYS.includes(key)) { console.log(`unknown key ${key}: one of ${CONFIG_KEYS.join(', ')}`); return 1; }
         if (!raw) { console.log('gate config set <key> <value> [--local|--user] (value is JSON, or plain text)'); return 1; }
         let v; try { v = JSON.parse(raw); } catch { v = raw; }
-        if (key === 'profile' && !PROFILES[v]) { console.log(`unknown profile ${v}: one of ${Object.keys(PROFILES).join(', ')}`); return 1; }
+        const valueError = configValueProblem(key, v);
+        if (valueError) { console.log(valueError); return 1; }
         const layer = layerFlag(args); const p = writeLayer(ctx.R, layer, (c) => { c[key] = v; });
         console.log(`${key} = ${JSON.stringify(v)} (${layer}: ${norm(p)})`); return 0;
       }

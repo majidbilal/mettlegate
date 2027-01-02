@@ -2073,6 +2073,27 @@
                 "reuse": "Reuses existing testFirstProblem in testfirst.mjs and rule() in gate.mjs",
                 "at": "2027-01-02T09:50"
               }
+            },
+            {
+              "id": "config-packs-fix",
+              "title": "Validate config set types and guard adapter.packs in load",
+              "functions": [
+                "config.validate"
+              ],
+              "noQuestions": "Bug reported directly by the owner",
+              "budget": 120000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/configvalidate.test.mjs",
+                  "package.json",
+                  "README.md"
+                ],
+                "notes": "Adds configValueProblem validation in gate config set and Array.isArray guard on adapter.packs in load().",
+                "reuse": "Reuses allPacks() and PROFILES in gate.mjs",
+                "at": "2027-01-02T11:45"
+              }
             }
           ],
           "plan": {
@@ -7918,6 +7939,43 @@
       "failedFirst": [
         "92675267"
       ],
+      "code": [
+        "gate.mjs"
+      ]
+    },
+    "config.validate": {
+      "feature": "rules",
+      "title": "Validate config set types and guard adapter.packs in load",
+      "status": "proven",
+      "actor": "Developer",
+      "workspace": "cli",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "Refuses non-array values for packs and array/object config keys in gate config set before writing, and guards adapter.packs in load() against non-array values.",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given a PowerShell-stripped string for packs When gate config set packs runs Then it is refused without writing and load() rejects non-array packs cleanly",
+          "test": "node-test:test/configvalidate.test.mjs::config: non-array packs is refused by config set and load"
+        },
+        {
+          "id": "c2",
+          "kind": "happy",
+          "text": "Given a valid JSON array of installed packs When gate config set packs runs Then it saves and loads cleanly",
+          "test": "node-test:test/configvalidate.test.mjs::config: valid packs array saves and loads cleanly"
+        }
+      ],
+      "failedFirst": [
+        "26286205"
+      ],
+      "nofail": "c2 guards existing valid JSON array behavior that already passed before the fix",
       "code": [
         "gate.mjs"
       ]

@@ -1,0 +1,1 @@
+1. What: Validated array and object keys in gate config set and guarded adapter.packs in load(). Why: Prevent PowerShell-stripped strings from corrupting packs and locking out a repo. Where: gate.mjs, test/configvalidate.test.mjs. How: Added configValueProblem() before writeLayer and Array.isArray check in load().
