@@ -169,3 +169,15 @@ Pass. Read the whole diff of gate.mjs since 2931f87. 1 Secrets: gitleaks found n
 
 ## 2026-12-31 0.26.1 release check
 Pass. The packed file (45 files, shasum 6ec038e7) equals commit 708de6b file by file. 1 Secrets: gitleaks found none. 2 Personal data: no network call in any file, no private project, user or server name. 3 Production: no dependency, no install script; installed offline in an empty project it says 0.26.1. 4 Input: in that install a call holding only null and a call that is cut off are both refused. 5 Attacker review: no eval; the diff since 0.26.0 was read whole in the entry above.
+
+## 2027-01-02: 0.27.0 (folder/file gates, Ponytail, token-guard, mandatory Graphify, services parity, single-author, blocking test-first)
+
+Audited new modules (`folders.mjs`, `docsec.mjs`, `ponytail.mjs`) and edits in `gate.mjs`, `tokens.mjs`, `lifecycle.mjs`, `package.json`, and `packs/*/pack.json`.
+
+| Check | Result | Where |
+|---|---|---|
+| 1 Secrets | Pass. Zero secrets, tokens, or personal paths in shipped files. `syncServicesCatalog` reads only `docs/TOOLS_AND_SERVICES.md` (which lists env var names only, never values). | `package.json`, `lifecycle.mjs`, `tokens.mjs` |
+| 2 Personal data flow | Pass. Zero network calls and zero dependencies. Per-session markers in `tmpdir()` store only hashed keys and timestamps/counts (`graphify`, `session-list`, `browser-count`). | `tokens.mjs` (`markerFile`), `docsec.mjs` |
+| 3 Production | Pass. Zero runtime dependencies (`package.json` has no `dependencies`), no install/postinstall scripts, and all regex/file scans are bounded (`maxDepth` 4-5, character caps in `docsec.mjs`). | `folders.mjs`, `docsec.mjs`, `ponytail.mjs`, `package.json` |
+| 4 Auth, payments, input | Pass. Hook payloads are parsed as JSON and never passed to `eval` or a shell. `folderProblem` filters invalid path/regex characters; `authorProblem` inspects commit text only. | `folders.mjs`, `lifecycle.mjs`, `ponytail.mjs` |
+| 5 Attacker review | Pass. No new `shell: true` call sites added; `commit.author` blocks `Co-Authored-By:` spoofing; `edit.deps`/`commit.deps` blocks unapproved supply-chain additions; `test.first` blocks unproven builds. | `gate.mjs`, `ponytail.mjs`, `lifecycle.mjs` |
