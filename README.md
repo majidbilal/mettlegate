@@ -718,7 +718,7 @@ your project's own levels and where each one comes from.
 | `spec.repeat` | warns | a money function sent twice gives one result |
 | `spec.outage` | warns | an outside service that never answers is tested |
 | `close.design` | warns | a task closes with its design check recorded |
-| `test.first` | warns | a test is seen failing before its code counts as built |
+| `test.first` | blocks | a test is seen failing before its code counts as built |
 | `ship.registry` | blocks | the registry checks out |
 | `ship.proof` | blocks | statuses are backed by proof |
 | `push.review` | blocks | a push needs a review of HEAD |

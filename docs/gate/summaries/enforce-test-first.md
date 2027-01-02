@@ -1,0 +1,1 @@
+1. What: Enforced test.first as blocking by default in solo profile (while keeping warn in light). Why: Require every new behaviour's test to fail before code counts as built. Where: gate.mjs, test/testfirst.test.mjs, test/release.test.mjs, README.md. How: Removed test.first from warn-only PRINCIPLES.

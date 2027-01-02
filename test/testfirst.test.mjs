@@ -27,7 +27,7 @@ function proveWith(root, testcase) {
 }
 const build = (root) => gate(root, 'set', 'pay', 'built', 'code=package.json');
 const statusOf = (root) => JSON.parse(readFileSync(join(root, 'docs/gate/registry.json'), 'utf8')).functions.pay.status;
-const UNSEEN = /\[test\.first, warn\] pay: .*never seen failing.*c1/;
+const UNSEEN = /pay: .*never seen failing.*c1/;
 
 test('testfirst: a test that fails before the code is recorded', () => {
   const root = project();
@@ -66,7 +66,7 @@ test('testfirst: a stub is not mistaken for a test whose name starts the same', 
   assert.match(proveWith(root, FAILED), /seen failing first: pay\.c1/);
 });
 test('testfirst: a failure after the function is built does not count', () => {
-  const root = project();
+  const root = project({ rules: { 'test.first': 'warn' } });
   build(root);
   proveWith(root, FAILED);
   assert.match(build(root).out, UNSEEN);
@@ -84,7 +84,7 @@ test('testfirst: a new criterion on a finished function is recorded', () => {
   assert.doesNotMatch(build(root).out, /test\.first/);
 });
 test('testfirst: a test never seen failing is reported', () => {
-  const root = project();
+  const root = project({ rules: { 'test.first': 'warn' } });
   proveWith(root, PASSED);
   const built = build(root);
   assert.equal(built.code, 0, 'a warning does not refuse');
@@ -120,7 +120,7 @@ test('testfirst: closing reports it and leaves shipped functions alone', () => {
     assert.equal(done.code, 0, done.out);
     return done.out;
   };
-  const unseen = project();
+  const unseen = project({ rules: { 'test.first': 'warn' } });
   build(unseen);
   proveWith(unseen, PASSED);
   assert.match(close(unseen), UNSEEN);
@@ -168,4 +168,13 @@ test('testfirst: a failed or skipped test, or changed code, takes the proof away
   writeFileSync(join(changed, 'package.json'), '{"name":"changed"}');
   proveWith(changed, caseOf('', 'something else'));
   assert.equal(statusOf(changed), 'built');
+});
+test('testfirst: default solo profile blocks marking built until test fails first', () => {
+  const root = project();
+  const refused = build(root);
+  assert.equal(refused.code, 1, 'default solo profile must refuse marking built before a failing test');
+  assert.match(refused.out, /never seen failing/);
+  assert.equal(statusOf(root), 'specced');
+  proveWith(root, FAILED);
+  assert.equal(build(root).code, 0);
 });

@@ -2052,6 +2052,27 @@
                 "reuse": "Reuses gate.mjs rule() and sessionText() pipeline",
                 "at": "2027-01-02T09:34"
               }
+            },
+            {
+              "id": "enforce-test-first",
+              "title": "Enforce test.first as blocking by default",
+              "functions": [
+                "testfirst.block"
+              ],
+              "noQuestions": "Owner explicitly requested enforcing failing test first by default",
+              "budget": 120000,
+              "status": "done",
+              "study": {
+                "files": [
+                  "gate.mjs",
+                  "test/testfirst.test.mjs",
+                  "test/release.test.mjs",
+                  "README.md"
+                ],
+                "notes": "Removes test.first from warn-only PRINCIPLES so it blocks by default in solo and warns in light.",
+                "reuse": "Reuses existing testFirstProblem in testfirst.mjs and rule() in gate.mjs",
+                "at": "2027-01-02T09:50"
+              }
             }
           ],
           "plan": {
@@ -2069,6 +2090,12 @@
     {
       "id": "ponytail",
       "title": "ponytail",
+      "value": "medium",
+      "groups": []
+    },
+    {
+      "id": "testfirst",
+      "title": "testfirst",
       "value": "medium",
       "groups": []
     }
@@ -4840,7 +4867,7 @@
     "handoff.done": {
       "feature": "lifecycle",
       "title": "gate done drafts the handoff line from the summary",
-      "status": "proven",
+      "status": "built",
       "spec": "gate done appends one dated line to the handoff file (adapter handoff, else docs/HANDOFF.md when it exists) built from the What parts of the task summary; the same task on the same day is not added twice",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4874,7 +4901,7 @@
     "docs.services": {
       "feature": "lifecycle",
       "title": "a command using an unlisted external service is flagged",
-      "status": "proven",
+      "status": "built",
       "spec": "rule docs.services (warn by default): a shell call that runs a known service CLI (gh, vercel, firebase, eas, supabase, aws, gcloud, stripe and others) when the services doc (adapter services, else docs/SERVICES.md or docs/TOOLS_AND_SERVICES.md) does not name it gets a note to add a row",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4908,7 +4935,7 @@
     "build.paid": {
       "feature": "lifecycle",
       "title": "paid builds are refused until a local check is named",
-      "status": "proven",
+      "status": "built",
       "spec": "rule build.paid (block by default): eas build, gh workflow run, gh run rerun, gcloud builds submit and Codemagic build API calls spend paid minutes; refused unless GATE_OK=\"build: <what was checked>\" names what was checked locally (logged); eas build --local and listing commands pass",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4942,7 +4969,7 @@
     "routine.add": {
       "feature": "lifecycle",
       "title": "gate routine add stores a scheduled check",
-      "status": "proven",
+      "status": "built",
       "spec": "gate routine add <name> \"<cmd>\" every=hour|day|week [at=HH:MM] [day=mon..sun] writes docs/gate/routines.json; gate routine list shows them and gate routine rm <name> removes one; a bad name, interval or time is refused",
       "actor": "Developer",
       "workspace": "terminal",
@@ -4976,7 +5003,7 @@
     "routine.export": {
       "feature": "lifecycle",
       "title": "routines become cron, Task Scheduler or Actions schedule entries",
-      "status": "proven",
+      "status": "built",
       "spec": "gate routine export cron|windows|actions prints crontab lines, schtasks commands or a GitHub Actions workflow with one schedule per routine; --write writes .github/workflows/gate-routines.yml for actions only (no daemon; system schedulers are left to the user)",
       "actor": "Developer",
       "workspace": "terminal",
@@ -5004,7 +5031,7 @@
     "approve.human": {
       "feature": "lifecycle",
       "title": "approve criteria are signed by a human at a terminal",
-      "status": "proven",
+      "status": "built",
       "spec": "kind approve criteria use test=approve:<role>::<name>; gate approve <fn> [cN] by=<name> records a signed fact on the current code hash, refused without a terminal (an agent shell has none) or before built; the function is proven when every criterion has proof; gate ci keeps approvals",
       "actor": "Developer",
       "workspace": "terminal",
@@ -5038,7 +5065,7 @@
     "group.goal": {
       "feature": "lifecycle",
       "title": "a goal on a group is shown in every task brief",
-      "status": "proven",
+      "status": "built",
       "spec": "gate goal <group> \"<text>\" stores the goal on the group (8+ characters); gate next and gate start print goal: <text> for any task in that group",
       "actor": "Developer",
       "workspace": "terminal",
@@ -6157,7 +6184,7 @@
     "release.principles": {
       "feature": "principles",
       "title": "the new rules ship documented and complete",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6196,7 +6223,7 @@
     "testfirst.record": {
       "feature": "principles",
       "title": "gate prove records tests that fail before the code",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -6255,7 +6282,7 @@
     "testfirst.rule": {
       "feature": "principles",
       "title": "code with a test never seen failing is reported",
-      "status": "built",
+      "status": "proven",
       "actor": "Developer",
       "workspace": "terminal",
       "perm": "public",
@@ -7601,7 +7628,7 @@
     "folders.enforce": {
       "feature": "folders",
       "title": "Enforce clean folder layout and justify new folders",
-      "status": "proven",
+      "status": "built",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7635,7 +7662,7 @@
     "folders.files": {
       "feature": "folders",
       "title": "Block duplicate-responsibility source files",
-      "status": "proven",
+      "status": "built",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7669,7 +7696,7 @@
     "lifecycle.services": {
       "feature": "lifecycle",
       "title": "Enforce services doc on manifests, stop handoff, and cross-project catalog",
-      "status": "proven",
+      "status": "built",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7703,7 +7730,7 @@
     "lifecycle.author": {
       "feature": "lifecycle",
       "title": "Enforce single commit author and block Co-Authored-By trailers",
-      "status": "proven",
+      "status": "built",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7737,7 +7764,7 @@
     "tokens.guard": {
       "feature": "tokens",
       "title": "Consolidate token-guard rules and built-in docsec",
-      "status": "proven",
+      "status": "built",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7772,7 +7799,7 @@
     "tokens.graphify": {
       "feature": "tokens",
       "title": "Enforce mandatory Graphify resource search",
-      "status": "proven",
+      "status": "built",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7806,7 +7833,7 @@
     "ponytail.ladder": {
       "feature": "ponytail",
       "title": "Integrate Ponytail lazy-senior-dev discipline and levels",
-      "status": "proven",
+      "status": "built",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7834,7 +7861,7 @@
     "ponytail.deps": {
       "feature": "ponytail",
       "title": "Block speculative new dependencies without justification",
-      "status": "proven",
+      "status": "built",
       "actor": "Coding agent",
       "workspace": "cli",
       "perm": "public",
@@ -7862,6 +7889,36 @@
       ],
       "code": [
         "ponytail.mjs",
+        "gate.mjs"
+      ]
+    },
+    "testfirst.block": {
+      "feature": "testfirst",
+      "title": "Enforce failing test first by default in solo profile",
+      "status": "proven",
+      "actor": "Coding agent",
+      "workspace": "cli",
+      "perm": "public",
+      "scope": "none",
+      "data": [
+        "none"
+      ],
+      "packs": [
+        "node-test"
+      ],
+      "spec": "Refuses marking a function built in solo profile unless every criterion's test was seen failing first via gate prove (or nofail is stated).",
+      "criteria": [
+        {
+          "id": "c1",
+          "kind": "deny",
+          "text": "Given default solo profile with no prior test failure When gate set built runs Then it is refused until the test fails first",
+          "test": "node-test:test/testfirst.test.mjs::testfirst: default solo profile blocks marking built until test fails first"
+        }
+      ],
+      "failedFirst": [
+        "92675267"
+      ],
+      "code": [
         "gate.mjs"
       ]
     }

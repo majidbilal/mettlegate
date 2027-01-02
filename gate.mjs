@@ -1424,7 +1424,7 @@ export const RULES = [
 export const RULE_IDS = RULES.map((r) => r.id);
 const PRINCIPLES = { // v0.19.0: new rules warn until a project blocks them
   'commit.simple': 'warn', 'start.questions': 'warn', 'start.size': 'warn', 'spec.screen': 'warn', 'spec.expected': 'warn',
-  'close.design': 'warn', 'test.first': 'warn',
+  'close.design': 'warn',
   'spec.repeat': 'warn', 'spec.outage': 'warn', 'commit.timeout': 'warn', 'deploy.rollback': 'warn', 'deploy.checks': 'warn', 'deploy.speed': 'warn', // v0.21.0
   'commit.extra': 'warn', 'study.reuse': 'warn', // v0.22.0
   'start.criteria': 'warn', // v0.26.0
@@ -1439,7 +1439,7 @@ export const PROFILES = {
     rules: { 'edit.names': 'warn', 'commit.names': 'warn', 'edit.folders': 'warn', 'commit.folders': 'warn', 'edit.files': 'warn', 'commit.files': 'warn', 'edit.deps': 'warn', 'commit.deps': 'warn', 'edit.styles': 'warn', 'commit.styles': 'warn',
       'edit.comments': 'warn', 'commit.comments': 'warn',
       'edit.task': 'warn', 'edit.stale': 'warn', 'edit.spec': 'warn', 'edit.study': 'warn', 'edit.design': 'warn',
-      'commit.handoff': 'warn', 'commit.services': 'warn', 'commit.author': 'warn', 'docs.services': 'warn', 'commit.documented': 'warn', 'commit.study': 'warn',
+      'commit.handoff': 'warn', 'commit.services': 'warn', 'commit.author': 'warn', 'docs.services': 'warn', 'test.first': 'warn', 'commit.documented': 'warn', 'commit.study': 'warn',
       'push.review': 'warn', 'ship.standards': 'warn', 'stop.*': 'warn', spend: 'warn' } },
   ci: { about: 'no edit or stop gates (no agent at the keyboard); commit, push and deploy gates block', rules: { 'edit.*': 'off', 'stop.*': 'off', budget: 'off', spend: 'off', 'tokens.*': 'off' } },
   observe: { about: 'nothing blocks except secrets; every gate logs what it would have done', rules: { '*': 'observe', 'commit.secrets': 'block' } },
